@@ -170,6 +170,62 @@ export const PHONEME_DRILLS = [
       },
     ],
   },
+  {
+    id: 'ev-terminology',
+    symbol: '⚡ EV',
+    title: 'Thuật ngữ Xe điện chuẩn Mỹ',
+    subtitle: 'Phát âm chuẩn xác khi giới thiệu xe, pin & trạm sạc',
+    tip: 'Chú ý 3 lỗi người Việt hay gặp nhất khi nói về xe điện: "vehicle" có chữ H câm (/ˈviː.ə.kəl/, KHÔNG đọc "vê-hi-cồ"), "battery" có Flap-T Mỹ (/ˈbæt̬.ɚ.i/), và "charging" cần chu môi /tʃ/ + cong lưỡi /r/.',
+    color: 'emerald',
+    phrases: [
+      {
+        text: 'This electric vehicle delivers impressive battery range and fast charging.',
+        ipa: '/ðɪs ɪˈlek.trɪk ˈviː.ə.kəl dɪˈlɪv.ɚz ɪmˈpres.ɪv ˈbæt̬.ɚ.i reɪndʒ ænd fæst ˈtʃɑːr.dʒɪŋ/',
+        vi: 'Mẫu xe điện này mang lại quãng đường pin ấn tượng và khả năng sạc nhanh.',
+        focus: ['electric', 'vehicle', 'battery', 'range', 'charging'],
+      },
+      {
+        text: 'Our battery warranty and nationwide charging stations give customers total peace of mind.',
+        ipa: '/aʊr ˈbæt̬.ɚ.i ˈwɔːr.ən.t̬i ænd ˈneɪ.ʃən.waɪd ˈtʃɑːr.dʒɪŋ ˈsteɪ.ʃənz ɡɪv ˈkʌs.tə.mɚz ˈtoʊ.t̬əl piːs əv maɪnd/',
+        vi: 'Chính sách bảo hành pin và hệ thống trạm sạc toàn quốc giúp khách hàng hoàn toàn yên tâm.',
+        focus: ['battery', 'warranty', 'charging', 'stations', 'customers'],
+      },
+      {
+        text: 'Switching to zero-emission EVs significantly lowers the total cost of ownership.',
+        ipa: '/ˈswɪtʃ.ɪŋ tə ˈzɪr.oʊ ɪˈmɪʃ.ən iːˈviːz sɪɡˈnɪf.ə.kənt.li ˈloʊ.ɚz ðə ˈtoʊ.t̬əl kɔːst əv ˈoʊ.nɚ.ʃɪp/',
+        vi: 'Chuyển sang xe điện không phát thải giúp giảm đáng kể tổng chi phí sở hữu.',
+        focus: ['zero-emission', 'EVs', 'significantly', 'total', 'ownership'],
+      },
+    ],
+  },
+  {
+    id: 'director-leadership',
+    symbol: '★ Exec',
+    title: 'Phong thái Giám đốc & Quản lý',
+    subtitle: 'Trọng âm uy lực khi họp chiến lược, KPI & chốt đối tác',
+    tip: 'Giọng của một Director / Manager người Mỹ luôn có 3 yếu tố: tốc độ vừa phải điềm tĩnh, nhấn mạnh vào con số & từ khóa chiến lược (revenue, margin, market share), và hạ giọng chắc chắn ở cuối câu khẳng định.',
+    color: 'navy',
+    phrases: [
+      {
+        text: 'Our strategy this quarter is to grow EV market share and boost showroom conversion.',
+        ipa: '/aʊr ˈstræt̬.ə.dʒi ðɪs ˈkwɔːr.t̬ɚ ɪz tə ɡroʊ iːˈviː ˈmɑːr.kɪt ʃer ænd buːst ˈʃoʊ.ruːm kənˈvɝː.ʒən/',
+        vi: 'Chiến lược quý này của chúng ta là mở rộng thị phần xe điện và tăng tỷ lệ chốt đơn tại showroom.',
+        focus: ['strategy', 'quarter', 'market', 'share', 'conversion'],
+      },
+      {
+        text: 'Let us review the revenue forecast, profit margin, and fleet sales pipeline.',
+        ipa: '/lets rɪˈvjuː ðə ˈrev.ə.nuː ˈfɔːr.kæst ˈprɑː.fɪt ˈmɑːr.dʒɪn ænd fliːt seɪlz ˈpaɪp.laɪn/',
+        vi: 'Hãy cùng xem xét dự báo doanh thu, biên lợi nhuận và danh sách khách hàng mua lô xe.',
+        focus: ['revenue', 'forecast', 'profit', 'margin', 'fleet'],
+      },
+      {
+        text: 'We are aligning all key stakeholders to accelerate dealership expansion nationwide.',
+        ipa: '/wiː ɑːr əˈlaɪ.nɪŋ ɔːl kiː ˈsteɪkˌhoʊl.dɚz tə ækˈsel.ɚ.eɪt ˈdiː.lɚ.ʃɪp ɪkˈspæn.ʃən ˈneɪ.ʃən.waɪd/',
+        vi: 'Chúng ta đang thống nhất tất cả các bên liên quan để đẩy nhanh tốc độ mở rộng đại lý toàn quốc.',
+        focus: ['aligning', 'stakeholders', 'accelerate', 'dealership', 'expansion'],
+      },
+    ],
+  },
 ];
 
 export const ROADMAP_WEEKS = [
@@ -867,8 +923,184 @@ export const ROADMAP_WEEKS = [
           { text: 'I am going to keep this daily momentum going strong.', ipa: '/aɪm ˈɡʌ.nə kiːp ðɪs ˈdeɪ.li moʊˈmen.t̬əm ˈɡoʊ.ɪŋ strɔːŋ/', vi: 'Tôi sẽ tiếp tục duy trì đà tiến bộ hằng ngày thật vững chắc.' },
         ],
         roleplay: [
-          { coach: 'Woohoo! You finished the entire 28-day American English roadmap! How does it feel?', vi: 'Tuyệt vời! Anh đã hoàn thành trọn vẹn lộ trình 28 ngày giọng Mỹ! Cảm giác thế nào?', suggestion: 'It feels amazing! Practicing every day was a real breakthrough for me.' },
-          { coach: 'You sound so clear and natural! Ready to keep the momentum going every day?', vi: 'Giọng anh nghe rất rõ và tự nhiên! Sẵn sàng duy trì đà tiến bộ mỗi ngày chứ?', suggestion: 'Absolutely! My English is unstoppable now.' },
+          { coach: 'Woohoo! You finished the entire 28-day foundation roadmap! How does it feel?', vi: 'Tuyệt vời! Anh đã hoàn thành trọn vẹn 28 ngày nền tảng giọng Mỹ! Cảm giác thế nào?', suggestion: 'It feels amazing! Practicing every day was a real breakthrough for me.' },
+          { coach: 'You sound so clear and natural! Ready for the Executive EV Business bonus week?', vi: 'Giọng anh nghe rất rõ và tự nhiên! Sẵn sàng cho tuần chuyên sâu Giám đốc & Kinh doanh Xe điện chứ?', suggestion: 'Absolutely! My English is unstoppable now.' },
+        ],
+      },
+    ],
+  },
+  {
+    week: 5,
+    category: 'ev-exec',
+    title: 'Tuần 5: Chuyên đề Giám đốc, Quản lý & Kinh doanh Xe điện (EV)',
+    goal: 'Làm chủ từ vựng lãnh đạo, thuật ngữ xe điện, vận hành showroom, bán lô xe (fleet) và đàm phán đối tác',
+    days: [
+      {
+        day: 29,
+        title: 'Chức danh Giám đốc & Tầm nhìn Lãnh đạo',
+        focusSound: 'Phong thái lãnh đạo & Trọng âm sắc nét',
+        durationMin: 12,
+        xp: 100,
+        tip: 'Khi giới thiệu vai trò Giám đốc / Quản lý bằng tiếng Anh Mỹ, hãy dùng động từ chủ động mạnh mẽ: "I oversee...", "I lead...", "I drive growth across..." và nói với tốc độ điềm tĩnh, chắc giọng.',
+        vocab: [
+          { word: 'director', ipa: '/dəˈrek.tɚ/', pos: 'noun', vi: 'giám đốc', example: 'I serve as a regional sales director for electric vehicles.', tip: 'Giọng Mỹ đọc də-REK-ter, cong lưỡi ở /r/ và /ɚ/.' },
+          { word: 'strategy', ipa: '/ˈstræt̬.ə.dʒi/', pos: 'noun', vi: 'chiến lược', example: 'Our EV growth strategy focuses on customer trust.', tip: 'Nhấn âm đầu STRA-, chữ T ở giữa đọc Flap-T nhẹ.' },
+          { word: 'oversee', ipa: '/ˌoʊ.vɚˈsiː/', pos: 'verb', vi: 'phụ trách, giám sát điều hành', example: 'I oversee dealership operations and monthly sales targets.', tip: 'Nhấn âm cuối -SEE kéo dài.' },
+          { word: 'stakeholder', ipa: '/ˈsteɪkˌhoʊl.dɚ/', pos: 'noun', vi: 'các bên liên quan (đối tác, ban lãnh đạo)', example: 'We keep key stakeholders updated every Friday.', tip: 'Nhấn mạnh âm STAYK-, bật nhẹ /k/ giữa từ.' },
+          { word: 'decision-maker', ipa: '/dɪˈsɪʒ.ən ˌmeɪ.kɚ/', pos: 'noun', vi: 'người ra quyết định', example: 'Let\'s schedule a brief meeting with the key decision-makers.', tip: 'Âm /ʒ/ ở "decision" rung nhẹ, cong lưỡi /ɚ/ cuối.' },
+        ],
+        sentences: [
+          { text: 'As a sales director, I oversee our regional EV business strategy.', ipa: '/æz ə seɪlz dəˈrek.tɚ aɪ ˌoʊ.vɚˈsiː aʊr ˈriː.dʒən.əl iːˈviː ˈbɪz.nəs ˈstræt̬.ə.dʒi/', vi: 'Với vai trò giám đốc kinh doanh, tôi phụ trách chiến lược kinh doanh xe điện khu vực.' },
+          { text: 'We need to align all key stakeholders before launching the new model.', ipa: '/wiː niːd tə əˈlaɪn ɔːl kiː ˈsteɪkˌhoʊl.dɚz bɪˈfɔːr ˈlɔːn.tʃɪŋ ðə nuː ˈmɑː.dəl/', vi: 'Chúng ta cần thống nhất tất cả các bên liên quan trước khi ra mắt mẫu xe mới.' },
+          { text: 'Our goal is to connect directly with corporate decision-makers.', ipa: '/aʊr ɡoʊl ɪz tə kəˈnekt dəˈrekt.li wɪð ˈkɔːr.pɚ.ət dɪˈsɪʒ.ən ˌmeɪ.kɚz/', vi: 'Mục tiêu của chúng ta là kết nối trực tiếp với những người ra quyết định của doanh nghiệp.' },
+        ],
+        roleplay: [
+          { coach: 'Great to meet you! Could you share a bit about your management role?', vi: 'Rất vui được gặp anh! Anh có thể chia sẻ đôi chút về vai trò quản lý của mình không?', suggestion: 'I oversee our electric vehicle sales strategy and regional dealership team.' },
+          { coach: 'That sounds like a big scope! What is your main leadership focus right now?', vi: 'Phạm vi quản lý lớn thật! Trọng tâm điều hành chính của anh hiện nay là gì?', suggestion: 'I focus on aligning key stakeholders and growing our EV market share.' },
+        ],
+      },
+      {
+        day: 30,
+        title: 'Thuật ngữ Xe điện (EV) cốt lõi cho Kinh doanh',
+        focusSound: 'Phát âm chuẩn Vehicle, Battery, Charging',
+        durationMin: 12,
+        xp: 100,
+        tip: 'Nhớ kỹ "vehicle" = /ˈviː.ə.kəl/ (chữ H hoàn toàn CÂM!). Khi tư vấn xe điện cho khách quốc tế, phát âm chuẩn 5 từ hôm nay sẽ tạo uy tín chuyên gia ngay lập tức.',
+        vocab: [
+          { word: 'electric vehicle', ipa: '/ɪˈlek.trɪk ˈviː.ə.kəl/', pos: 'noun', vi: 'xe ô tô điện (EV)', example: 'Demand for electric vehicles is growing rapidly across Vietnam.', tip: 'Chữ H trong "vehicle" bị câm — đọc là VEE-ə-kəl.' },
+          { word: 'battery range', ipa: '/ˈbæt̬.ɚ.i reɪndʒ/', pos: 'noun', vi: 'quãng đường di chuyển mỗi lần sạc pin', example: 'This SUV offers over four hundred kilometers of battery range.', tip: 'Flap-T ở "battery" (BA-də-ree), bật rõ /dʒ/ ở "range".' },
+          { word: 'fast charging', ipa: '/fæst ˈtʃɑːr.dʒɪŋ/', pos: 'noun', vi: 'sạc nhanh DC', example: 'Fast charging takes the battery from ten to seventy percent in under thirty minutes.', tip: 'Bật rõ /st/ ở "fast", chu môi /tʃ/ và cong lưỡi /r/ ở "charging".' },
+          { word: 'charging station', ipa: '/ˈtʃɑːr.dʒɪŋ ˈsteɪ.ʃən/', pos: 'noun', vi: 'trạm sạc xe điện', example: 'Our nationwide charging station network makes long trips effortless.', tip: 'Nhấn mạnh STAY-shən.' },
+          { word: 'zero emissions', ipa: '/ˈzɪr.oʊ ɪˈmɪʃ.ənz/', pos: 'noun', vi: 'không khí thải', example: 'Zero emissions and quiet acceleration are huge selling points.', tip: 'Rung rõ âm /z/ ở đầu "zero" và cuối "emissions".' },
+        ],
+        sentences: [
+          { text: 'This electric vehicle offers impressive battery range for daily commuting.', ipa: '/ðɪs ɪˈlek.trɪk ˈviː.ə.kəl ˈɑː.fɚz ɪmˈpres.ɪv ˈbæt̬.ɚ.i reɪndʒ fɚ ˈdeɪ.li kəˈmjuː.t̬ɪŋ/', vi: 'Mẫu xe điện này mang lại quãng đường pin ấn tượng cho việc di chuyển hằng ngày.' },
+          { text: 'With fast charging stations everywhere, range anxiety is no longer an issue.', ipa: '/wɪð fæst ˈtʃɑːr.dʒɪŋ ˈsteɪ.ʃənz ˈev.ri.wer reɪndʒ æŋˈzaɪ.ə.t̬i ɪz noʊ ˈlɔːŋ.ɡɚ æn ˈɪʃ.uː/', vi: 'Với hệ thống trạm sạc nhanh phủ khắp nơi, nỗi lo hết pin không còn là vấn đề nữa.' },
+          { text: 'Customers love the quiet ride and zero emissions of our EV lineup.', ipa: '/ˈkʌs.tə.mɚz lʌv ðə ˈkwaɪ.ət raɪd ænd ˈzɪr.oʊ ɪˈmɪʃ.ənz əv aʊr iːˈviː ˈlaɪn.ʌp/', vi: 'Khách hàng rất thích cảm giác lái êm ái và không khí thải của dải sản phẩm xe điện.' },
+        ],
+        roleplay: [
+          { coach: 'I\'m curious about switching to an EV. How long does charging usually take?', vi: 'Tôi đang tò mò về việc chuyển sang xe điện. Sạc pin thường mất bao lâu?', suggestion: 'With fast charging at our charging stations, it takes under thirty minutes.' },
+          { coach: 'That\'s super convenient! And what about the battery range on one charge?', vi: 'Tiện quá nhỉ! Thế còn quãng đường pin cho một lần sạc thì sao?', suggestion: 'This electric vehicle delivers plenty of battery range with zero emissions.' },
+        ],
+      },
+      {
+        day: 31,
+        title: 'Doanh thu, Thị phần & Chỉ số Kinh doanh (KPI)',
+        focusSound: 'Đọc con số & Từ khóa Tài chính chuẩn Mỹ',
+        durationMin: 12,
+        xp: 105,
+        tip: 'Khi trình bày số liệu trong cuộc họp quản lý, hãy ngừng 0.5 giây trước con số quan trọng để cả phòng họp chú ý.',
+        vocab: [
+          { word: 'revenue', ipa: '/ˈrev.ə.nuː/', pos: 'noun', vi: 'doanh thu', example: 'Our EV sales revenue grew thirty percent this quarter.', tip: 'Nhấn mạnh âm đầu REV-, giọng Mỹ đọc REV-ə-noo.' },
+          { word: 'market share', ipa: '/ˈmɑːr.kɪt ʃer/', pos: 'noun', vi: 'thị phần', example: 'We are expanding our market share in the compact SUV segment.', tip: 'Cong lưỡi /r/ ở cả "market" và "share".' },
+          { word: 'profit margin', ipa: '/ˈprɑː.fɪt ˈmɑːr.dʒɪn/', pos: 'noun', vi: 'biên lợi nhuận', example: 'Higher volume helps us protect a healthy profit margin.', tip: 'Mở miệng /ɑː/ ở PRA-fit, bật nhẹ /dʒ/ ở MAR-jin.' },
+          { word: 'forecast', ipa: '/ˈfɔːr.kæst/', pos: 'noun/v', vi: 'dự báo doanh số / thị trường', example: 'Our Q4 delivery forecast looks very promising.', tip: 'Nhấn âm FOR-, mở miệng /æ/ và bật /st/ cuối.' },
+          { word: 'conversion rate', ipa: '/kənˈvɝː.ʒən reɪt/', pos: 'noun', vi: 'tỷ lệ chuyển đổi chốt đơn', example: 'Test drives increased our showroom conversion rate significantly.', tip: 'Cong lưỡi sâu /ɝː/, âm /ʒ/ rung nhẹ.' },
+        ],
+        sentences: [
+          { text: 'Our quarterly revenue beat the forecast by fifteen percent.', ipa: '/aʊr ˈkwɔːr.t̬ɚ.li ˈrev.ə.nuː biːt ðə ˈfɔːr.kæst baɪ ˌfɪfˈtiːn pɚˈsent/', vi: 'Doanh thu quý của chúng ta đã vượt dự báo 15 phần trăm.' },
+          { text: 'We are focused on growing market share while maintaining strong profit margins.', ipa: '/wiː ɑːr ˈfoʊ.kəst ɑːn ˈɡroʊ.ɪŋ ˈmɑːr.kɪt ʃer waɪl meɪnˈteɪ.nɪŋ strɔːŋ ˈprɑː.fɪt ˈmɑːr.dʒɪnz/', vi: 'Chúng tôi tập trung mở rộng thị phần đồng thời duy trì biên lợi nhuận vững chắc.' },
+          { text: 'Improving test-drive follow-ups boosted our conversion rate this month.', ipa: '/ɪmˈpruː.vɪŋ test draɪv ˈfɑː.loʊ.ʌps ˈbuː.stɪd aʊr kənˈvɝː.ʒən reɪt ðɪs mʌnθ/', vi: 'Việc chăm sóc tốt sau lái thử đã giúp tăng tỷ lệ chốt đơn tháng này.' },
+        ],
+        roleplay: [
+          { coach: 'How did your region perform against the Q3 sales target?', vi: 'Khu vực của anh đạt kết quả thế nào so với chỉ tiêu quý 3?', suggestion: 'Our quarterly revenue exceeded the forecast and our market share grew steadily.' },
+          { coach: 'Impressive! What drove the biggest jump in conversion rate?', vi: 'Ấn tượng đấy! Yếu tố nào tạo ra bước nhảy vọt lớn nhất về tỷ lệ chốt đơn?', suggestion: 'Giving more customers hands-on test drives boosted our conversion rate.' },
+        ],
+      },
+      {
+        day: 32,
+        title: 'Quản trị Showroom, Lái thử & Dịch vụ Hậu mãi',
+        focusSound: 'Cụm danh từ ghép trong vận hành bán lẻ xe',
+        durationMin: 12,
+        xp: 105,
+        tip: 'Trong cụm danh từ ghép (showroom experience, test drive, battery warranty), luôn nhấn mạnh vào từ ĐẦU TIÊN để đúng nhịp tiếng Anh Mỹ.',
+        vocab: [
+          { word: 'showroom', ipa: '/ˈʃoʊ.ruːm/', pos: 'noun', vi: 'phòng trưng bày xe', example: 'We upgraded our flagship showroom to enhance customer experience.', tip: 'Chu môi /ʃ/ ở SHOW-, cong lưỡi nhẹ ở -room.' },
+          { word: 'test drive', ipa: '/test draɪv/', pos: 'noun/v', vi: 'lái thử xe', example: 'Would you like to book a test drive this Saturday?', tip: 'Bật /st/ ở "test", rõ âm /v/ cuối "drive".' },
+          { word: 'battery warranty', ipa: '/ˈbæt̬.ɚ.i ˈwɔːr.ən.t̬i/', pos: 'noun', vi: 'chính sách bảo hành pin', example: 'Our ten-year battery warranty is one of the best in the market.', tip: 'Cả hai từ đều dùng Flap-T chuẩn Mỹ.' },
+          { word: 'after-sales service', ipa: '/ˈæf.tɚ seɪlz ˈsɝː.vɪs/', pos: 'noun', vi: 'dịch vụ hậu mãi, bảo dưỡng', example: 'Reliable after-sales service builds long-term brand loyalty.', tip: 'Rung nhẹ /z/ ở "sales", cong lưỡi /ɝː/ ở "service".' },
+          { word: 'inventory', ipa: '/ˈɪn.vən.tɔːr.i/', pos: 'noun', vi: 'tồn kho xe, lượng xe sẵn giao', example: 'We have strong inventory ready for immediate delivery.', tip: 'Giọng Mỹ đọc đủ 4 âm tiết: IN-vən-tor-ee.' },
+        ],
+        sentences: [
+          { text: 'A smooth test drive at the showroom is our strongest sales tool.', ipa: '/ə smuːð test draɪv æt ðə ˈʃoʊ.ruːm ɪz aʊr ˈstrɔːŋ.ɡəst seɪlz tuːl/', vi: 'Trải nghiệm lái thử mượt mà tại showroom là công cụ bán hàng mạnh nhất của chúng tôi.' },
+          { text: 'Customers really value our long battery warranty and fast after-sales service.', ipa: '/ˈkʌs.tə.mɚz ˈrɪə.li ˈvæl.juː aʊr lɔːŋ ˈbæt̬.ɚ.i ˈwɔːr.ən.t̬i ænd fæst ˈæf.tɚ seɪlz ˈsɝː.vɪs/', vi: 'Khách hàng rất đánh giá cao chính sách bảo hành pin dài hạn và dịch vụ hậu mãi nhanh chóng.' },
+          { text: 'Let us review showroom inventory to shorten delivery lead time.', ipa: '/lets rɪˈvjuː ˈʃoʊ.ruːm ˈɪn.vən.tɔːr.i tə ˈʃɔːr.tən dɪˈlɪv.ɚ.i liːd taɪm/', vi: 'Hãy kiểm tra tồn kho showroom để rút ngắn thời gian giao xe.' },
+        ],
+        roleplay: [
+          { coach: 'What matters most to first-time EV buyers visiting your showroom?', vi: 'Điều gì quan trọng nhất với người lần đầu mua xe điện khi ghé showroom của anh?', suggestion: 'They care most about battery warranty, charging convenience, and after-sales service.' },
+          { coach: 'Do you currently have popular colors in stock for quick delivery?', vi: 'Hiện bên anh có sẵn các màu xe bán chạy để giao nhanh không?', suggestion: 'Yes, we have solid showroom inventory ready for a test drive and quick delivery.' },
+        ],
+      },
+      {
+        day: 33,
+        title: 'Kinh doanh Lô xe (Fleet), Đại lý & Tài chính xe',
+        focusSound: 'Thuật ngữ B2B & Đàm phán thương mại xe điện',
+        durationMin: 12,
+        xp: 110,
+        tip: 'Khi nói chuyện với đối tác B2B hoặc đại lý (dealership), khái niệm "Total Cost of Ownership (TCO)" là vũ khí thuyết phục mạnh nhất của xe điện so với xe xăng.',
+        vocab: [
+          { word: 'dealership', ipa: '/ˈdiː.lɚ.ʃɪp/', pos: 'noun', vi: 'đại lý phân phối ô tô', example: 'We are onboarding ten new dealership partners this year.', tip: 'Kéo dài /iː/ ở DEE-, chu môi /ʃ/ ở -ship.' },
+          { word: 'fleet sales', ipa: '/fliːt seɪlz/', pos: 'noun', vi: 'bán xe theo lô cho doanh nghiệp / taxi', example: 'Corporate fleet sales account for a major share of our volume.', tip: 'Âm dài /iː/ ở "fleet", rung /z/ ở "sales".' },
+          { word: 'total cost of ownership', ipa: '/ˈtoʊ.t̬əl kɔːst əv ˈoʊ.nɚ.ʃɪp/', pos: 'phrase', vi: 'tổng chi phí sở hữu & vận hành (TCO)', example: 'Our EVs cut total cost of ownership by up to forty percent.', tip: 'Flap-T ở "total", nhấn rõ "cost" và "ownership".' },
+          { word: 'financing', ipa: '/ˈfaɪ.næn.sɪŋ/', pos: 'noun', vi: 'gói vay trả góp / tài chính mua xe', example: 'We partner with major banks to offer low-interest financing.', tip: 'Nhấn âm đầu FI- hoặc âm 2 -NAN- đều chuẩn Mỹ.' },
+          { word: 'incentive', ipa: '/ɪnˈsen.t̬ɪv/', pos: 'noun', vi: 'chính sách ưu đãi, chiết khấu', example: 'Government EV incentives make upgrading even more attractive.', tip: 'Nhấn âm -SEN-, chữ T đọc lướt nhẹ kiểu Mỹ.' },
+        ],
+        sentences: [
+          { text: 'Fleet sales are booming because EVs dramatically lower total cost of ownership.', ipa: '/fliːt seɪlz ɑːr ˈbuː.mɪŋ bɪˈkɔːz iːˈviːz drəˈmæt̬.ɪ.kəl.i ˈloʊ.ɚ ˈtoʊ.t̬əl kɔːst əv ˈoʊ.nɚ.ʃɪp/', vi: 'Doanh số bán lô xe đang bùng nổ vì xe điện giảm mạnh tổng chi phí vận hành.' },
+          { text: 'We offer flexible financing and trade-in incentives for business clients.', ipa: '/wiː ˈɑː.fɚ ˈflek.sə.bəl ˈfaɪ.næn.sɪŋ ænd treɪd ɪn ɪnˈsen.t̬ɪvz fɚ ˈbɪz.nəs ˈklaɪ.ənts/', vi: 'Chúng tôi cung cấp gói tài chính linh hoạt và ưu đãi thu cũ đổi mới cho khách doanh nghiệp.' },
+          { text: 'Expanding our dealership network is key to reaching more provinces.', ipa: '/ɪkˈspæn.dɪŋ aʊr ˈdiː.lɚ.ʃɪp ˈnet.wɝːk ɪz kiː tə ˈriː.tʃɪŋ mɔːr ˈprɑː.vɪn.səz/', vi: 'Mở rộng mạng lưới đại lý là chìa khóa để tiếp cận thêm nhiều tỉnh thành.' },
+        ],
+        roleplay: [
+          { coach: 'We manage a corporate fleet of fifty vehicles. Why should we go electric?', vi: 'Bên tôi quản lý đội xe 50 chiếc cho công ty. Tại sao nên chuyển sang xe điện?', suggestion: 'Switching to EVs cuts your total cost of ownership and lowers maintenance costs.' },
+          { coach: 'That sounds promising! Do you offer corporate financing or fleet incentives?', vi: 'Nghe triển vọng đấy! Bên anh có gói tài chính hay ưu đãi cho lô xe doanh nghiệp không?', suggestion: 'Yes, we offer flexible financing and special incentives for fleet sales.' },
+        ],
+      },
+      {
+        day: 34,
+        title: 'Quản lý Ngân sách, Giao việc & Điều hành Đội ngũ',
+        focusSound: 'Ngữ điệu truyền cảm hứng & Rõ ràng trách nhiệm',
+        durationMin: 12,
+        xp: 110,
+        tip: 'Người quản lý giỏi dùng câu ngắn, rõ người chịu trách nhiệm và rõ mốc thời gian: "Let\'s delegate...", "Let\'s stay on budget...", "Let\'s execute cleanly."',
+        vocab: [
+          { word: 'budget', ipa: '/ˈbʌdʒ.ɪt/', pos: 'noun', vi: 'ngân sách', example: 'Let\'s allocate more marketing budget to local test-drive events.', tip: 'Âm /dʒ/ bật gọn ở giữa, bật nhẹ /t/ cuối.' },
+          { word: 'delegate', ipa: '/ˈdel.ə.ɡeɪt/', pos: 'verb', vi: 'phân quyền, giao việc', example: 'Great managers know how to delegate and empower their team.', tip: 'Nhấn âm đầu DEL-, kết thúc /ɡeɪt/.' },
+          { word: 'quarterly', ipa: '/ˈkwɔːr.t̬ɚ.li/', pos: 'adj/adv', vi: 'hằng quý', example: 'We hold a quarterly business review with all branch managers.', tip: 'Chu môi /kw/, cong lưỡi /r/, Flap-T ở giữa.' },
+          { word: 'trade-in', ipa: '/ˈtreɪd.ɪn/', pos: 'noun', vi: 'chương trình thu cũ đổi mới xe', example: 'Our gas-to-EV trade-in program brought in hundreds of leads.', tip: 'Nối mượt /d/ sang /ɪn/: tray-din.' },
+          { word: 'execution', ipa: '/ˌek.səˈkjuː.ʃən/', pos: 'noun', vi: 'khả năng thực thi, triển khai', example: 'Strategy matters, but disciplined execution wins the market.', tip: 'Nhấn mạnh âm -KYOO-.' },
+        ],
+        sentences: [
+          { text: 'Let us review the quarterly budget and prioritize high-impact campaigns.', ipa: '/lets rɪˈvjuː ðə ˈkwɔːr.t̬ɚ.li ˈbʌdʒ.ɪt ænd praɪˈɔːr.ə.taɪz haɪ ˈɪm.pækt kæmˈpeɪnz/', vi: 'Hãy xem xét ngân sách quý và ưu tiên các chiến dịch tạo tác động lớn.' },
+          { text: 'I delegate daily showroom tasks so I can focus on strategic partnerships.', ipa: '/aɪ ˈdel.ə.ɡeɪt ˈdeɪ.li ˈʃoʊ.ruːm tæsks soʊ aɪ kæn ˈfoʊ.kəs ɑːn strəˈtiː.dʒɪk ˈpɑːrt.nɚ.ʃɪps/', vi: 'Tôi phân quyền các đầu việc showroom hằng ngày để tập trung vào đối tác chiến lược.' },
+          { text: 'Strong execution across every dealership drives consistent growth.', ipa: '/strɔːŋ ˌek.səˈkjuː.ʃən əˈkrɔːs ˈev.ri ˈdiː.lɚ.ʃɪp draɪvz kənˈsɪs.tənt ɡroʊθ/', vi: 'Thực thi kỷ luật trên mọi đại lý tạo ra tăng trưởng bền vững.' },
+        ],
+        roleplay: [
+          { coach: 'How do you plan to optimize the marketing budget for next quarter?', vi: 'Anh dự kiến tối ưu ngân sách marketing cho quý tới thế nào?', suggestion: 'We will focus the budget on test-drive events and our trade-in campaign.' },
+          { coach: 'Smart move! How will you ensure strong execution across all branches?', vi: 'Nước đi thông minh! Anh sẽ đảm bảo thực thi tốt ở mọi chi nhánh bằng cách nào?', suggestion: 'I will delegate clear targets to branch managers and review KPIs weekly.' },
+        ],
+      },
+      {
+        day: 35,
+        title: 'Tổng ôn Lãnh đạo Xe điện — Chốt Deal & Ra mắt sản phẩm',
+        focusSound: 'Tự tin thuyết trình cấp Giám đốc',
+        durationMin: 15,
+        xp: 160,
+        tip: 'Chúc mừng anh hoàn thành trọn vẹn chuyên đề Giám đốc & Kinh doanh Xe điện! Hãy kết hợp các cụm từ này vào những buổi trò chuyện hằng ngày cùng Coach Emma.',
+        vocab: [
+          { word: 'launch campaign', ipa: '/lɔːntʃ kæmˈpeɪn/', pos: 'noun', vi: 'chiến dịch ra mắt mẫu xe mới', example: 'Our new SUV launch campaign generated record pre-orders.', tip: 'Bật rõ /tʃ/ ở "launch", chữ G trong "campaign" câm.' },
+          { word: 'customer experience', ipa: '/ˈkʌs.tə.mɚ ɪkˈspɪr.i.əns/', pos: 'noun', vi: 'trải nghiệm khách hàng', example: 'Exceptional customer experience sets our EV brand apart.', tip: 'Nhấn âm -SPIR- ở "experience", bật /s/ cuối.' },
+          { word: 'delivery lead time', ipa: '/dɪˈlɪv.ɚ.i liːd taɪm/', pos: 'noun', vi: 'thời gian chờ giao xe', example: 'We cut delivery lead time down to under two weeks.', tip: 'Nhấn âm -LI- ở "delivery", giữ nguyên âm dài /iː/ ở "lead".' },
+          { word: 'infotainment', ipa: '/ˌɪn.foʊˈteɪn.mənt/', pos: 'noun', vi: 'hệ thống giải trí & màn hình thông minh trên xe', example: 'Drivers love the voice-controlled infotainment screen.', tip: 'Nhấn mạnh âm -TAYN-.' },
+          { word: 'sustainable', ipa: '/səˈsteɪ.nə.bəl/', pos: 'adj', vi: 'bền vững, xanh', example: 'We are building a cleaner, more sustainable future of mobility.', tip: 'Nhấn mạnh âm -STAY-.' },
+        ],
+        sentences: [
+          { text: 'Our launch campaign focuses on smart infotainment and sustainable mobility.', ipa: '/aʊr lɔːntʃ kæmˈpeɪn ˈfoʊ.kə.səz ɑːn smɑːrt ˌɪn.foʊˈteɪn.mənt ænd səˈsteɪ.nə.bəl moʊˈbɪl.ə.t̬i/', vi: 'Chiến dịch ra mắt của chúng tôi tập trung vào công nghệ giải trí thông minh và di chuyển xanh bền vững.' },
+          { text: 'By cutting delivery lead time, we elevate the entire customer experience.', ipa: '/baɪ ˈkʌt̬.ɪŋ dɪˈlɪv.ɚ.i liːd taɪm wiː ˈel.ə.veɪt ðiː ɪnˈtaɪr ˈkʌs.tə.mɚ ɪkˈspɪr.i.əns/', vi: 'Bằng cách rút ngắn thời gian giao xe, chúng tôi nâng tầm toàn bộ trải nghiệm khách hàng.' },
+          { text: 'Thank you all — let us lead the electric vehicle transition together.', ipa: '/ˈθæŋk juː ɔːl lets liːd ðiː ɪˈlek.trɪk ˈviː.ə.kəl trænˈzɪʃ.ən təˈɡeð.ɚ/', vi: 'Cảm ơn tất cả mọi người — hãy cùng nhau dẫn dắt làn sóng chuyển đổi xe điện.' },
+        ],
+        roleplay: [
+          { coach: 'As Director, how would you pitch our new EV launch in one strong sentence?', vi: 'Với tư cách Giám đốc, anh sẽ giới thiệu mẫu xe điện mới trong một câu thật ấn tượng thế nào?', suggestion: 'Our new EV combines fast charging, smart infotainment, and sustainable mobility.' },
+          { coach: 'Powerful pitch! What is our biggest advantage for customers this quarter?', vi: 'Câu giới thiệu rất uy lực! Lợi thế lớn nhất cho khách hàng quý này là gì?', suggestion: 'Short delivery lead time, long battery warranty, and outstanding customer experience.' },
         ],
       },
     ],
@@ -877,7 +1109,7 @@ export const ROADMAP_WEEKS = [
 
 // Flatten helper for easy access
 export const ALL_DAYS = ROADMAP_WEEKS.flatMap((w) =>
-  w.days.map((d) => ({ ...d, week: w.week, weekTitle: w.title }))
+  w.days.map((d) => ({ ...d, week: w.week, weekTitle: w.title, category: w.category || 'general' }))
 );
 
 export const ALL_DEFAULT_VOCAB = ALL_DAYS.flatMap((d) =>
@@ -885,6 +1117,7 @@ export const ALL_DEFAULT_VOCAB = ALL_DAYS.flatMap((d) =>
     id: `d${d.day}-v${idx}`,
     day: d.day,
     topic: d.title,
+    category: d.category || 'general',
     ...v,
   }))
 );

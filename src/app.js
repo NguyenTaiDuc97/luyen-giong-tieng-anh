@@ -240,18 +240,19 @@ function renderRoadmapView() {
   return `
     <div class="page-header">
       <div>
-        <span class="eyebrow">Lộ trình cá nhân hóa 28 ngày</span>
+        <span class="eyebrow">Lộ trình cá nhân hóa ${ALL_DAYS.length} ngày (Gồm Chuyên đề Quản lý & Xe điện)</span>
         <h1>Chào ${esc(st.profile.name)}, luyện giọng Mỹ hôm nay nhé!</h1>
-        <p class="page-sub">Mỗi ngày 10–15 phút gồm Từ vựng chuẩn IPA, Shadowing giọng Mỹ và Hội thoại phản xạ.</p>
+        <p class="page-sub">Mỗi ngày 10–15 phút gồm Từ vựng chuẩn IPA, Shadowing giọng Mỹ và Hội thoại phản xạ thực chiến.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-coral btn-sm" data-open-day="29" id="quick-ev-exec-btn">⚡ Học ngay Chuyên đề Giám đốc & Xe điện</button>
         <button class="btn btn-secondary btn-sm" id="quick-remind-btn">🔔 Lịch nhắc: ${esc(st.reminders.morningTime)} & ${esc(st.reminders.eveningTime)}</button>
       </div>
     </div>
 
     <section class="hero-mission">
       <div style="position:relative; z-index:1;">
-        <span class="eyebrow">Nhiệm vụ hôm nay · Ngày ${todayLesson.day} / 28</span>
+        <span class="eyebrow">Nhiệm vụ hôm nay · Ngày ${todayLesson.day} / ${ALL_DAYS.length}</span>
         <h2>${esc(todayLesson.title)}</h2>
         <p class="hero-desc">${esc(todayLesson.tip)}</p>
         <div class="hero-meta-row">
@@ -296,8 +297,8 @@ function renderRoadmapView() {
         <div class="stat-note">${avgScore >= 80 ? 'Rất chuẩn bản xứ' : 'Luyện thêm 1 bài hôm nay'}</div>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Tiến độ 28 ngày</span>
-        <div class="stat-value">${completedCount} / 28</div>
+        <span class="stat-label">Tiến độ ${ALL_DAYS.length} ngày</span>
+        <div class="stat-value">${completedCount} / ${ALL_DAYS.length}</div>
         <div class="stat-note">Tổng ${st.stats.totalXp} XP tích lũy</div>
       </div>
       <div class="stat-tile">
@@ -667,17 +668,20 @@ function renderConversationView() {
 function renderVocabView() {
   const allVocab = storage.getAllVocab();
   const dueList = allVocab.filter((w) => w.isDue);
+  const evExecList = allVocab.filter((w) => w.category === 'ev-exec');
   const learningList = allVocab.filter((w) => w.status === 'learning');
   const masteredList = allVocab.filter((w) => w.status === 'mastered');
 
   const filtered =
     ui.vocabFilter === 'due'
       ? dueList
-      : ui.vocabFilter === 'learning'
-        ? learningList
-        : ui.vocabFilter === 'mastered'
-          ? masteredList
-          : allVocab;
+      : ui.vocabFilter === 'ev-exec'
+        ? evExecList
+        : ui.vocabFilter === 'learning'
+          ? learningList
+          : ui.vocabFilter === 'mastered'
+            ? masteredList
+            : allVocab;
 
   const activeCard = filtered.length ? filtered[ui.vocabCardIdx % filtered.length] : null;
 
@@ -691,6 +695,7 @@ function renderVocabView() {
     </div>
 
     <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'ev-exec' ? 'active' : ''}" data-vocab-filter="ev-exec">⚡ Giám đốc & Xe điện (${evExecList.length})</button>
       <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">Cần ôn hôm nay (${dueList.length})</button>
       <button type="button" class="drill-pill ${ui.vocabFilter === 'learning' ? 'active' : ''}" data-vocab-filter="learning">Đang học (${learningList.length})</button>
       <button type="button" class="drill-pill ${ui.vocabFilter === 'mastered' ? 'active' : ''}" data-vocab-filter="mastered">Đã thuộc (${masteredList.length})</button>
@@ -1446,11 +1451,13 @@ function bindViewSpecificHandlers() {
     const list =
       ui.vocabFilter === 'due'
         ? allVocab.filter((w) => w.isDue)
-        : ui.vocabFilter === 'learning'
-          ? allVocab.filter((w) => w.status === 'learning')
-          : ui.vocabFilter === 'mastered'
-            ? allVocab.filter((w) => w.status === 'mastered')
-            : allVocab;
+        : ui.vocabFilter === 'ev-exec'
+          ? allVocab.filter((w) => w.category === 'ev-exec')
+          : ui.vocabFilter === 'learning'
+            ? allVocab.filter((w) => w.status === 'learning')
+            : ui.vocabFilter === 'mastered'
+              ? allVocab.filter((w) => w.status === 'mastered')
+              : allVocab;
     const card = list[ui.vocabCardIdx % list.length];
     if (!card) return;
 
@@ -1817,7 +1824,7 @@ document.addEventListener('click', async (e) => {
       storage.markDayStep(lesson.day, 'roleplay');
       storage.recordActivity({ xp: lesson.xp, minutes: 3, label: `Completed Day ${lesson.day}` });
       closeLessonModal();
-      showToast(`🎉 Chúc mừng hoàn thành Ngày ${lesson.day}!`, `+${lesson.xp} XP · Ngày ${Math.min(28, lesson.day + 1)} đã mở khóa.`);
+      showToast(`🎉 Chúc mừng hoàn thành Ngày ${lesson.day}!`, `+${lesson.xp} XP · Ngày ${Math.min(ALL_DAYS.length, lesson.day + 1)} đã mở khóa.`);
     }
   }
 });

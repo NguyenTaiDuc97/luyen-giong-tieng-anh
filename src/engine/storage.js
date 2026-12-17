@@ -169,7 +169,7 @@ class StorageManager {
         this.state.roadmap.completedDays.push(dayNum);
         this.state.roadmap.completedDays.sort((a, b) => a - b);
       }
-      if (this.state.roadmap.currentDay <= dayNum && dayNum < 28) {
+      if (this.state.roadmap.currentDay <= dayNum && dayNum < 35) {
         this.state.roadmap.currentDay = dayNum + 1;
       }
     }
