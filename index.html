@@ -34,23 +34,23 @@
       </div>
 
       <nav class="nav-list" id="desktop-nav">
-        <button class="nav-item active" data-tab="roadmap" id="nav-roadmap">
+        <button class="nav-item active" data-tab="conversation" id="nav-conversation">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span>Giao tiếp 1–1</span>
+        </button>
+        <button class="nav-item" data-tab="roadmap" id="nav-roadmap">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
           </span>
-          <span>Lộ trình hôm nay</span>
+          <span>Lộ trình 35 ngày</span>
         </button>
         <button class="nav-item" data-tab="pronunciation" id="nav-pronunciation">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
           </span>
           <span>Luyện phát âm Mỹ</span>
-        </button>
-        <button class="nav-item" data-tab="conversation" id="nav-conversation">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          </span>
-          <span>Giao tiếp với Emma</span>
         </button>
         <button class="nav-item" data-tab="vocab" id="nav-vocab">
           <span class="nav-icon" aria-hidden="true">
@@ -73,7 +73,7 @@
             <span class="streak-flame" aria-hidden="true">🔥</span>
             <div>
               <strong id="sidebar-streak-count">1 ngày liên tiếp</strong>
-              <span id="sidebar-daily-progress">0 / 15 phút hôm nay</span>
+              <span id="sidebar-daily-progress">0 / 20 câu đã nói hôm nay</span>
             </div>
           </div>
           <div class="progress-track">
@@ -98,7 +98,7 @@
         </div>
         <div class="mobile-meta">
           <span class="chip chip-coral" id="mobile-streak-chip">🔥 1 ngày</span>
-          <span class="chip chip-navy" id="mobile-xp-chip">0 XP</span>
+          <span class="chip chip-navy" id="mobile-xp-chip">🎙 0 câu</span>
         </div>
       </header>
 
@@ -108,17 +108,17 @@
 
     <!-- Mobile Bottom Navigation -->
     <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng di động">
-      <button class="mnav-item active" data-tab="roadmap">
+      <button class="mnav-item active" data-tab="conversation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Giao tiếp</span>
+      </button>
+      <button class="mnav-item" data-tab="roadmap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
         <span>Lộ trình</span>
       </button>
       <button class="mnav-item" data-tab="pronunciation">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
         <span>Phát âm</span>
-      </button>
-      <button class="mnav-item" data-tab="conversation">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Giao tiếp</span>
       </button>
       <button class="mnav-item" data-tab="vocab">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>

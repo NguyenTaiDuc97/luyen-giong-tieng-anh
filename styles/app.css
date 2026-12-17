@@ -1160,6 +1160,79 @@
   margin-bottom: 16px;
 }
 
+.speaking-mode-bar {
+  display: inline-flex;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  padding: 4px;
+  gap: 4px;
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.mode-pill {
+  border: 0;
+  background: transparent;
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  transition: all 0.16s var(--ease-out);
+}
+
+.mode-pill.active {
+  background: var(--navy-900);
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+.reflex-situation-box {
+  background: var(--navy-50);
+  border: 1px solid var(--navy-100);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reflex-situation-vi {
+  font-family: var(--font-display);
+  font-size: 17.5px;
+  font-weight: 700;
+  color: var(--navy-900);
+  line-height: 1.4;
+}
+
+.reflex-models-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.reflex-model-card {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reflex-model-card.native {
+  background: hsl(152, 46%, 96%);
+  border-color: hsl(152, 42%, 80%);
+}
+
+@media (max-width: 720px) {
+  .reflex-models-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ==================== CONVERSATION COACH ==================== */
 .scenario-grid {
   display: grid;
@@ -1531,13 +1604,14 @@
 /* ==================== TOASTS ==================== */
 .toast-container {
   position: fixed;
+  top: 20px;
   right: 22px;
-  bottom: 22px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   z-index: 200;
   max-width: 360px;
+  pointer-events: none;
 }
 
 .toast {

@@ -1,13 +1,17 @@
 // USpeak Daily — Main Application Controller
 import { ALL_DAYS, PHONEME_DRILLS, ROADMAP_WEEKS } from './data/curriculum.js';
-import { CONVERSATION_SCENARIOS, generateFreeTalkReply } from './data/conversations.js';
+import {
+  CONVERSATION_SCENARIOS,
+  SPEAKING_REFLEX_PROMPTS,
+  generateFreeTalkReply,
+} from './data/conversations.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
 import { reminderEngine } from './engine/reminders.js';
 
 const ui = {
-  tab: 'roadmap',
+  tab: 'conversation',
   // Pronunciation Studio state
   activeDrillId: PHONEME_DRILLS[0].id,
   activePhraseIdx: 0,
@@ -16,7 +20,8 @@ const ui = {
   studioRecordingUrl: null,
   studioListening: false,
   studioInterim: '',
-  // Conversation state
+  // Conversation & Speaking Reflex state
+  convSubMode: 'scenarios', // scenarios | reflex
   activeScenarioId: null,
   chatMessages: [],
   chatTurnIndex: 0,
@@ -24,8 +29,15 @@ const ui = {
   chatListening: false,
   chatInterim: '',
   chatFinished: false,
+  // Speaking Reflex Gym state
+  reflexPack: 'ev', // ev | work | life | all
+  reflexIdx: 0,
+  reflexListening: false,
+  reflexInterim: '',
+  reflexResult: null,
+  reflexRecordingUrl: null,
   // Vocab SRS state
-  vocabFilter: 'due', // due | learning | mastered | all
+  vocabFilter: 'ev-exec', // ev-exec | due | learning | mastered | all
   vocabCardIdx: 0,
   vocabFlipped: false,
   vocabSpeakScore: null,
@@ -193,8 +205,9 @@ function renderScorePanel(scoreObj, recordingUrl, targetText) {
 // ==================== GLOBAL SHELL SYNC ====================
 function syncShellMeta() {
   const st = storage.getState();
-  const goal = st.profile.dailyGoalMin || 15;
-  const pct = Math.min(100, Math.round((st.stats.todayMinutes / goal) * 100));
+  const spokenGoal = st.profile.dailySpokenGoal || 20;
+  const spokenToday = st.stats.todaySpokenTurns || 0;
+  const pct = Math.min(100, Math.round((spokenToday / spokenGoal) * 100));
 
   const streakEl = document.getElementById('sidebar-streak-count');
   const progText = document.getElementById('sidebar-daily-progress');
@@ -205,10 +218,10 @@ function syncShellMeta() {
   const voiceLabel = document.getElementById('active-voice-label');
 
   if (streakEl) streakEl.textContent = `${st.stats.streak} ngày liên tiếp`;
-  if (progText) progText.textContent = `${Math.round(st.stats.todayMinutes)} / ${goal} phút hôm nay`;
+  if (progText) progText.textContent = `🎙 ${spokenToday} / ${spokenGoal} câu đã nói hôm nay`;
   if (progBar) progBar.style.width = `${pct}%`;
   if (mobStreak) mobStreak.textContent = `🔥 ${st.stats.streak} ngày`;
-  if (mobXp) mobXp.textContent = `${st.stats.totalXp} XP`;
+  if (mobXp) mobXp.textContent = `🎙 ${spokenToday} câu`;
 
   const dueCount = storage.getAllVocab().filter((w) => w.isDue).length;
   if (dueBadge) dueBadge.textContent = dueCount > 99 ? '99+' : String(dueCount);
@@ -481,53 +494,206 @@ function renderPronunciationView() {
 }
 
 // ==================== VIEW 3: CONVERSATION COACH ====================
+// ==================== VIEW 3: CONVERSATION & SPEAKING REFLEX HUB ====================
+function getActiveReflexList() {
+  if (ui.reflexPack === 'all') return SPEAKING_REFLEX_PROMPTS;
+  return SPEAKING_REFLEX_PROMPTS.filter((p) => p.pack === ui.reflexPack);
+}
+
+function renderReflexGym() {
+  const list = getActiveReflexList();
+  const prompt = list[ui.reflexIdx % list.length] || SPEAKING_REFLEX_PROMPTS[0];
+  const currentNum = (ui.reflexIdx % list.length) + 1;
+
+  return `
+    <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.reflexPack === 'ev' ? 'active' : ''}" data-reflex-pack="ev">⚡ Giám đốc & Xe điện (6)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'work' ? 'active' : ''}" data-reflex-pack="work">💼 Họp & Công sở (6)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'life' ? 'active' : ''}" data-reflex-pack="life">☕ Đời sống & Du lịch (6)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'all' ? 'active' : ''}" data-reflex-pack="all">Tất cả (${SPEAKING_REFLEX_PROMPTS.length})</button>
+    </div>
+
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="chip chip-coral">${esc(prompt.packLabel)}</span>
+          <span class="chip chip-muted">Tình huống ${currentNum} / ${list.length}</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="reflex-prev-btn">← Trước</button>
+          <button type="button" class="btn btn-primary btn-sm" id="reflex-next-btn">Tình huống tiếp →</button>
+        </div>
+      </div>
+
+      ${renderCoachStage({
+        captionEn: prompt.coachAsk,
+        captionVi: 'Nghe Emma hỏi và bật câu tiếng Anh đáp lại ngay — đừng sợ sai ngữ pháp!',
+        listeningUser: ui.reflexListening,
+        badgeText: 'Phản xạ nói 5 giây · Coach Emma hỏi',
+      })}
+
+      <div class="reflex-situation-box">
+        <span class="eyebrow" style="margin:0;">Tình huống thực tế dành cho anh</span>
+        <div class="reflex-situation-vi">${esc(prompt.situationVi)}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(prompt.coachAsk)}">🔊 Nghe Emma hỏi lại</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(prompt.coachAsk)}">🐢 Nghe chậm</button>
+        </div>
+      </div>
+
+      <div class="mic-stage">
+        <button
+          type="button"
+          class="mic-btn-main ${ui.reflexListening ? 'listening' : ''}"
+          id="reflex-mic-btn"
+          aria-label="${ui.reflexListening ? 'Dừng nói' : 'Bật Mic phản xạ trả lời ngay'}"
+        >
+          ${ui.reflexListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <canvas id="reflex-waveform" class="waveform-canvas ${ui.reflexListening ? '' : 'hidden'}"></canvas>
+        <p class="mic-hint" id="reflex-mic-status">
+          ${
+            ui.reflexListening
+              ? ui.reflexInterim
+                ? `Đang nghe anh nói: "${esc(ui.reflexInterim)}"`
+                : 'Đang lắng nghe... Cứ nói tự nhiên hết ý của anh bằng tiếng Anh!'
+              : 'Nhấn nút Micro và bật ra câu trả lời tiếng Anh của anh ngay trong 5 giây.'
+          }
+        </p>
+
+        <div class="custom-practice-row" style="width:100%; max-width:560px;">
+          <input
+            type="text"
+            id="reflex-text-input"
+            class="text-input"
+            placeholder="Hoặc gõ nhanh câu anh định nói để Emma nâng cấp chuẩn Mỹ..."
+            value="${esc(ui.reflexInterim)}"
+          />
+          <button type="button" class="btn btn-secondary btn-sm" id="reflex-text-submit">Kiểm tra →</button>
+        </div>
+      </div>
+
+      ${
+        ui.reflexResult
+          ? `
+            <div class="score-panel">
+              <div class="score-header">
+                <div class="score-ring ${ui.reflexResult.overall >= 80 ? 'good' : ui.reflexResult.overall >= 60 ? 'fair' : 'poor'}">${ui.reflexResult.overall}%</div>
+                <div style="flex:1; min-width:200px;">
+                  <strong style="font-size:16px; color:var(--navy-900); display:block;">${esc(ui.reflexResult.verdict)}</strong>
+                  <span style="font-size:13px; color:var(--ink-secondary);">Anh vừa nói: "<strong>${esc(ui.reflexResult.bestTranscript)}</strong>"</span>
+                </div>
+                ${
+                  ui.reflexRecordingUrl
+                    ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.reflexRecordingUrl)}">▶ Nghe lại giọng anh</button>`
+                    : ''
+                }
+              </div>
+
+              <div class="reflex-models-grid">
+                <div class="reflex-model-card">
+                  <span class="chip chip-navy" style="align-self:flex-start;">Cách nói Đơn giản & Rõ ý</span>
+                  <p style="font-size:15px; font-weight:600; color:var(--ink-primary);">"${esc(prompt.modelBasic)}"</p>
+                  <button type="button" class="btn btn-secondary btn-sm" style="align-self:flex-start;" data-speak-normal="${esc(prompt.modelBasic)}">🔊 Nghe mẫu</button>
+                </div>
+                <div class="reflex-model-card native">
+                  <span class="chip chip-good" style="align-self:flex-start;">★ Cách người Mỹ Bản xứ / Giám đốc nói</span>
+                  <p style="font-size:15px; font-weight:600; color:var(--ink-primary);">"${esc(prompt.modelNative)}"</p>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(prompt.modelNative)}">🔊 Nghe bản chuẩn Mỹ</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(prompt.modelNative)}">🐢 Chậm</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="coach-tip-box">
+                <strong>🔑 Cụm đắt giá nên nhớ thành phản xạ:</strong> <span style="font-family:var(--font-display); font-weight:700; color:var(--coral-600);">"${esc(prompt.keyPhrase)}"</span> — Hãy bấm Nghe rồi đọc to lại 1 lần để khóa vào trí nhớ cơ miệng!
+              </div>
+            </div>
+          `
+          : `
+            <div style="text-align:center;">
+              <button type="button" class="btn btn-ghost btn-sm" id="reflex-reveal-btn">💡 Bí ý tưởng? Xem 2 câu mẫu chuẩn Mỹ trước rồi nói lại</button>
+            </div>
+          `
+      }
+    </section>
+  `;
+}
+
 function renderConversationView() {
+  const st = storage.getState();
+  const spokenToday = st.stats.todaySpokenTurns || 0;
+  const spokenGoal = st.profile.dailySpokenGoal || 20;
+
   if (!ui.activeScenarioId) {
     return `
       <div class="page-header">
         <div>
-          <span class="eyebrow">Luyện giao tiếp phản xạ 1–1</span>
-          <h1>Trò chuyện tiếng Anh cùng Coach Emma</h1>
-          <p class="page-sub">Coach ngồi trước màn hình trò chuyện trực tiếp bằng giọng Mỹ, nghe câu trả lời của anh, chấm phát âm và gợi ý cách diễn đạt chuẩn người Mỹ.</p>
+          <span class="eyebrow">Trọng tâm giao tiếp thực chiến · Mục tiêu nói được ngay</span>
+          <h1>Nói tiếng Anh trực tiếp cùng Coach Emma</h1>
+          <p class="page-sub">Đừng sợ sai ngữ pháp — cứ mở Micro nói hết ý, Emma sẽ đối đáp giọng Mỹ rảnh tay và giúp anh nâng cấp thành câu tự nhiên như người bản xứ.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="chip chip-coral" style="padding:7px 14px; font-size:13px;">🎙 Hôm nay: ${spokenToday} / ${spokenGoal} câu</span>
         </div>
       </div>
 
-      <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
-        ${renderCoachStage({
-          captionEn: "Hey there! Pick any topic below and let's have a real American English conversation together.",
-          captionVi: 'Chào anh! Chọn bất kỳ chủ đề nào bên dưới để hai anh em mình bắt đầu nói chuyện tiếng Anh nhé.',
-          badgeText: 'Coach Emma · Đang chờ anh vào phòng nói chuyện',
-        })}
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-          <span style="font-size:13.5px; color:var(--ink-secondary);">💡 Bấm vào nút bên phải để bắt đầu ngay buổi trò chuyện hằng ngày với Emma.</span>
-          <button type="button" class="btn btn-coral" data-start-scenario="daily-freetalk">📹 Vào nói chuyện tự do ngay →</button>
-        </div>
-      </section>
+      <div class="speaking-mode-bar" role="tablist">
+        <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
+          📞 Gọi 1–1 & Nhập vai (${CONVERSATION_SCENARIOS.length} tình huống)
+        </button>
+        <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
+          ⚡ Luyện Phản xạ Nói 5 giây (${SPEAKING_REFLEX_PROMPTS.length} câu thực chiến)
+        </button>
+      </div>
 
-      <section class="scenario-grid">
-        ${CONVERSATION_SCENARIOS.map(
-          (sc) => `
-          <button type="button" class="scenario-card ${sc.mode === 'freetalk' ? 'featured' : ''}" data-start-scenario="${sc.id}">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-              <span class="chip ${sc.mode === 'freetalk' ? 'chip-coral' : 'chip-navy'}">${esc(sc.badge)}</span>
-              <span class="chip chip-muted">${esc(sc.duration)}</span>
-            </div>
-            <h3 style="font-size:17px; color:var(--navy-900);">${esc(sc.title)}</h3>
-            <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:6px;">
-              <span>Trình độ: ${esc(sc.level)}</span>
-              <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu nói →</span>
-            </div>
-          </button>
-        `
-        ).join('')}
-      </section>
+      ${
+        ui.convSubMode === 'reflex'
+          ? renderReflexGym()
+          : `
+            <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+              ${renderCoachStage({
+                captionEn: "Hey there! Ready to speak English out loud today? Let's jump on a quick voice chat — no pressure, just natural conversation!",
+                captionVi: 'Chào anh! Sẵn sàng luyện nói tiếng Anh thành tiếng hôm nay chưa? Mình vào gọi rảnh tay 1–1 nhé — thoải mái tự nhiên thôi!',
+                badgeText: 'Coach Emma · Sẵn sàng gọi 1–1 với anh',
+              })}
+              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+                <span style="font-size:13.5px; color:var(--ink-secondary);">📞 <strong>Chế độ gọi rảnh tay:</strong> Sau khi Emma nói xong, Micro tự bật để anh trả lời liền mạch như gọi điện thật.</span>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-coral" data-start-scenario="daily-freetalk">📞 Gọi nói chuyện tự do ngay →</button>
+                  <button type="button" class="btn btn-primary" data-start-scenario="ev-director-meeting">⚡ Họp Giám đốc EV</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="scenario-grid">
+              ${CONVERSATION_SCENARIOS.map(
+                (sc) => `
+                <button type="button" class="scenario-card ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'featured' : ''}" data-start-scenario="${sc.id}">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span class="chip ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'chip-coral' : 'chip-navy'}">${esc(sc.badge)}</span>
+                    <span class="chip chip-muted">${esc(sc.duration)}</span>
+                  </div>
+                  <h3 style="font-size:17px; color:var(--navy-900);">${esc(sc.title)}</h3>
+                  <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:6px;">
+                    <span>Trình độ: ${esc(sc.level)}</span>
+                    <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu nói →</span>
+                  </div>
+                </button>
+              `
+              ).join('')}
+            </section>
+          `
+      }
     `;
   }
 
   const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId) || CONVERSATION_SCENARIOS[0];
   const lastCoachMsg = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
   const currentHints = lastCoachMsg?.hints || [];
+  const handsFree = st.profile.handsFreeCall !== false;
 
   return `
     <section class="card chat-workspace">
@@ -536,12 +702,15 @@ function renderConversationView() {
           <button type="button" class="btn btn-secondary btn-sm" id="back-scenarios-btn">← Đổi chủ đề</button>
           <div>
             <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(sc.title)}</strong>
-            <span style="font-size:12.5px; color:var(--ink-muted);">Coach Emma · Trò chuyện 1–1 giọng Mỹ chuẩn (en-US)</span>
+            <span style="font-size:12.5px; color:var(--ink-muted);">Coach Emma · 🎙 Đã nói ${spokenToday}/${spokenGoal} câu hôm nay</span>
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="toggle-handsfree-btn" title="Tự bật Micro ngay khi Emma nói xong">
+            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
+          </button>
           <button type="button" class="btn btn-secondary btn-sm" id="toggle-vi-chat-btn">
-            ${ui.chatShowVi ? '🙈 Ẩn dịch tiếng Việt' : '👀 Hiện dịch tiếng Việt'}
+            ${ui.chatShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
           </button>
           <button type="button" class="btn btn-ghost btn-sm" id="restart-chat-btn">↺ Làm lại</button>
         </div>
@@ -551,7 +720,9 @@ function renderConversationView() {
         captionEn: lastCoachMsg?.text || '',
         captionVi: ui.chatShowVi ? lastCoachMsg?.vi || '' : '',
         listeningUser: ui.chatListening,
-        badgeText: 'Coach Emma · Đang ngồi trò chuyện cùng anh',
+        badgeText: handsFree
+          ? 'Gọi rảnh tay 1–1 · Tự bật Mic khi Emma nói xong'
+          : 'Coach Emma · Đang ngồi trò chuyện cùng anh',
       })}
 
       <div class="chat-messages" id="chat-messages-box">
@@ -574,7 +745,7 @@ function renderConversationView() {
                 <div class="chat-text-en">${esc(m.text)}</div>
                 ${
                   m.score
-                    ? `<div style="font-size:12px; opacity:0.88;">🎯 Phát âm Mỹ: <strong>${m.score.overall}%</strong> · ${esc(m.score.verdict)}</div>`
+                    ? `<div style="font-size:12px; opacity:0.88;">🎯 Phản xạ & Phát âm Mỹ: <strong>${m.score.overall}%</strong> · ${esc(m.score.verdict)}</div>`
                     : ''
                 }
               </div>
@@ -582,7 +753,11 @@ function renderConversationView() {
                 m.upgrade
                   ? `
                     <div class="upgrade-callout">
-                      <strong>✨ Nâng cấp chuẩn Mỹ:</strong> Thay <em>"${esc(m.upgrade.original)}"</em> bằng <strong>"${esc(m.upgrade.better)}"</strong> — ${esc(m.upgrade.why)}
+                      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                        <span><strong>✨ Nâng cấp chuẩn Mỹ:</strong> Thay <em>"${esc(m.upgrade.original)}"</em> bằng <strong>"${esc(m.upgrade.better)}"</strong></span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(m.upgrade.better)}">🔊 Nghe mẫu</button>
+                      </div>
+                      <div style="margin-top:4px; color:var(--ink-secondary);">${esc(m.upgrade.why)}</div>
                     </div>
                   `
                   : ''
@@ -591,7 +766,7 @@ function renderConversationView() {
                 m.tip
                   ? `
                     <div class="upgrade-callout">
-                      <strong>💡 Mẹo từ Emma:</strong> ${esc(m.tip)}
+                      <strong>💡 Mẹo giao tiếp từ Emma:</strong> ${esc(m.tip)}
                     </div>
                   `
                   : ''
@@ -606,10 +781,10 @@ function renderConversationView() {
           ? `
             <div class="card-subtle" style="text-align:center; display:flex; flex-direction:column; gap:10px; align-items:center;">
               <strong style="font-size:17px; color:var(--good-700);">🎉 Xuất sắc! Anh đã hoàn thành hội thoại "${esc(sc.title)}"!</strong>
-              <p style="font-size:13.5px; color:var(--ink-secondary);">+40 XP đã được cộng vào chuỗi học hôm nay của anh.</p>
+              <p style="font-size:13.5px; color:var(--ink-secondary);">+40 XP · Anh càng nói nhiều câu thành tiếng, phản xạ tiếng Anh càng bật ra tự nhiên!</p>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-primary" id="restart-chat-finish-btn">Luyện lại mượt hơn</button>
-                <button type="button" class="btn btn-secondary" id="back-scenarios-finish-btn">Chọn tình huống khác</button>
+                <button type="button" class="btn btn-primary" id="restart-chat-finish-btn">Nói lại mượt hơn (tắt gợi ý)</button>
+                <button type="button" class="btn btn-coral" id="back-scenarios-finish-btn">Chọn tình huống tiếp theo →</button>
               </div>
             </div>
           `
@@ -618,7 +793,7 @@ function renderConversationView() {
               currentHints.length
                 ? `
                   <div class="hints-panel">
-                    <span style="font-size:12px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em;">Gợi ý cách đáp lại (Bấm 🔊 để nghe mẫu trước khi nói)</span>
+                    <span style="font-size:12px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em;">Gợi ý nếu bí ý (Ưu tiên tự nói theo ý anh, bấm 🔊 nghe mẫu)</span>
                     ${currentHints
                       .map(
                         (h) => `
@@ -629,7 +804,7 @@ function renderConversationView() {
                         </div>
                         <div style="display:flex; gap:6px; flex-shrink:0;">
                           <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(h.text)}" title="Nghe mẫu giọng Mỹ">🔊</button>
-                          <button type="button" class="btn btn-secondary btn-sm" data-use-hint="${esc(h.text)}" title="Điền câu này để thử">Dùng câu này</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-use-hint="${esc(h.text)}" title="Thử đáp câu này">Dùng câu này</button>
                         </div>
                       </div>
                     `
@@ -645,15 +820,15 @@ function renderConversationView() {
                 type="button"
                 class="btn ${ui.chatListening ? 'btn-coral' : 'btn-primary'}"
                 id="chat-mic-btn"
-                style="min-width:155px;"
+                style="min-width:165px;"
               >
-                ${ui.chatListening ? '⏹ Đang nghe...' : '🎙 Nói tiếng Anh'}
+                ${ui.chatListening ? '⏹ Đang nghe anh...' : '🎙 Bấm để nói tiếng Anh'}
               </button>
               <input
                 type="text"
                 id="chat-text-input"
                 class="text-input"
-                placeholder="${ui.chatListening ? 'Đang lắng nghe giọng anh...' : 'Hoặc gõ câu trả lời tiếng Anh của anh...'}"
+                placeholder="${ui.chatListening ? 'Đang lắng nghe giọng anh... nói xong ngưng 1 giây' : 'Cứ nói trực tiếp bằng Mic (hoặc gõ tiếng Anh)...'}"
                 value="${esc(ui.chatInterim)}"
               />
               <button type="button" class="btn btn-coral" id="chat-send-btn">Gửi →</button>
@@ -1176,10 +1351,65 @@ function renderLessonModal() {
 }
 
 // ==================== CONVERSATION CONTROLLER ====================
+async function startChatMic() {
+  if (ui.chatListening || !ui.activeScenarioId || ui.chatFinished) return;
+  if (!speechEngine.supportsRecognition()) return;
+
+  ui.chatListening = true;
+  ui.chatInterim = '';
+  renderMain();
+
+  await speechEngine.startListening({
+    onInterim: (text) => {
+      ui.chatInterim = text;
+      const inp = document.getElementById('chat-text-input');
+      if (inp) inp.value = text;
+    },
+    onResult: ({ transcript }) => {
+      if (transcript) handleUserChatSubmit(transcript);
+    },
+    onError: (msg) => showToast('Lưu ý Micro', msg),
+    onEnd: () => {
+      ui.chatListening = false;
+      renderMain();
+    },
+  });
+}
+
+function speakCoachTurnAndAutoListen(coachText, scenarioId) {
+  const profile = storage.getState().profile;
+  if (!profile.autoSpeakCoach) return;
+  const shouldAutoMic = profile.handsFreeCall !== false && speechEngine.supportsRecognition();
+
+  setTimeout(() => {
+    if (ui.tab !== 'conversation' || ui.activeScenarioId !== scenarioId || ui.chatFinished) return;
+    speechEngine.speak(coachText, {
+      onEnd: () => {
+        if (
+          shouldAutoMic &&
+          storage.getState().profile.handsFreeCall !== false &&
+          ui.tab === 'conversation' &&
+          ui.activeScenarioId === scenarioId &&
+          !ui.chatFinished &&
+          !ui.chatListening
+        ) {
+          setTimeout(() => {
+            if (ui.tab === 'conversation' && ui.activeScenarioId === scenarioId && !ui.chatListening) {
+              startChatMic();
+            }
+          }, 420);
+        }
+      },
+    });
+  }, 240);
+}
+
 function startScenario(scenarioId) {
   const sc = CONVERSATION_SCENARIOS.find((s) => s.id === scenarioId);
   if (!sc) return;
 
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
   ui.activeScenarioId = sc.id;
   ui.chatTurnIndex = 0;
   ui.chatFinished = false;
@@ -1196,10 +1426,7 @@ function startScenario(scenarioId) {
     },
   ];
   renderMain();
-
-  if (storage.getState().profile.autoSpeakCoach) {
-    setTimeout(() => speechEngine.speak(firstTurn.coach), 220);
-  }
+  speakCoachTurnAndAutoListen(firstTurn.coach, sc.id);
 }
 
 function handleUserChatSubmit(rawText) {
@@ -1212,7 +1439,13 @@ function handleUserChatSubmit(rawText) {
   const lastCoach = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
   const evalScore = scoreOpenSpeech(text, lastCoach?.hints || []);
 
-  storage.recordActivity({ xp: 15, minutes: 1, score: evalScore.overall, label: `Chat ${sc.id}` });
+  storage.recordActivity({
+    xp: 15,
+    minutes: 1,
+    spokenTurns: 1,
+    score: evalScore.overall,
+    label: `Chat ${sc.id}`,
+  });
 
   if (sc.mode === 'freetalk') {
     const reply = generateFreeTalkReply(text, ui.chatTurnIndex);
@@ -1232,9 +1465,7 @@ function handleUserChatSubmit(rawText) {
     ui.chatInterim = '';
     renderMain();
     scrollChatBottom();
-    if (storage.getState().profile.autoSpeakCoach) {
-      setTimeout(() => speechEngine.speak(reply.coach), 250);
-    }
+    speakCoachTurnAndAutoListen(reply.coach, sc.id);
     return;
   }
 
@@ -1260,16 +1491,35 @@ function handleUserChatSubmit(rawText) {
     });
     renderMain();
     scrollChatBottom();
-    if (storage.getState().profile.autoSpeakCoach) {
-      setTimeout(() => speechEngine.speak(nextTurn.coach), 260);
-    }
+    speakCoachTurnAndAutoListen(nextTurn.coach, sc.id);
   } else {
     ui.chatFinished = true;
     storage.recordActivity({ xp: 40, minutes: 2, label: `Done ${sc.id}` });
     renderMain();
     scrollChatBottom();
-    showToast('Hoàn thành hội thoại!', '+40 XP đã cộng vào mục tiêu luyện giọng Mỹ hôm nay.');
+    showToast('Hoàn thành hội thoại!', '+40 XP đã cộng vào mục tiêu giao tiếp hôm nay.');
   }
+}
+
+function evaluateReflexResponse(spokenText, recordingUrl = null) {
+  const text = String(spokenText || '').trim();
+  if (!text) return;
+  const list = getActiveReflexList();
+  const prompt = list[ui.reflexIdx % list.length];
+  if (!prompt) return;
+
+  const evalScore = scoreOpenSpeech(text, [prompt.modelBasic, prompt.modelNative]);
+  ui.reflexResult = evalScore;
+  ui.reflexRecordingUrl = recordingUrl;
+  ui.reflexInterim = '';
+  storage.recordActivity({
+    xp: 18,
+    minutes: 1,
+    spokenTurns: 1,
+    score: evalScore.overall,
+    label: `Reflex ${prompt.id}`,
+  });
+  renderMain();
 }
 
 function scrollChatBottom() {
@@ -1297,6 +1547,7 @@ function switchTab(nextTab) {
   speechEngine.stopListening();
   ui.studioListening = false;
   ui.chatListening = false;
+  ui.reflexListening = false;
   ui.vocabListening = false;
   ui.tab = nextTab;
   renderMain();
@@ -1353,7 +1604,13 @@ function bindViewSpecificHandlers() {
         const res = scorePronunciation(targetText, transcript, alternatives);
         ui.studioScore = res;
         ui.studioRecordingUrl = recordingUrl;
-        storage.recordActivity({ xp: res.overall >= 80 ? 20 : 10, minutes: 1, score: res.overall, label: 'Pronunciation Lab' });
+        storage.recordActivity({
+          xp: res.overall >= 80 ? 20 : 10,
+          minutes: 1,
+          spokenTurns: 1,
+          score: res.overall,
+          label: 'Pronunciation Lab',
+        });
       },
       onError: (msg) => {
         showToast('Lưu ý Micro', msg);
@@ -1374,17 +1631,94 @@ function bindViewSpecificHandlers() {
         ? ui.customSentence || 'Hello, I am practicing my American English pronunciation today.'
         : drill.phrases[ui.activePhraseIdx % drill.phrases.length].text;
     ui.studioScore = scorePronunciation(targetText, val);
-    storage.recordActivity({ xp: 10, minutes: 1, score: ui.studioScore.overall, label: 'Practice Check' });
+    storage.recordActivity({ xp: 10, minutes: 1, spokenTurns: 1, score: ui.studioScore.overall, label: 'Practice Check' });
     renderMain();
+  });
+
+  // Speaking Reflex Gym handlers
+  document.getElementById('reflex-prev-btn')?.addEventListener('click', () => {
+    const list = getActiveReflexList();
+    ui.reflexIdx = (ui.reflexIdx - 1 + list.length) % list.length;
+    ui.reflexResult = null;
+    ui.reflexRecordingUrl = null;
+    ui.reflexInterim = '';
+    renderMain();
+    speechEngine.speak(list[ui.reflexIdx].coachAsk);
+  });
+
+  document.getElementById('reflex-next-btn')?.addEventListener('click', () => {
+    const list = getActiveReflexList();
+    ui.reflexIdx = (ui.reflexIdx + 1) % list.length;
+    ui.reflexResult = null;
+    ui.reflexRecordingUrl = null;
+    ui.reflexInterim = '';
+    renderMain();
+    speechEngine.speak(list[ui.reflexIdx].coachAsk);
+  });
+
+  document.getElementById('reflex-reveal-btn')?.addEventListener('click', () => {
+    const list = getActiveReflexList();
+    const prompt = list[ui.reflexIdx % list.length];
+    ui.reflexResult = {
+      overall: 85,
+      verdict: 'Nghe 2 câu mẫu rồi bấm Micro đọc lại thành phản xạ nhé!',
+      bestTranscript: '(Xem mẫu trước khi nói)',
+    };
+    renderMain();
+    if (prompt) speechEngine.speak(prompt.modelNative);
+  });
+
+  document.getElementById('reflex-text-submit')?.addEventListener('click', () => {
+    const inp = document.getElementById('reflex-text-input');
+    if (inp && inp.value.trim()) evaluateReflexResponse(inp.value.trim());
+  });
+
+  document.getElementById('reflex-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) {
+      evaluateReflexResponse(e.target.value.trim());
+    }
+  });
+
+  document.getElementById('reflex-mic-btn')?.addEventListener('click', async () => {
+    if (ui.reflexListening) {
+      speechEngine.stopListening();
+      ui.reflexListening = false;
+      renderMain();
+      return;
+    }
+    ui.reflexListening = true;
+    ui.reflexInterim = '';
+    renderMain();
+
+    const canvas = document.getElementById('reflex-waveform');
+    await speechEngine.startListening({
+      canvas,
+      onInterim: (text) => {
+        ui.reflexInterim = text;
+        const stEl = document.getElementById('reflex-mic-status');
+        if (stEl) stEl.textContent = `Đang nghe anh nói: "${text}"`;
+      },
+      onResult: ({ transcript, recordingUrl }) => {
+        if (transcript) evaluateReflexResponse(transcript, recordingUrl);
+      },
+      onError: (msg) => showToast('Lưu ý Micro', msg),
+      onEnd: () => {
+        ui.reflexListening = false;
+        renderMain();
+      },
+    });
   });
 
   // Conversation Coach handlers
   document.getElementById('back-scenarios-btn')?.addEventListener('click', () => {
     speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    ui.chatListening = false;
     ui.activeScenarioId = null;
     renderMain();
   });
   document.getElementById('back-scenarios-finish-btn')?.addEventListener('click', () => {
+    speechEngine.stopSpeaking();
     ui.activeScenarioId = null;
     renderMain();
   });
@@ -1393,6 +1727,15 @@ function bindViewSpecificHandlers() {
   document.getElementById('toggle-vi-chat-btn')?.addEventListener('click', () => {
     ui.chatShowVi = !ui.chatShowVi;
     renderMain();
+  });
+  document.getElementById('toggle-handsfree-btn')?.addEventListener('click', () => {
+    const cur = storage.getState().profile.handsFreeCall !== false;
+    storage.updateProfile({ handsFreeCall: !cur });
+    renderMain();
+    showToast(
+      !cur ? '📞 Đã bật chế độ Gọi rảnh tay!' : 'Đã tắt tự bật Micro',
+      !cur ? 'Sau khi Emma nói xong, Micro sẽ tự bật để anh trả lời liền mạch.' : 'Anh tự bấm nút Micro khi muốn nói.'
+    );
   });
 
   document.getElementById('chat-send-btn')?.addEventListener('click', () => {
@@ -1413,25 +1756,7 @@ function bindViewSpecificHandlers() {
       renderMain();
       return;
     }
-    ui.chatListening = true;
-    ui.chatInterim = '';
-    renderMain();
-
-    await speechEngine.startListening({
-      onInterim: (text) => {
-        ui.chatInterim = text;
-        const inp = document.getElementById('chat-text-input');
-        if (inp) inp.value = text;
-      },
-      onResult: ({ transcript }) => {
-        if (transcript) handleUserChatSubmit(transcript);
-      },
-      onError: (msg) => showToast('Lưu ý Micro', msg),
-      onEnd: () => {
-        ui.chatListening = false;
-        renderMain();
-      },
-    });
+    await startChatMic();
   });
 
   // Vocab handlers
@@ -1629,6 +1954,34 @@ document.addEventListener('click', async (e) => {
   // Navigation tabs
   if (target.dataset.tab) {
     switchTab(target.dataset.tab);
+    return;
+  }
+
+  // Speaking Hub sub-modes (Call/Scenarios vs Speaking Reflex Gym)
+  if (target.dataset.convMode) {
+    speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    ui.convSubMode = target.dataset.convMode;
+    ui.reflexListening = false;
+    renderMain();
+    if (ui.convSubMode === 'reflex') {
+      const list = getActiveReflexList();
+      const prompt = list[ui.reflexIdx % list.length];
+      if (prompt) setTimeout(() => speechEngine.speak(prompt.coachAsk), 220);
+    }
+    return;
+  }
+
+  if (target.dataset.reflexPack) {
+    speechEngine.stopSpeaking();
+    ui.reflexPack = target.dataset.reflexPack;
+    ui.reflexIdx = 0;
+    ui.reflexResult = null;
+    ui.reflexRecordingUrl = null;
+    ui.reflexInterim = '';
+    renderMain();
+    const list = getActiveReflexList();
+    if (list[0]) setTimeout(() => speechEngine.speak(list[0].coachAsk), 200);
     return;
   }
 

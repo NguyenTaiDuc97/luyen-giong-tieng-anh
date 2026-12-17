@@ -28,10 +28,12 @@ function defaultState() {
     profile: {
       name: 'Anh Đức',
       dailyGoalMin: 15,
+      dailySpokenGoal: 20,
       preferredVoice: '',
       speechRate: 0.94,
       speechPitch: 1.02,
       useNativeWordAudio: true,
+      handsFreeCall: true,
       aiTtsProvider: 'browser',
       aiTtsApiKey: '',
       aiTtsVoice: 'nova',
@@ -44,6 +46,8 @@ function defaultState() {
       totalXp: 0,
       todayXp: 0,
       todayMinutes: 0,
+      todaySpokenTurns: 0,
+      totalSpokenTurns: 0,
       todayDate: today,
       scoresHistory: [], // { date, score, label }
     },
@@ -105,6 +109,7 @@ class StorageManager {
       this.state.stats.todayDate = today;
       this.state.stats.todayXp = 0;
       this.state.stats.todayMinutes = 0;
+      this.state.stats.todaySpokenTurns = 0;
       this.save();
     }
   }
@@ -122,7 +127,7 @@ class StorageManager {
     return this.state;
   }
 
-  recordActivity({ xp = 10, minutes = 1, score = null, label = '' } = {}) {
+  recordActivity({ xp = 10, minutes = 1, spokenTurns = 0, score = null, label = '' } = {}) {
     this._rolloverDayIfNeeded();
     const today = todayISO();
 
@@ -142,6 +147,10 @@ class StorageManager {
     this.state.stats.totalXp += xp;
     this.state.stats.todayXp += xp;
     this.state.stats.todayMinutes = Math.round((this.state.stats.todayMinutes + minutes) * 10) / 10;
+    if (spokenTurns > 0) {
+      this.state.stats.todaySpokenTurns = (this.state.stats.todaySpokenTurns || 0) + spokenTurns;
+      this.state.stats.totalSpokenTurns = (this.state.stats.totalSpokenTurns || 0) + spokenTurns;
+    }
 
     if (typeof score === 'number' && score > 0) {
       this.state.stats.scoresHistory.push({
