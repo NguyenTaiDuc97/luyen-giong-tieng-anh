@@ -1,7 +1,7 @@
 // USpeak Daily — Main Application Controller
 import { ALL_DAYS, PHONEME_DRILLS, ROADMAP_WEEKS } from './data/curriculum.js';
 import { CONVERSATION_SCENARIOS, generateFreeTalkReply } from './data/conversations.js';
-import { speechEngine } from './engine/speech.js';
+import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
 import { reminderEngine } from './engine/reminders.js';
@@ -64,6 +64,58 @@ function showToast(title, body = '') {
     el.style.transition = 'all 0.25s ease';
     setTimeout(() => el.remove(), 260);
   }, 4200);
+}
+
+function renderCoachStage({
+  captionEn = '',
+  captionVi = '',
+  listeningUser = false,
+  compact = false,
+  badgeText = '',
+} = {}) {
+  const isSpeaking = speechEngine.isSpeaking;
+  const statusLabel = listeningUser
+    ? 'Đang lắng nghe anh nói...'
+    : isSpeaking
+      ? 'Coach Emma đang nói...'
+      : badgeText || 'Coach Emma · Trực tuyến (en-US)';
+
+  return `
+    <div class="coach-stage ${compact ? 'coach-stage-compact' : ''} ${isSpeaking ? 'speaking' : ''} ${listeningUser ? 'listening-user' : ''}" data-coach-stage="true">
+      <img
+        src="./assets/coach-desk-listening.jpg"
+        alt="Coach Emma đang ngồi trước bàn làm việc lắng nghe anh"
+        class="coach-frame coach-frame-listening"
+      />
+      <img
+        src="./assets/coach-desk-speaking.jpg"
+        alt="Coach Emma đang trò chuyện tiếng Anh chuẩn Mỹ với anh"
+        class="coach-frame coach-frame-speaking ${isSpeaking ? 'pulse-on' : ''}"
+      />
+      <div class="coach-stage-overlay-top">
+        <div class="coach-live-badge" data-coach-status-badge>
+          <span class="coach-live-dot"></span>
+          <span data-coach-status-text>${esc(statusLabel)}</span>
+          <span class="voice-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </div>
+        ${
+          captionEn && !compact
+            ? `<button type="button" class="coach-live-badge" style="border:0;" data-speak-normal="${esc(captionEn)}" title="Nghe lại câu này">🔊 Nghe lại</button>`
+            : ''
+        }
+      </div>
+      ${
+        captionEn
+          ? `
+            <div class="coach-stage-captions">
+              <div class="coach-caption-en">"${esc(captionEn)}"</div>
+              ${captionVi ? `<div class="coach-caption-vi">${esc(captionVi)}</div>` : ''}
+            </div>
+          `
+          : ''
+      }
+    </div>
+  `;
 }
 
 function renderClickableWords(sentence, scoreResult = null, focusWords = []) {
@@ -163,7 +215,11 @@ function syncShellMeta() {
 
   const activeVoice = speechEngine.getActiveVoice();
   if (voiceLabel) {
-    voiceLabel.textContent = activeVoice ? activeVoice.name.replace(/Microsoft |Google /g, '') : 'US English (en-US)';
+    if (st.profile.aiTtsProvider === 'openai' && st.profile.aiTtsApiKey) {
+      voiceLabel.textContent = `Studio AI (${st.profile.aiTtsVoice || 'nova'})`;
+    } else {
+      voiceLabel.textContent = activeVoice ? activeVoice.name.replace(/Microsoft |Google |Online \(Natural\) - /g, '') : 'US English (en-US)';
+    }
   }
 
   // Update active tab highlights
@@ -208,16 +264,23 @@ function renderRoadmapView() {
             Bắt đầu bài Ngày ${todayLesson.day} ngay →
           </button>
           <button class="btn btn-secondary btn-lg" id="hero-open-chat-btn" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.28);">
-            💬 Nói chuyện với Emma
+            📹 Gọi nói chuyện với Emma
           </button>
         </div>
       </div>
-      <div class="hero-coach-card">
-        <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="coach-avatar-lg" />
-        <div>
-          <strong>Coach Emma (US)</strong>
-          <span>Sẵn sàng nghe & sửa giọng</span>
-        </div>
+      <div style="position:relative; z-index:1; display:flex; flex-direction:column; gap:8px; align-items:center;">
+        ${renderCoachStage({
+          compact: true,
+          badgeText: 'Coach Emma · Sẵn sàng',
+        })}
+        <button
+          type="button"
+          class="btn btn-sm"
+          style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.25); width:100%;"
+          data-speak-normal="Hey there! Good to see you today. Let's practice your American accent together!"
+        >
+          👋 Nghe Emma chào bằng giọng Mỹ
+        </button>
       </div>
     </section>
 
@@ -424,9 +487,21 @@ function renderConversationView() {
         <div>
           <span class="eyebrow">Luyện giao tiếp phản xạ 1–1</span>
           <h1>Trò chuyện tiếng Anh cùng Coach Emma</h1>
-          <p class="page-sub">Coach nói giọng Mỹ tự nhiên, nghe câu trả lời của anh, chấm điểm phát âm và gợi ý cách diễn đạt chuẩn người Mỹ.</p>
+          <p class="page-sub">Coach ngồi trước màn hình trò chuyện trực tiếp bằng giọng Mỹ, nghe câu trả lời của anh, chấm phát âm và gợi ý cách diễn đạt chuẩn người Mỹ.</p>
         </div>
       </div>
+
+      <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+        ${renderCoachStage({
+          captionEn: "Hey there! Pick any topic below and let's have a real American English conversation together.",
+          captionVi: 'Chào anh! Chọn bất kỳ chủ đề nào bên dưới để hai anh em mình bắt đầu nói chuyện tiếng Anh nhé.',
+          badgeText: 'Coach Emma · Đang chờ anh vào phòng nói chuyện',
+        })}
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+          <span style="font-size:13.5px; color:var(--ink-secondary);">💡 Bấm vào nút bên phải để bắt đầu ngay buổi trò chuyện hằng ngày với Emma.</span>
+          <button type="button" class="btn btn-coral" data-start-scenario="daily-freetalk">📹 Vào nói chuyện tự do ngay →</button>
+        </div>
+      </section>
 
       <section class="scenario-grid">
         ${CONVERSATION_SCENARIOS.map(
@@ -458,10 +533,9 @@ function renderConversationView() {
       <div class="chat-topbar">
         <div class="coach-identity">
           <button type="button" class="btn btn-secondary btn-sm" id="back-scenarios-btn">← Đổi chủ đề</button>
-          <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="coach-avatar-sm" />
           <div>
             <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(sc.title)}</strong>
-            <span style="font-size:12.5px; color:var(--ink-muted);">Coach Emma · Giọng Mỹ chuẩn (en-US)</span>
+            <span style="font-size:12.5px; color:var(--ink-muted);">Coach Emma · Trò chuyện 1–1 giọng Mỹ chuẩn (en-US)</span>
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -471,6 +545,13 @@ function renderConversationView() {
           <button type="button" class="btn btn-ghost btn-sm" id="restart-chat-btn">↺ Làm lại</button>
         </div>
       </div>
+
+      ${renderCoachStage({
+        captionEn: lastCoachMsg?.text || '',
+        captionVi: ui.chatShowVi ? lastCoachMsg?.vi || '' : '',
+        listeningUser: ui.chatListening,
+        badgeText: 'Coach Emma · Đang ngồi trò chuyện cùng anh',
+      })}
 
       <div class="chat-messages" id="chat-messages-box">
         ${ui.chatMessages
@@ -815,31 +896,93 @@ function renderRemindersView() {
       </section>
 
       <section class="card">
-        <h2 style="font-size:19px; color:var(--navy-900); margin-bottom:14px;">🎙 Giọng đọc chuẩn Mỹ (en-US)</h2>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+          <h2 style="font-size:19px; color:var(--navy-900);">🎙 Giọng đọc chuẩn Mỹ (en-US)</h2>
+          ${(() => {
+            const q = speechEngine.getActiveVoiceQuality();
+            return `<span class="chip ${q.tier === 'neural' ? 'chip-good' : q.tier === 'hd' ? 'chip-navy' : 'chip-fair'}">${esc(q.label)}</span>`;
+          })()}
+        </div>
 
         <div class="form-group">
-          <label for="us-voice-select">Chọn giọng Coach người Mỹ có sẵn trên thiết bị</label>
+          <label for="us-voice-select">Chọn giọng Coach người Mỹ (ưu tiên giọng AI Tự nhiên / HD lên đầu)</label>
           <select id="us-voice-select" class="select-input">
             ${
               voices.length
                 ? voices
-                    .map(
-                      (v) => `
+                    .map((v) => {
+                      const q = classifyVoiceQuality(v);
+                      const tag = q.tier === 'neural' ? '★ AI Tự nhiên · ' : q.tier === 'hd' ? '★ HD · ' : '';
+                      return `
                   <option value="${esc(v.name)}" ${activeVoice && activeVoice.name === v.name ? 'selected' : ''}>
-                    ${esc(v.name)} (${esc(v.lang)})
+                    ${tag}${esc(v.name)} (${esc(v.lang)})
                   </option>
-                `
-                    )
+                `;
+                    })
                     .join('')
                 : '<option value="">Mặc định hệ thống (en-US)</option>'
             }
           </select>
         </div>
 
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;">
-          <button type="button" class="btn btn-primary btn-sm" id="audition-voice-btn">🔊 Nghe thử giọng Mỹ</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="audition-slow-btn">🐢 Nghe thử tốc độ chậm</button>
+        <div class="form-group">
+          <label for="voice-rate-slider">Tốc độ nói tự nhiên của Coach Emma</label>
+          <div class="range-row">
+            <input type="range" id="voice-rate-slider" min="0.75" max="1.15" step="0.02" value="${st.profile.speechRate ?? 0.94}" />
+            <span class="range-val" id="voice-rate-val">${Number(st.profile.speechRate ?? 0.94).toFixed(2)}x</span>
+          </div>
         </div>
+
+        <div class="form-group">
+          <label for="voice-pitch-slider">Độ ấm & tự nhiên của tông giọng</label>
+          <div class="range-row">
+            <input type="range" id="voice-pitch-slider" min="0.88" max="1.12" step="0.02" value="${st.profile.speechPitch ?? 1.02}" />
+            <span class="range-val" id="voice-pitch-val">${Number(st.profile.speechPitch ?? 1.02).toFixed(2)}</span>
+          </div>
+        </div>
+
+        <label style="display:flex; align-items:center; gap:9px; font-size:13px; color:var(--ink-primary); margin-bottom:14px; cursor:pointer;">
+          <input type="checkbox" id="native-word-audio-toggle" ${st.profile.useNativeWordAudio !== false ? 'checked' : ''} />
+          <span>Ưu tiên âm thanh thu âm người Mỹ bản xứ thật cho từng từ vựng</span>
+        </label>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+          <button type="button" class="btn btn-primary btn-sm" id="audition-voice-btn">🔊 Nghe thử giọng Mỹ tự nhiên</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="audition-slow-btn">🐢 Nghe thử chậm</button>
+        </div>
+
+        <div class="voice-quality-tip">
+          <strong>💡 Bí quyết giọng Mỹ tự nhiên 99% như người thật (miễn phí):</strong><br />
+          • <strong>Trên máy tính/Android:</strong> Mở link bằng <strong>Microsoft Edge</strong> — có sẵn giọng AI <em>Microsoft Ava / Emma Online (Natural)</em> cực kỳ mượt mà.<br />
+          • <strong>Trên iPhone/Mac:</strong> Vào <em>Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Anh (Mỹ)</em> và tải giọng <strong>Ava (Cao cấp)</strong> hoặc <strong>Samantha (Nâng cao)</strong>.
+        </div>
+
+        <details class="card-subtle" style="margin-bottom:16px;">
+          <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">✨ Tùy chọn nâng cao: Giọng AI Phòng thu (OpenAI TTS)</summary>
+          <div style="margin-top:12px;">
+            <div class="form-group">
+              <label for="ai-tts-provider">Chế độ giọng đọc</label>
+              <select id="ai-tts-provider" class="select-input">
+                <option value="browser" ${st.profile.aiTtsProvider !== 'openai' ? 'selected' : ''}>Giọng Mỹ miễn phí của thiết bị + Thu âm từ vựng thật</option>
+                <option value="openai" ${st.profile.aiTtsProvider === 'openai' ? 'selected' : ''}>OpenAI Studio TTS (Giọng như người thật 100%)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="ai-tts-voice">Nhân vật giọng Mỹ (OpenAI)</label>
+              <select id="ai-tts-voice" class="select-input">
+                <option value="nova" ${st.profile.aiTtsVoice === 'nova' ? 'selected' : ''}>Nova — Nữ Mỹ ấm áp, năng động (Khuyên dùng)</option>
+                <option value="shimmer" ${st.profile.aiTtsVoice === 'shimmer' ? 'selected' : ''}>Shimmer — Nữ Mỹ dịu dàng, rõ âm</option>
+                <option value="alloy" ${st.profile.aiTtsVoice === 'alloy' ? 'selected' : ''}>Alloy — Trung tính hiện đại</option>
+                <option value="echo" ${st.profile.aiTtsVoice === 'echo' ? 'selected' : ''}>Echo — Nam Mỹ trầm ấm</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="ai-tts-key">OpenAI API Key (chỉ lưu cục bộ trên trình duyệt của anh)</label>
+              <input type="password" id="ai-tts-key" class="text-input" placeholder="sk-..." value="${esc(st.profile.aiTtsApiKey || '')}" />
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="save-ai-tts-btn">Lưu cài đặt giọng AI</button>
+          </div>
+        </details>
 
         <div class="form-group">
           <label for="profile-name-input">Tên gọi của anh trong app</label>
@@ -1386,15 +1529,53 @@ function bindViewSpecificHandlers() {
     speechEngine.setVoiceByName(e.target.value);
     storage.updateProfile({ preferredVoice: e.target.value });
     syncShellMeta();
-    speechEngine.speak('Hi! I am your American English speaking coach. Ready to practice?');
+    renderMain();
+    speechEngine.speak("Hey! I'm Emma, your American English speaking coach. Ready to practice?");
+  });
+
+  document.getElementById('voice-rate-slider')?.addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    const label = document.getElementById('voice-rate-val');
+    if (label) label.textContent = `${val.toFixed(2)}x`;
+    speechEngine.setProsody({ rate: val });
+    storage.updateProfile({ speechRate: val });
+  });
+
+  document.getElementById('voice-pitch-slider')?.addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    const label = document.getElementById('voice-pitch-val');
+    if (label) label.textContent = val.toFixed(2);
+    speechEngine.setProsody({ pitch: val });
+    storage.updateProfile({ speechPitch: val });
+  });
+
+  document.getElementById('native-word-audio-toggle')?.addEventListener('change', (e) => {
+    const checked = Boolean(e.target.checked);
+    speechEngine.setProsody({ useNativeWordAudio: checked });
+    storage.updateProfile({ useNativeWordAudio: checked });
+    showToast(checked ? 'Đã bật âm thanh người Mỹ thật cho từ vựng' : 'Đã tắt thu âm từ điển, dùng giọng hệ thống');
+  });
+
+  document.getElementById('save-ai-tts-btn')?.addEventListener('click', () => {
+    const aiTtsProvider = document.getElementById('ai-tts-provider')?.value || 'browser';
+    const aiTtsVoice = document.getElementById('ai-tts-voice')?.value || 'nova';
+    const aiTtsApiKey = document.getElementById('ai-tts-key')?.value.trim() || '';
+    storage.updateProfile({ aiTtsProvider, aiTtsVoice, aiTtsApiKey });
+    speechEngine.setProsody({
+      aiTtsConfig: { provider: aiTtsProvider, voice: aiTtsVoice, apiKey: aiTtsApiKey },
+    });
+    syncShellMeta();
+    renderMain();
+    showToast('Đã lưu cài đặt giọng AI!', aiTtsProvider === 'openai' && aiTtsApiKey ? `Đang dùng OpenAI Studio TTS (${aiTtsVoice}).` : 'Đang dùng giọng Mỹ tự nhiên miễn phí.');
+    speechEngine.speak("Hey there! How does my American voice sound now?");
   });
 
   document.getElementById('audition-voice-btn')?.addEventListener('click', () => {
-    speechEngine.speak('Hey there! Let us practice clear American English pronunciation together every day.');
+    speechEngine.speak("Hey there! Let's practice clear, natural American English together every day. You're doing awesome!");
   });
 
   document.getElementById('audition-slow-btn')?.addEventListener('click', () => {
-    speechEngine.speakSlow('Hey there! Let us practice clear American English pronunciation together every day.');
+    speechEngine.speakSlow("Hey there! Let's practice clear, natural American English together every day.");
   });
 
   document.getElementById('save-profile-btn')?.addEventListener('click', () => {
@@ -1444,14 +1625,14 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Click any single English word to hear US pronunciation
+  // Click any single English word to hear US pronunciation (uses native human US recording when available)
   if (target.dataset.speakWord) {
-    speechEngine.speak(target.dataset.speakWord, { rate: 0.88 });
+    speechEngine.speak(target.dataset.speakWord, { rate: 0.9, conversational: false });
     return;
   }
 
   if (target.dataset.speakNormal) {
-    speechEngine.speak(target.dataset.speakNormal, { rate: 0.96 });
+    speechEngine.speak(target.dataset.speakNormal);
     return;
   }
 
@@ -1650,11 +1831,42 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ==================== BOOTSTRAP ====================
+function syncCoachStages({ speaking, pulse }) {
+  document.querySelectorAll('[data-coach-stage="true"]').forEach((stage) => {
+    stage.classList.toggle('speaking', Boolean(speaking));
+    const speakImg = stage.querySelector('.coach-frame-speaking');
+    if (speakImg) {
+      speakImg.classList.toggle('pulse-on', Boolean(speaking && pulse));
+    }
+    const statusText = stage.querySelector('[data-coach-status-text]');
+    if (statusText && !stage.classList.contains('listening-user')) {
+      statusText.textContent = speaking
+        ? 'Coach Emma đang nói...'
+        : 'Coach Emma · Trực tuyến (en-US)';
+    }
+  });
+}
+
 function init() {
   const st = storage.getState();
   if (st.profile.preferredVoice) {
     speechEngine.setVoiceByName(st.profile.preferredVoice);
   }
+  speechEngine.setProsody({
+    rate: st.profile.speechRate ?? 0.94,
+    pitch: st.profile.speechPitch ?? 1.02,
+    useNativeWordAudio: st.profile.useNativeWordAudio !== false,
+    aiTtsConfig: {
+      provider: st.profile.aiTtsProvider || 'browser',
+      voice: st.profile.aiTtsVoice || 'nova',
+      apiKey: st.profile.aiTtsApiKey || '',
+    },
+  });
+
+  speechEngine.onSpeakingState((state) => {
+    syncCoachStages(state);
+  });
+
   speechEngine.onVoicesReady(() => {
     syncShellMeta();
     if (ui.tab === 'reminders') renderMain();

@@ -29,7 +29,12 @@ function defaultState() {
       name: 'Anh Đức',
       dailyGoalMin: 15,
       preferredVoice: '',
-      speechRate: 0.96,
+      speechRate: 0.94,
+      speechPitch: 1.02,
+      useNativeWordAudio: true,
+      aiTtsProvider: 'browser',
+      aiTtsApiKey: '',
+      aiTtsVoice: 'nova',
       autoSpeakCoach: true,
     },
     stats: {

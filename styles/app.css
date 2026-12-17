@@ -978,6 +978,188 @@
   box-shadow: 0 0 0 3px var(--navy-100);
 }
 
+/* ==================== LIVE COACH VIDEO-CALL STAGE ==================== */
+.coach-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 390px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #231f1b;
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-md);
+}
+
+.coach-stage-compact {
+  max-height: 230px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  width: 290px;
+  flex-shrink: 0;
+}
+
+.coach-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  transition: opacity 0.22s ease, transform 0.6s var(--ease-out);
+  will-change: opacity, transform;
+}
+
+.coach-frame-listening {
+  opacity: 1;
+  animation: coachBreathe 5.5s ease-in-out infinite;
+}
+
+.coach-frame-speaking {
+  opacity: 0;
+}
+
+.coach-stage.speaking .coach-frame-speaking.pulse-on {
+  opacity: 1;
+  transform: scale(1.015);
+}
+
+.coach-stage.listening-user {
+  box-shadow: 0 0 0 3px var(--coral-500), var(--shadow-md);
+}
+
+@keyframes coachBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.016);
+  }
+}
+
+.coach-stage-overlay-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.coach-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: hsla(215, 45%, 10%, 0.74);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: auto;
+}
+
+.coach-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.coach-stage.listening-user .coach-live-dot {
+  background: #ff6b4a;
+  box-shadow: 0 0 0 4px rgba(255, 107, 74, 0.35);
+}
+
+.voice-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 13px;
+}
+
+.voice-eq i {
+  display: block;
+  width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: #ffb49e;
+  transition: height 0.15s ease;
+}
+
+.coach-stage.speaking .voice-eq i:nth-child(1) { animation: eqBar 0.55s ease-in-out infinite; }
+.coach-stage.speaking .voice-eq i:nth-child(2) { animation: eqBar 0.42s ease-in-out 0.1s infinite; }
+.coach-stage.speaking .voice-eq i:nth-child(3) { animation: eqBar 0.62s ease-in-out 0.2s infinite; }
+.coach-stage.speaking .voice-eq i:nth-child(4) { animation: eqBar 0.48s ease-in-out 0.05s infinite; }
+
+@keyframes eqBar {
+  0%, 100% { height: 4px; }
+  50% { height: 13px; }
+}
+
+.coach-stage-captions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 18px 14px;
+  background: linear-gradient(to top, hsla(215, 45%, 8%, 0.88) 0%, hsla(215, 45%, 8%, 0.56) 65%, transparent 100%);
+  color: #ffffff;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coach-caption-en {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.coach-caption-vi {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.range-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--navy-900);
+}
+
+.range-val {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--navy-900);
+  min-width: 44px;
+  text-align: right;
+}
+
+.voice-quality-tip {
+  background: var(--navy-50);
+  border: 1px solid var(--navy-100);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+  margin-bottom: 16px;
+}
+
 /* ==================== CONVERSATION COACH ==================== */
 .scenario-grid {
   display: grid;
@@ -1428,6 +1610,11 @@
   .hero-coach-card {
     flex-direction: row;
     text-align: left;
+  }
+
+  .coach-stage-compact {
+    width: 100%;
+    max-height: 220px;
   }
 
   .stats-strip {
