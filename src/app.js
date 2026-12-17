@@ -1,0 +1,1674 @@
+// USpeak Daily — Main Application Controller
+import { ALL_DAYS, PHONEME_DRILLS, ROADMAP_WEEKS } from './data/curriculum.js';
+import { CONVERSATION_SCENARIOS, generateFreeTalkReply } from './data/conversations.js';
+import { speechEngine } from './engine/speech.js';
+import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
+import { storage } from './engine/storage.js';
+import { reminderEngine } from './engine/reminders.js';
+
+const ui = {
+  tab: 'roadmap',
+  // Pronunciation Studio state
+  activeDrillId: PHONEME_DRILLS[0].id,
+  activePhraseIdx: 0,
+  customSentence: '',
+  studioScore: null,
+  studioRecordingUrl: null,
+  studioListening: false,
+  studioInterim: '',
+  // Conversation state
+  activeScenarioId: null,
+  chatMessages: [],
+  chatTurnIndex: 0,
+  chatShowVi: false,
+  chatListening: false,
+  chatInterim: '',
+  chatFinished: false,
+  // Vocab SRS state
+  vocabFilter: 'due', // due | learning | mastered | all
+  vocabCardIdx: 0,
+  vocabFlipped: false,
+  vocabSpeakScore: null,
+  vocabListening: false,
+  // Lesson Runner Modal state
+  lessonDayNum: null,
+  lessonStep: 'vocab', // vocab | sentences | roleplay
+  lessonItemIdx: 0,
+  lessonScore: null,
+  lessonRecordingUrl: null,
+  lessonListening: false,
+  lessonInterim: '',
+};
+
+const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
+const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`;
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function showToast(title, body = '') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<strong>${esc(title)}</strong>${body ? `<span>${esc(body)}</span>` : ''}`;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(6px)';
+    el.style.transition = 'all 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 4200);
+}
+
+function renderClickableWords(sentence, scoreResult = null, focusWords = []) {
+  const rawWords = String(sentence || '').trim().split(/\s+/).filter(Boolean);
+  const focusSet = new Set(focusWords.map((w) => w.toLowerCase()));
+
+  return rawWords
+    .map((word, idx) => {
+      const clean = word.replace(/[^a-zA-Z'-]/g, '');
+      const wordEval = scoreResult?.words?.[idx];
+      let cls = 'word-token';
+      if (wordEval) {
+        cls += ` score-${wordEval.status}`;
+      } else if (focusSet.has(clean.toLowerCase())) {
+        cls += ' focus-word';
+      }
+      const title = wordEval
+        ? `${wordEval.score}% — Bấm để nghe giọng Mỹ từ "${clean}"`
+        : `Bấm để nghe phát âm Mỹ từ "${clean}"`;
+      return `<button type="button" class="${cls}" data-speak-word="${esc(clean)}" title="${esc(title)}">${esc(word)}</button>`;
+    })
+    .join('');
+}
+
+function renderScorePanel(scoreObj, recordingUrl, targetText) {
+  if (!scoreObj) return '';
+  const ringClass = scoreObj.overall >= 80 ? 'good' : scoreObj.overall >= 60 ? 'fair' : 'poor';
+  return `
+    <div class="score-panel">
+      <div class="score-header">
+        <div class="score-ring ${ringClass}">${scoreObj.overall}%</div>
+        <div style="flex:1; min-width:190px;">
+          <strong style="font-size:16px; display:block; color:var(--navy-900);">${esc(scoreObj.verdict)}</strong>
+          <span style="font-size:13px; color:var(--ink-secondary);">Bấm vào từng từ màu vàng/đỏ phía trên để nghe lại phát âm Mỹ từng từ.</span>
+        </div>
+        <div class="score-metrics">
+          <div class="metric-box">
+            <span>Chính xác</span>
+            <strong>${scoreObj.accuracy}%</strong>
+          </div>
+          <div class="metric-box">
+            <span>Âm cuối Mỹ</span>
+            <strong>${scoreObj.endingSounds}%</strong>
+          </div>
+          <div class="metric-box">
+            <span>Trôi chảy</span>
+            <strong>${scoreObj.fluency}%</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="heard-line">
+        <strong>Hệ thống nghe được:</strong> "${esc(scoreObj.bestTranscript)}"
+      </div>
+
+      <div class="audio-controls-row" style="justify-content:flex-start;">
+        ${
+          recordingUrl
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(recordingUrl)}">▶ Nghe lại giọng của anh</button>`
+            : ''
+        }
+        <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(targetText)}">🐢 So sánh với giọng Mỹ chậm</button>
+      </div>
+
+      <div class="coach-tip-box">
+        <strong>Gợi ý chỉnh khẩu hình chuẩn Mỹ:</strong>
+        <ul class="tips-list" style="margin-top:6px;">
+          ${scoreObj.tips.map((t) => `<li>${esc(t)}</li>`).join('')}
+        </ul>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== GLOBAL SHELL SYNC ====================
+function syncShellMeta() {
+  const st = storage.getState();
+  const goal = st.profile.dailyGoalMin || 15;
+  const pct = Math.min(100, Math.round((st.stats.todayMinutes / goal) * 100));
+
+  const streakEl = document.getElementById('sidebar-streak-count');
+  const progText = document.getElementById('sidebar-daily-progress');
+  const progBar = document.getElementById('sidebar-progress-bar');
+  const mobStreak = document.getElementById('mobile-streak-chip');
+  const mobXp = document.getElementById('mobile-xp-chip');
+  const dueBadge = document.getElementById('nav-vocab-due');
+  const voiceLabel = document.getElementById('active-voice-label');
+
+  if (streakEl) streakEl.textContent = `${st.stats.streak} ngày liên tiếp`;
+  if (progText) progText.textContent = `${Math.round(st.stats.todayMinutes)} / ${goal} phút hôm nay`;
+  if (progBar) progBar.style.width = `${pct}%`;
+  if (mobStreak) mobStreak.textContent = `🔥 ${st.stats.streak} ngày`;
+  if (mobXp) mobXp.textContent = `${st.stats.totalXp} XP`;
+
+  const dueCount = storage.getAllVocab().filter((w) => w.isDue).length;
+  if (dueBadge) dueBadge.textContent = dueCount > 99 ? '99+' : String(dueCount);
+
+  const activeVoice = speechEngine.getActiveVoice();
+  if (voiceLabel) {
+    voiceLabel.textContent = activeVoice ? activeVoice.name.replace(/Microsoft |Google /g, '') : 'US English (en-US)';
+  }
+
+  // Update active tab highlights
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === ui.tab);
+  });
+}
+
+// ==================== VIEW 1: DAILY ROADMAP ====================
+function renderRoadmapView() {
+  const st = storage.getState();
+  const currentDayNum = st.roadmap.currentDay || 1;
+  const todayLesson = ALL_DAYS.find((d) => d.day === currentDayNum) || ALL_DAYS[0];
+  const avgScore = storage.getAverageScore();
+  const dueVocabCount = storage.getAllVocab().filter((w) => w.isDue).length;
+  const completedCount = st.roadmap.completedDays.length;
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Lộ trình cá nhân hóa 28 ngày</span>
+        <h1>Chào ${esc(st.profile.name)}, luyện giọng Mỹ hôm nay nhé!</h1>
+        <p class="page-sub">Mỗi ngày 10–15 phút gồm Từ vựng chuẩn IPA, Shadowing giọng Mỹ và Hội thoại phản xạ.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" id="quick-remind-btn">🔔 Lịch nhắc: ${esc(st.reminders.morningTime)} & ${esc(st.reminders.eveningTime)}</button>
+      </div>
+    </div>
+
+    <section class="hero-mission">
+      <div style="position:relative; z-index:1;">
+        <span class="eyebrow">Nhiệm vụ hôm nay · Ngày ${todayLesson.day} / 28</span>
+        <h2>${esc(todayLesson.title)}</h2>
+        <p class="hero-desc">${esc(todayLesson.tip)}</p>
+        <div class="hero-meta-row">
+          <span class="hero-pill">🎯 ${esc(todayLesson.focusSound)}</span>
+          <span class="hero-pill">⏱ ${todayLesson.durationMin} phút</span>
+          <span class="hero-pill">✨ +${todayLesson.xp} XP</span>
+        </div>
+        <div class="hero-actions">
+          <button class="btn btn-coral btn-lg" data-open-day="${todayLesson.day}" id="start-today-lesson-btn">
+            Bắt đầu bài Ngày ${todayLesson.day} ngay →
+          </button>
+          <button class="btn btn-secondary btn-lg" id="hero-open-chat-btn" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.28);">
+            💬 Nói chuyện với Emma
+          </button>
+        </div>
+      </div>
+      <div class="hero-coach-card">
+        <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="coach-avatar-lg" />
+        <div>
+          <strong>Coach Emma (US)</strong>
+          <span>Sẵn sàng nghe & sửa giọng</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats-strip" aria-label="Thống kê tiến độ">
+      <div class="stat-tile">
+        <span class="stat-label">Chuỗi học liên tiếp</span>
+        <div class="stat-value">🔥 ${st.stats.streak} ngày</div>
+        <div class="stat-note">Kỷ lục: ${st.stats.bestStreak} ngày</div>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Điểm phát âm Mỹ TB</span>
+        <div class="stat-value">${avgScore ? `${avgScore}%` : '—'}</div>
+        <div class="stat-note">${avgScore >= 80 ? 'Rất chuẩn bản xứ' : 'Luyện thêm 1 bài hôm nay'}</div>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Tiến độ 28 ngày</span>
+        <div class="stat-value">${completedCount} / 28</div>
+        <div class="stat-note">Tổng ${st.stats.totalXp} XP tích lũy</div>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-label">Từ vựng cần ôn</span>
+        <div class="stat-value">${dueVocabCount} từ</div>
+        <div class="stat-note"><button class="btn btn-ghost btn-sm" style="padding:2px 0; color:var(--coral-600);" id="jump-vocab-btn">Ôn nhanh ngay →</button></div>
+      </div>
+    </section>
+
+    ${ROADMAP_WEEKS.map((w) => {
+      return `
+        <section class="week-block">
+          <div class="week-head">
+            <h3>${esc(w.title)}</h3>
+            <p>${esc(w.goal)}</p>
+          </div>
+          <div class="days-grid">
+            ${w.days
+              .map((d) => {
+                const isDone = st.roadmap.completedDays.includes(d.day);
+                const isCurrent = d.day === currentDayNum;
+                const prog = st.roadmap.dayStepProgress[String(d.day)] || {};
+                return `
+                  <button type="button" class="day-card ${isDone ? 'completed' : ''} ${isCurrent ? 'current' : ''}" data-open-day="${d.day}">
+                    <div class="day-card-top">
+                      <span class="day-num">Ngày ${d.day}</span>
+                      ${
+                        isDone
+                          ? '<span class="chip chip-good">✓ Hoàn thành</span>'
+                          : isCurrent
+                            ? '<span class="chip chip-coral">Hôm nay</span>'
+                            : `<span class="chip chip-muted">${d.durationMin} phút</span>`
+                      }
+                    </div>
+                    <div class="day-title">${esc(d.title)}</div>
+                    <div class="day-focus">🎯 ${esc(d.focusSound)}</div>
+                    <div class="day-steps-dots">
+                      <span class="step-dot ${prog.vocab ? 'done' : ''}">1. Từ vựng</span>
+                      <span class="step-dot ${prog.sentences ? 'done' : ''}">2. Shadowing</span>
+                      <span class="step-dot ${prog.roleplay ? 'done' : ''}">3. Phản xạ</span>
+                    </div>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </section>
+      `;
+    }).join('')}
+  `;
+}
+
+// ==================== VIEW 2: PRONUNCIATION STUDIO (ELSA MODE) ====================
+function renderPronunciationView() {
+  const drill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+  const isCustom = ui.activeDrillId === 'custom';
+  const phraseObj = isCustom
+    ? {
+        text: ui.customSentence || 'Hello, I am practicing my American English pronunciation today.',
+        ipa: 'Bấm vào từng từ để nghe phát âm Mỹ chuẩn',
+        vi: 'Câu luyện tập tự nhập của anh — hệ thống chấm từng từ và âm cuối chuẩn Mỹ.',
+        focus: [],
+      }
+    : drill.phrases[ui.activePhraseIdx % drill.phrases.length];
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Phòng luyện phát âm kiểu ELSA</span>
+        <h1>Chấm điểm từng âm chuẩn Mỹ</h1>
+        <p class="page-sub">Nghe giọng mẫu chuẩn Mỹ (tốc độ thường hoặc chậm 0.7x), nhấn Micro đọc lại để chấm điểm chi tiết từng từ.</p>
+      </div>
+    </div>
+
+    <div class="drill-tabs" role="tablist">
+      ${PHONEME_DRILLS.map(
+        (d) => `
+        <button type="button" class="drill-pill ${ui.activeDrillId === d.id ? 'active' : ''}" data-select-drill="${d.id}">
+          <span class="drill-symbol">${esc(d.symbol)}</span>
+          <span>${esc(d.title)}</span>
+        </button>
+      `
+      ).join('')}
+      <button type="button" class="drill-pill ${isCustom ? 'active' : ''}" data-select-drill="custom">
+        <span class="drill-symbol">✎</span>
+        <span>Tự nhập câu bất kỳ</span>
+      </button>
+    </div>
+
+    <section class="card studio-card">
+      ${
+        isCustom
+          ? `
+            <div class="custom-practice-row">
+              <input
+                type="text"
+                id="custom-sentence-input"
+                class="text-input"
+                placeholder="Nhập câu tiếng Anh anh muốn luyện (VD: Could we reschedule our meeting to Thursday?)"
+                value="${esc(ui.customSentence)}"
+              />
+              <button type="button" class="btn btn-primary" id="apply-custom-sentence-btn">Luyện câu này</button>
+            </div>
+          `
+          : `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+              <div>
+                <h2 style="font-size:20px; color:var(--navy-900);">${esc(drill.title)} <span style="font-family:var(--font-mono); color:var(--coral-600); font-size:15px;">${esc(drill.symbol)}</span></h2>
+                <p style="font-size:13.5px; color:var(--ink-secondary); margin-top:3px;">${esc(drill.subtitle)}</p>
+              </div>
+              <div style="display:flex; gap:6px;">
+                ${drill.phrases
+                  .map(
+                    (_, i) => `
+                  <button type="button" class="btn btn-sm ${ui.activePhraseIdx === i ? 'btn-primary' : 'btn-secondary'}" data-select-phrase="${i}">Câu ${i + 1}</button>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="coach-tip-box">
+              <strong>Mẹo khẩu hình giọng Mỹ:</strong> ${esc(drill.tip)}
+            </div>
+          `
+      }
+
+      <div class="target-sentence-box">
+        <div class="clickable-sentence" id="studio-sentence-words">
+          ${renderClickableWords(phraseObj.text, ui.studioScore, phraseObj.focus)}
+        </div>
+        <div class="ipa-line">${esc(phraseObj.ipa)}</div>
+        <div class="vi-translation">${esc(phraseObj.vi)}</div>
+
+        <div class="audio-controls-row" style="margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(phraseObj.text)}" id="studio-play-normal">
+            🔊 Nghe giọng Mỹ chuẩn
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(phraseObj.text)}" id="studio-play-slow">
+            🐢 Nghe chậm từng âm (0.7x)
+          </button>
+        </div>
+      </div>
+
+      <div class="mic-stage">
+        <button
+          type="button"
+          class="mic-btn-main ${ui.studioListening ? 'listening' : ''}"
+          id="studio-mic-btn"
+          aria-label="${ui.studioListening ? 'Dừng ghi âm' : 'Nhấn để đọc tiếng Anh'}"
+        >
+          ${ui.studioListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <canvas id="studio-waveform" class="waveform-canvas ${ui.studioListening ? '' : 'hidden'}"></canvas>
+        <p class="mic-hint" id="studio-mic-status">
+          ${
+            ui.studioListening
+              ? ui.studioInterim
+                ? `Đang nghe: "${esc(ui.studioInterim)}"`
+                : 'Đang lắng nghe giọng Mỹ của anh... Đọc xong nhấn dừng hoặc ngưng 1 giây.'
+              : 'Nhấn nút Micro và đọc to rõ câu tiếng Anh phía trên (bấm vào từng từ nếu muốn nghe mẫu riêng từ đó).'
+          }
+        </p>
+
+        ${
+          !speechEngine.supportsRecognition()
+            ? `
+              <div class="custom-practice-row" style="width:100%; max-width:520px; margin-top:6px;">
+                <input type="text" id="studio-fallback-input" class="text-input" placeholder="Trình duyệt không có Mic API — gõ lại câu để kiểm tra..." />
+                <button type="button" class="btn btn-secondary btn-sm" id="studio-fallback-check">Chấm thử</button>
+              </div>
+            `
+            : ''
+        }
+      </div>
+
+      ${renderScorePanel(ui.studioScore, ui.studioRecordingUrl, phraseObj.text)}
+    </section>
+  `;
+}
+
+// ==================== VIEW 3: CONVERSATION COACH ====================
+function renderConversationView() {
+  if (!ui.activeScenarioId) {
+    return `
+      <div class="page-header">
+        <div>
+          <span class="eyebrow">Luyện giao tiếp phản xạ 1–1</span>
+          <h1>Trò chuyện tiếng Anh cùng Coach Emma</h1>
+          <p class="page-sub">Coach nói giọng Mỹ tự nhiên, nghe câu trả lời của anh, chấm điểm phát âm và gợi ý cách diễn đạt chuẩn người Mỹ.</p>
+        </div>
+      </div>
+
+      <section class="scenario-grid">
+        ${CONVERSATION_SCENARIOS.map(
+          (sc) => `
+          <button type="button" class="scenario-card ${sc.mode === 'freetalk' ? 'featured' : ''}" data-start-scenario="${sc.id}">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span class="chip ${sc.mode === 'freetalk' ? 'chip-coral' : 'chip-navy'}">${esc(sc.badge)}</span>
+              <span class="chip chip-muted">${esc(sc.duration)}</span>
+            </div>
+            <h3 style="font-size:17px; color:var(--navy-900);">${esc(sc.title)}</h3>
+            <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:6px;">
+              <span>Trình độ: ${esc(sc.level)}</span>
+              <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu nói →</span>
+            </div>
+          </button>
+        `
+        ).join('')}
+      </section>
+    `;
+  }
+
+  const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId) || CONVERSATION_SCENARIOS[0];
+  const lastCoachMsg = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
+  const currentHints = lastCoachMsg?.hints || [];
+
+  return `
+    <section class="card chat-workspace">
+      <div class="chat-topbar">
+        <div class="coach-identity">
+          <button type="button" class="btn btn-secondary btn-sm" id="back-scenarios-btn">← Đổi chủ đề</button>
+          <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="coach-avatar-sm" />
+          <div>
+            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(sc.title)}</strong>
+            <span style="font-size:12.5px; color:var(--ink-muted);">Coach Emma · Giọng Mỹ chuẩn (en-US)</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="toggle-vi-chat-btn">
+            ${ui.chatShowVi ? '🙈 Ẩn dịch tiếng Việt' : '👀 Hiện dịch tiếng Việt'}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="restart-chat-btn">↺ Làm lại</button>
+        </div>
+      </div>
+
+      <div class="chat-messages" id="chat-messages-box">
+        ${ui.chatMessages
+          .map((m) => {
+            if (m.role === 'coach') {
+              return `
+                <div class="chat-bubble coach">
+                  <div class="chat-text-en">${esc(m.text)}</div>
+                  ${ui.chatShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
+                  <div class="chat-bubble-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(m.text)}">🔊 Nghe lại</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-speak-slow="${esc(m.text)}">🐢 Chậm</button>
+                  </div>
+                </div>
+              `;
+            }
+            return `
+              <div class="chat-bubble user">
+                <div class="chat-text-en">${esc(m.text)}</div>
+                ${
+                  m.score
+                    ? `<div style="font-size:12px; opacity:0.88;">🎯 Phát âm Mỹ: <strong>${m.score.overall}%</strong> · ${esc(m.score.verdict)}</div>`
+                    : ''
+                }
+              </div>
+              ${
+                m.upgrade
+                  ? `
+                    <div class="upgrade-callout">
+                      <strong>✨ Nâng cấp chuẩn Mỹ:</strong> Thay <em>"${esc(m.upgrade.original)}"</em> bằng <strong>"${esc(m.upgrade.better)}"</strong> — ${esc(m.upgrade.why)}
+                    </div>
+                  `
+                  : ''
+              }
+              ${
+                m.tip
+                  ? `
+                    <div class="upgrade-callout">
+                      <strong>💡 Mẹo từ Emma:</strong> ${esc(m.tip)}
+                    </div>
+                  `
+                  : ''
+              }
+            `;
+          })
+          .join('')}
+      </div>
+
+      ${
+        ui.chatFinished
+          ? `
+            <div class="card-subtle" style="text-align:center; display:flex; flex-direction:column; gap:10px; align-items:center;">
+              <strong style="font-size:17px; color:var(--good-700);">🎉 Xuất sắc! Anh đã hoàn thành hội thoại "${esc(sc.title)}"!</strong>
+              <p style="font-size:13.5px; color:var(--ink-secondary);">+40 XP đã được cộng vào chuỗi học hôm nay của anh.</p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary" id="restart-chat-finish-btn">Luyện lại mượt hơn</button>
+                <button type="button" class="btn btn-secondary" id="back-scenarios-finish-btn">Chọn tình huống khác</button>
+              </div>
+            </div>
+          `
+          : `
+            ${
+              currentHints.length
+                ? `
+                  <div class="hints-panel">
+                    <span style="font-size:12px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em;">Gợi ý cách đáp lại (Bấm 🔊 để nghe mẫu trước khi nói)</span>
+                    ${currentHints
+                      .map(
+                        (h) => `
+                      <div class="hint-option">
+                        <div>
+                          <span class="chip chip-navy" style="margin-right:6px;">${esc(h.level)}</span>
+                          <span>${esc(h.text)}</span>
+                        </div>
+                        <div style="display:flex; gap:6px; flex-shrink:0;">
+                          <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(h.text)}" title="Nghe mẫu giọng Mỹ">🔊</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-use-hint="${esc(h.text)}" title="Điền câu này để thử">Dùng câu này</button>
+                        </div>
+                      </div>
+                    `
+                      )
+                      .join('')}
+                  </div>
+                `
+                : ''
+            }
+
+            <div class="chat-input-bar">
+              <button
+                type="button"
+                class="btn ${ui.chatListening ? 'btn-coral' : 'btn-primary'}"
+                id="chat-mic-btn"
+                style="min-width:155px;"
+              >
+                ${ui.chatListening ? '⏹ Đang nghe...' : '🎙 Nói tiếng Anh'}
+              </button>
+              <input
+                type="text"
+                id="chat-text-input"
+                class="text-input"
+                placeholder="${ui.chatListening ? 'Đang lắng nghe giọng anh...' : 'Hoặc gõ câu trả lời tiếng Anh của anh...'}"
+                value="${esc(ui.chatInterim)}"
+              />
+              <button type="button" class="btn btn-coral" id="chat-send-btn">Gửi →</button>
+            </div>
+          `
+      }
+    </section>
+  `;
+}
+
+// ==================== VIEW 4: DAILY VOCABULARY & SRS ====================
+function renderVocabView() {
+  const allVocab = storage.getAllVocab();
+  const dueList = allVocab.filter((w) => w.isDue);
+  const learningList = allVocab.filter((w) => w.status === 'learning');
+  const masteredList = allVocab.filter((w) => w.status === 'mastered');
+
+  const filtered =
+    ui.vocabFilter === 'due'
+      ? dueList
+      : ui.vocabFilter === 'learning'
+        ? learningList
+        : ui.vocabFilter === 'mastered'
+          ? masteredList
+          : allVocab;
+
+  const activeCard = filtered.length ? filtered[ui.vocabCardIdx % filtered.length] : null;
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Lặp lại ngắt quãng (Spaced Repetition)</span>
+        <h1>Kho từ vựng giao tiếp mỗi ngày</h1>
+        <p class="page-sub">Nghe phát âm chuẩn Mỹ, đọc thành tiếng để kiểm tra độ chuẩn và đánh dấu mức độ thuộc để hệ thống tự hẹn ngày ôn lại.</p>
+      </div>
+    </div>
+
+    <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">Cần ôn hôm nay (${dueList.length})</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'learning' ? 'active' : ''}" data-vocab-filter="learning">Đang học (${learningList.length})</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'mastered' ? 'active' : ''}" data-vocab-filter="mastered">Đã thuộc (${masteredList.length})</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${allVocab.length})</button>
+    </div>
+
+    <section class="flashcard-stage">
+      <div>
+        ${
+          activeCard
+            ? `
+              <div class="flashcard">
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <span class="chip chip-navy">${esc(activeCard.topic)}</span>
+                  <span class="chip chip-muted">${(ui.vocabCardIdx % filtered.length) + 1} / ${filtered.length}</span>
+                </div>
+
+                <div class="flashcard-word">${esc(activeCard.word)}</div>
+                <div class="ipa-line">${esc(activeCard.ipa)} · ${esc(activeCard.pos)}</div>
+
+                <div class="audio-controls-row">
+                  <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(activeCard.word)}">🔊 Nghe từ</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(activeCard.word)}">🐢 Chậm</button>
+                  <button type="button" class="btn ${ui.vocabListening ? 'btn-coral' : 'btn-secondary'} btn-sm" id="vocab-speak-check-btn">
+                    ${ui.vocabListening ? '⏹ Đang nghe...' : '🎙 Đọc thử từ này'}
+                  </button>
+                </div>
+
+                ${
+                  ui.vocabSpeakScore
+                    ? `
+                      <div class="chip ${ui.vocabSpeakScore.overall >= 80 ? 'chip-good' : 'chip-fair'}" style="font-size:13px; padding:6px 14px;">
+                        Điểm phát âm: ${ui.vocabSpeakScore.overall}% — Nghe được: "${esc(ui.vocabSpeakScore.bestTranscript)}"
+                      </div>
+                    `
+                    : ''
+                }
+
+                ${
+                  ui.vocabFlipped
+                    ? `
+                      <div class="flashcard-meaning">${esc(activeCard.vi)}</div>
+                      <div class="flashcard-example">
+                        <div>"${esc(activeCard.example)}"</div>
+                        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" data-speak-normal="${esc(activeCard.example)}">🔊 Nghe câu ví dụ chuẩn Mỹ</button>
+                      </div>
+                      <div class="coach-tip-box" style="width:100%; text-align:left;">
+                        <strong>Mẹo phát âm:</strong> ${esc(activeCard.tip)}
+                      </div>
+                      <div class="srs-actions">
+                        <button type="button" class="btn btn-secondary btn-sm" data-srs-grade="again" data-word-id="${esc(activeCard.id)}">Ôn lại ngay</button>
+                        <button type="button" class="btn btn-primary btn-sm" data-srs-grade="good" data-word-id="${esc(activeCard.id)}">Đã nhớ (+2 ngày)</button>
+                        <button type="button" class="btn btn-coral btn-sm" data-srs-grade="easy" data-word-id="${esc(activeCard.id)}">Rất dễ (+7 ngày)</button>
+                      </div>
+                    `
+                    : `
+                      <button type="button" class="btn btn-secondary" id="flip-vocab-btn" style="margin-top:8px;">
+                        Lật xem nghĩa & câu ví dụ
+                      </button>
+                    `
+                }
+              </div>
+            `
+            : `
+              <div class="flashcard">
+                <strong style="font-size:20px; color:var(--good-700);">🎉 Tuyệt vời! Không còn từ nào trong mục này.</strong>
+                <p style="color:var(--ink-secondary);">Anh có thể chuyển sang tab "Tất cả" hoặc thêm từ vựng mới của riêng anh ở bên cạnh.</p>
+              </div>
+            `
+        }
+      </div>
+
+      <aside class="card">
+        <h3 style="font-size:17px; color:var(--navy-900); margin-bottom:6px;">+ Thêm từ vựng cá nhân</h3>
+        <p style="font-size:13px; color:var(--ink-secondary); margin-bottom:16px;">Gặp từ hay trong công việc hay video Mỹ? Lưu ngay vào đây để nghe giọng Mỹ và nhận lịch ôn tự động.</p>
+        <form id="add-vocab-form">
+          <div class="form-group">
+            <label for="new-word">Từ / Cụm tiếng Anh *</label>
+            <input id="new-word" class="text-input" required placeholder="VD: benchmark, touch base..." />
+          </div>
+          <div class="form-group">
+            <label for="new-vi">Nghĩa tiếng Việt *</label>
+            <input id="new-vi" class="text-input" required placeholder="VD: chuẩn so sánh, trao đổi nhanh..." />
+          </div>
+          <div class="form-group">
+            <label for="new-ipa">Phiên âm IPA (không bắt buộc)</label>
+            <input id="new-ipa" class="text-input" placeholder="VD: /ˈbentʃ.mɑːrk/" />
+          </div>
+          <div class="form-group">
+            <label for="new-example">Câu ví dụ tiếng Anh</label>
+            <input id="new-example" class="text-input" placeholder="VD: Let's touch base tomorrow afternoon." />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Lưu vào kho ôn tập</button>
+        </form>
+      </aside>
+    </section>
+
+    <section style="display:flex; flex-direction:column; gap:12px;">
+      <h3 style="font-size:17px; color:var(--navy-900);">Danh sách từ vựng (${filtered.length} từ)</h3>
+      <div class="vocab-list">
+        ${filtered
+          .slice(0, 24)
+          .map(
+            (v) => `
+          <div class="vocab-row-card">
+            <div class="vocab-row-head">
+              <span class="vocab-row-word">${esc(v.word)}</span>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="icon-btn" style="width:30px;height:30px;font-size:13px;" data-speak-normal="${esc(v.word)}" title="Nghe giọng Mỹ">🔊</button>
+                ${
+                  v.id.startsWith('custom-')
+                    ? `<button type="button" class="icon-btn" style="width:30px;height:30px;font-size:12px;" data-delete-word="${esc(v.id)}" title="Xóa từ">✕</button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <span style="font-family:var(--font-mono); font-size:12px; color:var(--ink-muted);">${esc(v.ipa)}</span>
+            <span style="font-size:13.5px; color:var(--ink-primary); font-weight:500;">${esc(v.vi)}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+              <span class="chip ${v.status === 'mastered' ? 'chip-good' : v.isDue ? 'chip-coral' : 'chip-muted'}" style="font-size:11px;">
+                ${v.status === 'mastered' ? 'Đã thuộc' : v.isDue ? 'Cần ôn' : `Ôn: ${v.srs.nextReview}`}
+              </span>
+              <span style="font-size:11.5px; color:var(--ink-muted);">${v.day ? `Ngày ${v.day}` : 'Cá nhân'}</span>
+            </div>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    </section>
+  `;
+}
+
+// ==================== VIEW 5: REMINDERS & US VOICE STUDIO ====================
+function renderRemindersView() {
+  const st = storage.getState();
+  const rem = st.reminders;
+  const voices = speechEngine.getUSVoices();
+  const activeVoice = speechEngine.getActiveVoice();
+  const perm = reminderEngine.getPermissionStatus();
+  const dayLabels = [
+    { d: 1, label: 'T2' },
+    { d: 2, label: 'T3' },
+    { d: 3, label: 'T4' },
+    { d: 4, label: 'T5' },
+    { d: 5, label: 'T6' },
+    { d: 6, label: 'T7' },
+    { d: 0, label: 'CN' },
+  ];
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Thói quen mỗi ngày & Giọng đọc chuẩn Mỹ</span>
+        <h1>Nhắc lịch học & Cài đặt giọng Mỹ</h1>
+        <p class="page-sub">Đặt khung giờ nhắc học từ vựng sáng & giao tiếp tối, xuất lịch sang iPhone/Google Calendar để không bao giờ đứt chuỗi.</p>
+      </div>
+    </div>
+
+    <div class="settings-grid">
+      <section class="card">
+        <h2 style="font-size:19px; color:var(--navy-900); margin-bottom:14px;">🔔 Lịch nhắc hẹn mỗi ngày</h2>
+
+        <div class="form-group">
+          <label for="rem-morning-time">Khung giờ Sáng (Học từ vựng mới & khởi động giọng)</label>
+          <input type="time" id="rem-morning-time" class="text-input" value="${esc(rem.morningTime)}" />
+        </div>
+
+        <div class="form-group">
+          <label for="rem-evening-time">Khung giờ Tối (Luyện phát âm & giao tiếp 10 phút)</label>
+          <input type="time" id="rem-evening-time" class="text-input" value="${esc(rem.eveningTime)}" />
+        </div>
+
+        <div class="form-group">
+          <label>Lặp lại vào các ngày trong tuần</label>
+          <div class="days-toggle-row">
+            ${dayLabels
+              .map(
+                (item) => `
+              <button type="button" class="day-toggle ${(rem.daysOfWeek || []).includes(item.d) ? 'active' : ''}" data-toggle-dow="${item.d}">
+                ${item.label}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:10px; margin-top:16px;">
+          <button type="button" class="btn btn-primary" id="save-reminders-btn">Lưu lịch nhắc hằng ngày</button>
+          <button type="button" class="btn btn-coral" id="download-ics-btn">📅 Tải lịch nhắc vào iPhone / Google Calendar (.ics)</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="enable-browser-notif-btn" style="flex:1;">
+              ${perm === 'granted' ? '✓ Đã bật thông báo trình duyệt' : 'Bật thông báo trình duyệt'}
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="test-notif-btn">Gửi nhắc thử ngay</button>
+          </div>
+        </div>
+
+        <p style="font-size:12.5px; color:var(--ink-muted); margin-top:12px;">
+          💡 Mẹo: Tải file <strong>.ics</strong> và mở trên điện thoại hoặc Google Calendar sẽ tự động báo chuông hằng ngày ngay cả khi anh đóng trình duyệt!
+        </p>
+      </section>
+
+      <section class="card">
+        <h2 style="font-size:19px; color:var(--navy-900); margin-bottom:14px;">🎙 Giọng đọc chuẩn Mỹ (en-US)</h2>
+
+        <div class="form-group">
+          <label for="us-voice-select">Chọn giọng Coach người Mỹ có sẵn trên thiết bị</label>
+          <select id="us-voice-select" class="select-input">
+            ${
+              voices.length
+                ? voices
+                    .map(
+                      (v) => `
+                  <option value="${esc(v.name)}" ${activeVoice && activeVoice.name === v.name ? 'selected' : ''}>
+                    ${esc(v.name)} (${esc(v.lang)})
+                  </option>
+                `
+                    )
+                    .join('')
+                : '<option value="">Mặc định hệ thống (en-US)</option>'
+            }
+          </select>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;">
+          <button type="button" class="btn btn-primary btn-sm" id="audition-voice-btn">🔊 Nghe thử giọng Mỹ</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="audition-slow-btn">🐢 Nghe thử tốc độ chậm</button>
+        </div>
+
+        <div class="form-group">
+          <label for="profile-name-input">Tên gọi của anh trong app</label>
+          <input type="text" id="profile-name-input" class="text-input" value="${esc(st.profile.name)}" />
+        </div>
+
+        <div class="form-group">
+          <label for="daily-goal-select">Mục tiêu luyện tập mỗi ngày</label>
+          <select id="daily-goal-select" class="select-input">
+            ${[5, 10, 15, 20, 30]
+              .map(
+                (m) => `<option value="${m}" ${st.profile.dailyGoalMin === m ? 'selected' : ''}>${m} phút / ngày</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+
+        <button type="button" class="btn btn-secondary" id="save-profile-btn" style="width:100%; margin-bottom:16px;">Lưu hồ sơ cá nhân</button>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:8px;">
+          <strong style="font-size:13.5px;">Sao lưu & Chuyển tiến độ sang máy khác</strong>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">⬇ Tải file sao lưu (.json)</button>
+            <label class="btn btn-secondary btn-sm" style="margin:0;">
+              ⬆ Khôi phục (.json)
+              <input type="file" id="import-progress-input" accept=".json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+// ==================== LESSON RUNNER MODAL ====================
+function openLessonModal(dayNum) {
+  ui.lessonDayNum = dayNum;
+  ui.lessonStep = 'vocab';
+  ui.lessonItemIdx = 0;
+  ui.lessonScore = null;
+  ui.lessonRecordingUrl = null;
+  ui.lessonListening = false;
+  ui.lessonInterim = '';
+
+  const modal = document.getElementById('lesson-modal');
+  modal.classList.remove('hidden');
+  renderLessonModal();
+}
+
+function closeLessonModal() {
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
+  ui.lessonListening = false;
+  ui.lessonDayNum = null;
+  document.getElementById('lesson-modal').classList.add('hidden');
+  renderMain();
+}
+
+function renderLessonModal() {
+  if (!ui.lessonDayNum) return;
+  const lesson = ALL_DAYS.find((d) => d.day === ui.lessonDayNum);
+  if (!lesson) return;
+  const st = storage.getState();
+  const prog = st.roadmap.dayStepProgress[String(lesson.day)] || {};
+
+  document.getElementById('lesson-modal-eyebrow').textContent = `Ngày ${lesson.day} · ${lesson.focusSound}`;
+  document.getElementById('lesson-modal-title').textContent = lesson.title;
+
+  const stepper = document.getElementById('lesson-stepper');
+  stepper.innerHTML = [
+    { key: 'vocab', label: '1. Từ vựng' },
+    { key: 'sentences', label: '2. Luyện câu Mỹ' },
+    { key: 'roleplay', label: '3. Phản xạ ngắn' },
+  ]
+    .map(
+      (s) => `
+    <button type="button" class="stepper-tab ${ui.lessonStep === s.key ? 'active' : ''} ${prog[s.key] ? 'done' : ''}" data-lesson-step="${s.key}">
+      ${prog[s.key] ? '✓ ' : ''}${s.label}
+    </button>
+  `
+    )
+    .join('');
+
+  const body = document.getElementById('lesson-modal-body');
+
+  if (ui.lessonStep === 'vocab') {
+    const item = lesson.vocab[ui.lessonItemIdx % lesson.vocab.length];
+    const isLast = ui.lessonItemIdx >= lesson.vocab.length - 1;
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="chip chip-navy">Từ ${ui.lessonItemIdx + 1} / ${lesson.vocab.length}</span>
+        <span style="font-size:13px; color:var(--ink-muted);">Nghe chuẩn Mỹ rồi đọc lại to rõ</span>
+      </div>
+      <div class="target-sentence-box">
+        <div class="clickable-sentence">${renderClickableWords(item.word, ui.lessonScore)}</div>
+        <div class="ipa-line">${esc(item.ipa)} · ${esc(item.pos)}</div>
+        <div style="font-size:17px; font-weight:700; color:var(--navy-900);">${esc(item.vi)}</div>
+        <div class="vi-translation">"${esc(item.example)}"</div>
+        <div class="audio-controls-row" style="margin-top:6px;">
+          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(item.word)}">🔊 Nghe từ</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(item.word)}">🐢 Chậm</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(item.example)}">💬 Nghe câu ví dụ</button>
+        </div>
+      </div>
+      <div class="coach-tip-box"><strong>Mẹo khẩu hình:</strong> ${esc(item.tip)}</div>
+      <div class="mic-stage">
+        <button type="button" class="mic-btn-main ${ui.lessonListening ? 'listening' : ''}" id="lesson-mic-btn" data-lesson-target="${esc(item.word)}">
+          ${ui.lessonListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <canvas id="lesson-waveform" class="waveform-canvas ${ui.lessonListening ? '' : 'hidden'}"></canvas>
+        <p class="mic-hint">${ui.lessonListening ? `Đang nghe... ${esc(ui.lessonInterim)}` : `Nhấn Micro để đọc thử từ "${esc(item.word)}"`}</p>
+      </div>
+      ${renderScorePanel(ui.lessonScore, ui.lessonRecordingUrl, item.word)}
+      <div style="display:flex; justify-content:space-between; gap:10px; margin-top:6px;">
+        <button type="button" class="btn btn-secondary" id="lesson-prev-btn" ${ui.lessonItemIdx === 0 ? 'disabled' : ''}>← Trước</button>
+        <button type="button" class="btn btn-primary" id="lesson-next-btn">${isLast ? 'Hoàn thành Từ vựng → Sang Luyện câu' : 'Từ tiếp theo →'}</button>
+      </div>
+    `;
+  } else if (ui.lessonStep === 'sentences') {
+    const item = lesson.sentences[ui.lessonItemIdx % lesson.sentences.length];
+    const isLast = ui.lessonItemIdx >= lesson.sentences.length - 1;
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="chip chip-navy">Câu ${ui.lessonItemIdx + 1} / ${lesson.sentences.length}</span>
+        <span style="font-size:13px; color:var(--ink-muted);">Shadowing ngữ điệu & nối âm Mỹ</span>
+      </div>
+      <div class="coach-tip-box"><strong>Trọng tâm hôm nay:</strong> ${esc(lesson.tip)}</div>
+      <div class="target-sentence-box">
+        <div class="clickable-sentence">${renderClickableWords(item.text, ui.lessonScore)}</div>
+        <div class="ipa-line">${esc(item.ipa)}</div>
+        <div class="vi-translation">${esc(item.vi)}</div>
+        <div class="audio-controls-row" style="margin-top:6px;">
+          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(item.text)}">🔊 Nghe câu chuẩn Mỹ</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(item.text)}">🐢 Nghe chậm (0.7x)</button>
+        </div>
+      </div>
+      <div class="mic-stage">
+        <button type="button" class="mic-btn-main ${ui.lessonListening ? 'listening' : ''}" id="lesson-mic-btn" data-lesson-target="${esc(item.text)}">
+          ${ui.lessonListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <canvas id="lesson-waveform" class="waveform-canvas ${ui.lessonListening ? '' : 'hidden'}"></canvas>
+        <p class="mic-hint">${ui.lessonListening ? `Đang nghe... ${esc(ui.lessonInterim)}` : 'Nhấn Micro và đọc cả câu theo đúng nhịp giọng Mỹ'}</p>
+      </div>
+      ${renderScorePanel(ui.lessonScore, ui.lessonRecordingUrl, item.text)}
+      <div style="display:flex; justify-content:space-between; gap:10px; margin-top:6px;">
+        <button type="button" class="btn btn-secondary" id="lesson-prev-btn" ${ui.lessonItemIdx === 0 ? 'disabled' : ''}>← Trước</button>
+        <button type="button" class="btn btn-primary" id="lesson-next-btn">${isLast ? 'Hoàn thành Shadowing → Sang Phản xạ' : 'Câu tiếp theo →'}</button>
+      </div>
+    `;
+  } else {
+    const item = lesson.roleplay[ui.lessonItemIdx % lesson.roleplay.length];
+    const isLast = ui.lessonItemIdx >= lesson.roleplay.length - 1;
+    body.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="chip chip-coral">Lượt phản xạ ${ui.lessonItemIdx + 1} / ${lesson.roleplay.length}</span>
+        <span style="font-size:13px; color:var(--ink-muted);">Nghe Coach Emma hỏi và nói câu đáp lại</span>
+      </div>
+      <div class="card-subtle" style="display:flex; gap:12px; align-items:flex-start;">
+        <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="coach-avatar-sm" />
+        <div style="flex:1;">
+          <strong style="font-size:13px; color:var(--navy-900);">Coach Emma hỏi:</strong>
+          <p style="font-size:16px; font-weight:600; margin:4px 0;">"${esc(item.coach)}"</p>
+          <p style="font-size:13px; color:var(--ink-secondary);">${esc(item.vi)}</p>
+          <button type="button" class="btn btn-secondary btn-sm" style="margin-top:8px;" data-speak-normal="${esc(item.coach)}">🔊 Nghe câu hỏi của Emma</button>
+        </div>
+      </div>
+      <div class="target-sentence-box">
+        <span class="eyebrow" style="margin:0;">Câu đáp gợi ý chuẩn Mỹ</span>
+        <div class="clickable-sentence">${renderClickableWords(item.suggestion, ui.lessonScore)}</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(item.suggestion)}">🔊 Nghe mẫu câu đáp</button>
+      </div>
+      <div class="mic-stage">
+        <button type="button" class="mic-btn-main ${ui.lessonListening ? 'listening' : ''}" id="lesson-mic-btn" data-lesson-target="${esc(item.suggestion)}">
+          ${ui.lessonListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <canvas id="lesson-waveform" class="waveform-canvas ${ui.lessonListening ? '' : 'hidden'}"></canvas>
+        <p class="mic-hint">${ui.lessonListening ? `Đang nghe... ${esc(ui.lessonInterim)}` : 'Nhấn Micro và trả lời Coach Emma bằng tiếng Anh'}</p>
+      </div>
+      ${renderScorePanel(ui.lessonScore, ui.lessonRecordingUrl, item.suggestion)}
+      <div style="display:flex; justify-content:space-between; gap:10px; margin-top:6px;">
+        <button type="button" class="btn btn-secondary" id="lesson-prev-btn" ${ui.lessonItemIdx === 0 ? 'disabled' : ''}>← Trước</button>
+        <button type="button" class="btn btn-coral" id="lesson-next-btn">${isLast ? `✓ Hoàn thành Ngày ${lesson.day} (+${lesson.xp} XP)` : 'Lượt tiếp theo →'}</button>
+      </div>
+    `;
+  }
+}
+
+// ==================== CONVERSATION CONTROLLER ====================
+function startScenario(scenarioId) {
+  const sc = CONVERSATION_SCENARIOS.find((s) => s.id === scenarioId);
+  if (!sc) return;
+
+  ui.activeScenarioId = sc.id;
+  ui.chatTurnIndex = 0;
+  ui.chatFinished = false;
+  ui.chatInterim = '';
+  ui.chatListening = false;
+
+  const firstTurn = sc.mode === 'freetalk' ? sc.opening : sc.turns[0];
+  ui.chatMessages = [
+    {
+      role: 'coach',
+      text: firstTurn.coach,
+      vi: firstTurn.vi,
+      hints: firstTurn.hints || [],
+    },
+  ];
+  renderMain();
+
+  if (storage.getState().profile.autoSpeakCoach) {
+    setTimeout(() => speechEngine.speak(firstTurn.coach), 220);
+  }
+}
+
+function handleUserChatSubmit(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text || ui.chatFinished) return;
+
+  const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
+  if (!sc) return;
+
+  const lastCoach = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
+  const evalScore = scoreOpenSpeech(text, lastCoach?.hints || []);
+
+  storage.recordActivity({ xp: 15, minutes: 1, score: evalScore.overall, label: `Chat ${sc.id}` });
+
+  if (sc.mode === 'freetalk') {
+    const reply = generateFreeTalkReply(text, ui.chatTurnIndex);
+    ui.chatMessages.push({
+      role: 'user',
+      text,
+      score: evalScore,
+      upgrade: reply.upgrade || null,
+    });
+    ui.chatMessages.push({
+      role: 'coach',
+      text: reply.coach,
+      vi: reply.vi,
+      hints: reply.hints,
+    });
+    ui.chatTurnIndex += 1;
+    ui.chatInterim = '';
+    renderMain();
+    scrollChatBottom();
+    if (storage.getState().profile.autoSpeakCoach) {
+      setTimeout(() => speechEngine.speak(reply.coach), 250);
+    }
+    return;
+  }
+
+  // Structured roleplay progression
+  const currentTurn = sc.turns[ui.chatTurnIndex];
+  ui.chatMessages.push({
+    role: 'user',
+    text,
+    score: evalScore,
+    tip: currentTurn?.upgradeTip || null,
+  });
+
+  ui.chatTurnIndex += 1;
+  ui.chatInterim = '';
+
+  if (ui.chatTurnIndex < sc.turns.length) {
+    const nextTurn = sc.turns[ui.chatTurnIndex];
+    ui.chatMessages.push({
+      role: 'coach',
+      text: nextTurn.coach,
+      vi: nextTurn.vi,
+      hints: nextTurn.hints,
+    });
+    renderMain();
+    scrollChatBottom();
+    if (storage.getState().profile.autoSpeakCoach) {
+      setTimeout(() => speechEngine.speak(nextTurn.coach), 260);
+    }
+  } else {
+    ui.chatFinished = true;
+    storage.recordActivity({ xp: 40, minutes: 2, label: `Done ${sc.id}` });
+    renderMain();
+    scrollChatBottom();
+    showToast('Hoàn thành hội thoại!', '+40 XP đã cộng vào mục tiêu luyện giọng Mỹ hôm nay.');
+  }
+}
+
+function scrollChatBottom() {
+  const box = document.getElementById('chat-messages-box');
+  if (box) box.scrollTop = box.scrollHeight;
+}
+
+// ==================== MAIN RENDER & EVENT DELEGATION ====================
+function renderMain() {
+  syncShellMeta();
+  const main = document.getElementById('main-content');
+  if (!main) return;
+
+  if (ui.tab === 'roadmap') main.innerHTML = renderRoadmapView();
+  else if (ui.tab === 'pronunciation') main.innerHTML = renderPronunciationView();
+  else if (ui.tab === 'conversation') main.innerHTML = renderConversationView();
+  else if (ui.tab === 'vocab') main.innerHTML = renderVocabView();
+  else if (ui.tab === 'reminders') main.innerHTML = renderRemindersView();
+
+  bindViewSpecificHandlers();
+}
+
+function switchTab(nextTab) {
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
+  ui.studioListening = false;
+  ui.chatListening = false;
+  ui.vocabListening = false;
+  ui.tab = nextTab;
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function bindViewSpecificHandlers() {
+  // Roadmap quick actions
+  document.getElementById('quick-remind-btn')?.addEventListener('click', () => switchTab('reminders'));
+  document.getElementById('jump-vocab-btn')?.addEventListener('click', () => switchTab('vocab'));
+  document.getElementById('hero-open-chat-btn')?.addEventListener('click', () => {
+    switchTab('conversation');
+    startScenario('daily-freetalk');
+  });
+
+  // Pronunciation Studio handlers
+  document.getElementById('apply-custom-sentence-btn')?.addEventListener('click', () => {
+    const val = document.getElementById('custom-sentence-input')?.value.trim();
+    if (val) {
+      ui.customSentence = val;
+      ui.studioScore = null;
+      ui.studioRecordingUrl = null;
+      renderMain();
+      speechEngine.speak(val);
+    }
+  });
+
+  document.getElementById('studio-mic-btn')?.addEventListener('click', async () => {
+    if (ui.studioListening) {
+      speechEngine.stopListening();
+      ui.studioListening = false;
+      renderMain();
+      return;
+    }
+    const drill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+    const targetText =
+      ui.activeDrillId === 'custom'
+        ? ui.customSentence || 'Hello, I am practicing my American English pronunciation today.'
+        : drill.phrases[ui.activePhraseIdx % drill.phrases.length].text;
+
+    ui.studioListening = true;
+    ui.studioInterim = '';
+    renderMain();
+
+    const canvas = document.getElementById('studio-waveform');
+    await speechEngine.startListening({
+      canvas,
+      onInterim: (text) => {
+        ui.studioInterim = text;
+        const stEl = document.getElementById('studio-mic-status');
+        if (stEl) stEl.textContent = `Đang nghe: "${text}"`;
+      },
+      onResult: ({ transcript, alternatives, recordingUrl }) => {
+        const res = scorePronunciation(targetText, transcript, alternatives);
+        ui.studioScore = res;
+        ui.studioRecordingUrl = recordingUrl;
+        storage.recordActivity({ xp: res.overall >= 80 ? 20 : 10, minutes: 1, score: res.overall, label: 'Pronunciation Lab' });
+      },
+      onError: (msg) => {
+        showToast('Lưu ý Micro', msg);
+      },
+      onEnd: () => {
+        ui.studioListening = false;
+        renderMain();
+      },
+    });
+  });
+
+  document.getElementById('studio-fallback-check')?.addEventListener('click', () => {
+    const val = document.getElementById('studio-fallback-input')?.value.trim();
+    if (!val) return;
+    const drill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+    const targetText =
+      ui.activeDrillId === 'custom'
+        ? ui.customSentence || 'Hello, I am practicing my American English pronunciation today.'
+        : drill.phrases[ui.activePhraseIdx % drill.phrases.length].text;
+    ui.studioScore = scorePronunciation(targetText, val);
+    storage.recordActivity({ xp: 10, minutes: 1, score: ui.studioScore.overall, label: 'Practice Check' });
+    renderMain();
+  });
+
+  // Conversation Coach handlers
+  document.getElementById('back-scenarios-btn')?.addEventListener('click', () => {
+    speechEngine.stopSpeaking();
+    ui.activeScenarioId = null;
+    renderMain();
+  });
+  document.getElementById('back-scenarios-finish-btn')?.addEventListener('click', () => {
+    ui.activeScenarioId = null;
+    renderMain();
+  });
+  document.getElementById('restart-chat-btn')?.addEventListener('click', () => startScenario(ui.activeScenarioId));
+  document.getElementById('restart-chat-finish-btn')?.addEventListener('click', () => startScenario(ui.activeScenarioId));
+  document.getElementById('toggle-vi-chat-btn')?.addEventListener('click', () => {
+    ui.chatShowVi = !ui.chatShowVi;
+    renderMain();
+  });
+
+  document.getElementById('chat-send-btn')?.addEventListener('click', () => {
+    const inp = document.getElementById('chat-text-input');
+    if (inp && inp.value.trim()) handleUserChatSubmit(inp.value.trim());
+  });
+
+  document.getElementById('chat-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) {
+      handleUserChatSubmit(e.target.value.trim());
+    }
+  });
+
+  document.getElementById('chat-mic-btn')?.addEventListener('click', async () => {
+    if (ui.chatListening) {
+      speechEngine.stopListening();
+      ui.chatListening = false;
+      renderMain();
+      return;
+    }
+    ui.chatListening = true;
+    ui.chatInterim = '';
+    renderMain();
+
+    await speechEngine.startListening({
+      onInterim: (text) => {
+        ui.chatInterim = text;
+        const inp = document.getElementById('chat-text-input');
+        if (inp) inp.value = text;
+      },
+      onResult: ({ transcript }) => {
+        if (transcript) handleUserChatSubmit(transcript);
+      },
+      onError: (msg) => showToast('Lưu ý Micro', msg),
+      onEnd: () => {
+        ui.chatListening = false;
+        renderMain();
+      },
+    });
+  });
+
+  // Vocab handlers
+  document.getElementById('flip-vocab-btn')?.addEventListener('click', () => {
+    ui.vocabFlipped = true;
+    renderMain();
+  });
+
+  document.getElementById('vocab-speak-check-btn')?.addEventListener('click', async () => {
+    if (ui.vocabListening) {
+      speechEngine.stopListening();
+      ui.vocabListening = false;
+      renderMain();
+      return;
+    }
+    const allVocab = storage.getAllVocab();
+    const list =
+      ui.vocabFilter === 'due'
+        ? allVocab.filter((w) => w.isDue)
+        : ui.vocabFilter === 'learning'
+          ? allVocab.filter((w) => w.status === 'learning')
+          : ui.vocabFilter === 'mastered'
+            ? allVocab.filter((w) => w.status === 'mastered')
+            : allVocab;
+    const card = list[ui.vocabCardIdx % list.length];
+    if (!card) return;
+
+    ui.vocabListening = true;
+    renderMain();
+
+    await speechEngine.startListening({
+      onResult: ({ transcript, alternatives }) => {
+        const res = scorePronunciation(card.word, transcript, alternatives);
+        ui.vocabSpeakScore = res;
+        ui.vocabFlipped = true;
+        storage.recordActivity({ xp: 10, minutes: 0.5, score: res.overall, label: `Vocab ${card.word}` });
+      },
+      onError: (msg) => showToast('Lưu ý Micro', msg),
+      onEnd: () => {
+        ui.vocabListening = false;
+        renderMain();
+      },
+    });
+  });
+
+  document.getElementById('add-vocab-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const word = document.getElementById('new-word').value.trim();
+    const vi = document.getElementById('new-vi').value.trim();
+    const ipa = document.getElementById('new-ipa').value.trim();
+    const example = document.getElementById('new-example').value.trim();
+    if (!word || !vi) return;
+    storage.addCustomWord({ word, vi, ipa, example });
+    ui.vocabFilter = 'due';
+    ui.vocabCardIdx = 0;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+    showToast('Đã thêm từ vựng mới!', `"${word}" đã sẵn sàng luyện phát âm giọng Mỹ.`);
+    speechEngine.speak(word);
+  });
+
+  // Reminders & Voice Settings handlers
+  document.getElementById('save-reminders-btn')?.addEventListener('click', () => {
+    const morningTime = document.getElementById('rem-morning-time')?.value || '07:30';
+    const eveningTime = document.getElementById('rem-evening-time')?.value || '21:00';
+    storage.updateReminders({ morningTime, eveningTime, enabled: true });
+    showToast('Đã lưu lịch nhắc mỗi ngày!', `Sáng ${morningTime} (Từ vựng) · Tối ${eveningTime} (Giao tiếp).`);
+    renderMain();
+  });
+
+  document.getElementById('download-ics-btn')?.addEventListener('click', () => {
+    const morningTime = document.getElementById('rem-morning-time')?.value || '07:30';
+    const eveningTime = document.getElementById('rem-evening-time')?.value || '21:00';
+    storage.updateReminders({ morningTime, eveningTime, enabled: true });
+    reminderEngine.downloadCalendarICS();
+    showToast('Đã tải file lịch .ics!', 'Mở file để thêm nhắc hẹn tự động vào Google Calendar hoặc Apple Calendar.');
+  });
+
+  document.getElementById('enable-browser-notif-btn')?.addEventListener('click', async () => {
+    const perm = await reminderEngine.requestPermission();
+    if (perm === 'granted') {
+      showToast('Đã bật thông báo trình duyệt!', 'USpeak Daily sẽ nhắc anh đúng khung giờ đã hẹn.');
+    } else if (perm === 'unsupported') {
+      showToast('Trình duyệt không hỗ trợ Notification', 'Anh hãy dùng nút "Tải lịch nhắc (.ics)" để nhận báo chuông từ Lịch điện thoại nhé!');
+    } else {
+      showToast('Chưa được cấp quyền thông báo', 'Anh có thể bật lại trong cài đặt trang web hoặc dùng file lịch .ics.');
+    }
+    renderMain();
+  });
+
+  document.getElementById('test-notif-btn')?.addEventListener('click', () => {
+    reminderEngine.sendNotification(
+      'USpeak Daily — Nhắc học tiếng Anh!',
+      'Dành 10 phút ôn 5 từ vựng và nói chuyện giọng Mỹ cùng Coach Emma nhé anh!'
+    );
+  });
+
+  document.getElementById('us-voice-select')?.addEventListener('change', (e) => {
+    speechEngine.setVoiceByName(e.target.value);
+    storage.updateProfile({ preferredVoice: e.target.value });
+    syncShellMeta();
+    speechEngine.speak('Hi! I am your American English speaking coach. Ready to practice?');
+  });
+
+  document.getElementById('audition-voice-btn')?.addEventListener('click', () => {
+    speechEngine.speak('Hey there! Let us practice clear American English pronunciation together every day.');
+  });
+
+  document.getElementById('audition-slow-btn')?.addEventListener('click', () => {
+    speechEngine.speakSlow('Hey there! Let us practice clear American English pronunciation together every day.');
+  });
+
+  document.getElementById('save-profile-btn')?.addEventListener('click', () => {
+    const name = document.getElementById('profile-name-input')?.value.trim() || 'Anh Đức';
+    const dailyGoalMin = Number(document.getElementById('daily-goal-select')?.value) || 15;
+    storage.updateProfile({ name, dailyGoalMin });
+    showToast('Đã lưu hồ sơ!', `Mục tiêu hằng ngày: ${dailyGoalMin} phút.`);
+    renderMain();
+  });
+
+  document.getElementById('export-progress-btn')?.addEventListener('click', () => {
+    const blob = new Blob([storage.exportJSON()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `uspeak-daily-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Đã tải file sao lưu tiến độ!');
+  });
+
+  document.getElementById('import-progress-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        storage.importJSON(String(reader.result));
+        showToast('Khôi phục tiến độ thành công!');
+        renderMain();
+      } catch (err) {
+        showToast('Lỗi khôi phục', err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+}
+
+// ==================== GLOBAL CLICK DELEGATION ====================
+document.addEventListener('click', async (e) => {
+  const target = e.target.closest('button, [data-tab]');
+  if (!target) return;
+
+  // Navigation tabs
+  if (target.dataset.tab) {
+    switchTab(target.dataset.tab);
+    return;
+  }
+
+  // Click any single English word to hear US pronunciation
+  if (target.dataset.speakWord) {
+    speechEngine.speak(target.dataset.speakWord, { rate: 0.88 });
+    return;
+  }
+
+  if (target.dataset.speakNormal) {
+    speechEngine.speak(target.dataset.speakNormal, { rate: 0.96 });
+    return;
+  }
+
+  if (target.dataset.speakSlow) {
+    speechEngine.speakSlow(target.dataset.speakSlow);
+    return;
+  }
+
+  if (target.dataset.playRecording) {
+    speechEngine.playUserRecording(target.dataset.playRecording);
+    return;
+  }
+
+  // Roadmap day open
+  if (target.dataset.openDay) {
+    openLessonModal(Number(target.dataset.openDay));
+    return;
+  }
+
+  // Pronunciation drill switch
+  if (target.dataset.selectDrill) {
+    ui.activeDrillId = target.dataset.selectDrill;
+    ui.activePhraseIdx = 0;
+    ui.studioScore = null;
+    ui.studioRecordingUrl = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.selectPhrase !== undefined) {
+    ui.activePhraseIdx = Number(target.dataset.selectPhrase);
+    ui.studioScore = null;
+    ui.studioRecordingUrl = null;
+    renderMain();
+    return;
+  }
+
+  // Conversation scenario start & hints
+  if (target.dataset.startScenario) {
+    startScenario(target.dataset.startScenario);
+    return;
+  }
+
+  if (target.dataset.useHint) {
+    handleUserChatSubmit(target.dataset.useHint);
+    return;
+  }
+
+  // Vocab filters & SRS grading
+  if (target.dataset.vocabFilter) {
+    ui.vocabFilter = target.dataset.vocabFilter;
+    ui.vocabCardIdx = 0;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.srsGrade && target.dataset.wordId) {
+    storage.reviewVocab(target.dataset.wordId, target.dataset.srsGrade, ui.vocabSpeakScore?.overall ?? null);
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    ui.vocabCardIdx += 1;
+    renderMain();
+    showToast(
+      target.dataset.srsGrade === 'again' ? 'Đã đưa vào cuối danh sách ôn' : 'Đã lưu lịch ôn lặp lại ngắt quãng!',
+      '+12 XP · Hệ thống sẽ tự nhắc ôn đúng điểm rơi trí nhớ.'
+    );
+    return;
+  }
+
+  if (target.dataset.deleteWord) {
+    storage.deleteCustomWord(target.dataset.deleteWord);
+    renderMain();
+    showToast('Đã xóa từ vựng cá nhân.');
+    return;
+  }
+
+  // Reminder days of week toggle
+  if (target.dataset.toggleDow !== undefined) {
+    const dow = Number(target.dataset.toggleDow);
+    const cur = [...(storage.getState().reminders.daysOfWeek || [])];
+    const idx = cur.indexOf(dow);
+    if (idx >= 0) cur.splice(idx, 1);
+    else cur.push(dow);
+    storage.updateReminders({ daysOfWeek: cur });
+    renderMain();
+    return;
+  }
+
+  // Lesson modal controls
+  if (target.id === 'close-lesson-modal') {
+    closeLessonModal();
+    return;
+  }
+
+  if (target.dataset.lessonStep) {
+    ui.lessonStep = target.dataset.lessonStep;
+    ui.lessonItemIdx = 0;
+    ui.lessonScore = null;
+    ui.lessonRecordingUrl = null;
+    renderLessonModal();
+    return;
+  }
+
+  if (target.id === 'lesson-mic-btn') {
+    if (ui.lessonListening) {
+      speechEngine.stopListening();
+      ui.lessonListening = false;
+      renderLessonModal();
+      return;
+    }
+    const targetPhrase = target.dataset.lessonTarget;
+    ui.lessonListening = true;
+    ui.lessonInterim = '';
+    renderLessonModal();
+
+    const canvas = document.getElementById('lesson-waveform');
+    await speechEngine.startListening({
+      canvas,
+      onInterim: (txt) => {
+        ui.lessonInterim = txt;
+      },
+      onResult: ({ transcript, alternatives, recordingUrl }) => {
+        const res = scorePronunciation(targetPhrase, transcript, alternatives);
+        ui.lessonScore = res;
+        ui.lessonRecordingUrl = recordingUrl;
+        storage.recordActivity({ xp: res.overall >= 80 ? 15 : 8, minutes: 1, score: res.overall, label: `Day ${ui.lessonDayNum}` });
+        syncShellMeta();
+      },
+      onError: (msg) => showToast('Lưu ý Micro', msg),
+      onEnd: () => {
+        ui.lessonListening = false;
+        renderLessonModal();
+      },
+    });
+    return;
+  }
+
+  if (target.id === 'lesson-prev-btn') {
+    if (ui.lessonItemIdx > 0) {
+      ui.lessonItemIdx -= 1;
+      ui.lessonScore = null;
+      ui.lessonRecordingUrl = null;
+      renderLessonModal();
+    }
+    return;
+  }
+
+  if (target.id === 'lesson-next-btn') {
+    const lesson = ALL_DAYS.find((d) => d.day === ui.lessonDayNum);
+    if (!lesson) return;
+    const listLen =
+      ui.lessonStep === 'vocab'
+        ? lesson.vocab.length
+        : ui.lessonStep === 'sentences'
+          ? lesson.sentences.length
+          : lesson.roleplay.length;
+
+    if (ui.lessonItemIdx < listLen - 1) {
+      ui.lessonItemIdx += 1;
+      ui.lessonScore = null;
+      ui.lessonRecordingUrl = null;
+      renderLessonModal();
+    } else if (ui.lessonStep === 'vocab') {
+      storage.markDayStep(lesson.day, 'vocab');
+      storage.recordActivity({ xp: 20, minutes: 3, label: `Day ${lesson.day} Vocab` });
+      ui.lessonStep = 'sentences';
+      ui.lessonItemIdx = 0;
+      ui.lessonScore = null;
+      ui.lessonRecordingUrl = null;
+      renderLessonModal();
+    } else if (ui.lessonStep === 'sentences') {
+      storage.markDayStep(lesson.day, 'sentences');
+      storage.recordActivity({ xp: 25, minutes: 4, label: `Day ${lesson.day} Sentences` });
+      ui.lessonStep = 'roleplay';
+      ui.lessonItemIdx = 0;
+      ui.lessonScore = null;
+      ui.lessonRecordingUrl = null;
+      renderLessonModal();
+    } else {
+      storage.markDayStep(lesson.day, 'roleplay');
+      storage.recordActivity({ xp: lesson.xp, minutes: 3, label: `Completed Day ${lesson.day}` });
+      closeLessonModal();
+      showToast(`🎉 Chúc mừng hoàn thành Ngày ${lesson.day}!`, `+${lesson.xp} XP · Ngày ${Math.min(28, lesson.day + 1)} đã mở khóa.`);
+    }
+  }
+});
+
+// Close modal on backdrop click or Escape
+document.getElementById('lesson-modal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'lesson-modal') closeLessonModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && ui.lessonDayNum) closeLessonModal();
+});
+
+// ==================== BOOTSTRAP ====================
+function init() {
+  const st = storage.getState();
+  if (st.profile.preferredVoice) {
+    speechEngine.setVoiceByName(st.profile.preferredVoice);
+  }
+  speechEngine.onVoicesReady(() => {
+    syncShellMeta();
+    if (ui.tab === 'reminders') renderMain();
+  });
+
+  reminderEngine.start(({ title, body }) => {
+    showToast(title, body);
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  renderMain();
+}
+
+init();

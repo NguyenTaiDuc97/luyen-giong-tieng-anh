@@ -1,0 +1,277 @@
+// USpeak Daily — Persistent Local State, Streak Tracker & Spaced Repetition (SRS) Vocab Manager
+
+import { ALL_DEFAULT_VOCAB } from '../data/curriculum.js';
+
+const STORAGE_KEY = 'uspeak_daily_state_v1';
+
+function todayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysISO(baseISO, days) {
+  const [y, m, d] = baseISO.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  const yy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+function defaultState() {
+  const today = todayISO();
+  return {
+    profile: {
+      name: 'Anh Đức',
+      dailyGoalMin: 15,
+      preferredVoice: '',
+      speechRate: 0.96,
+      autoSpeakCoach: true,
+    },
+    stats: {
+      streak: 1,
+      bestStreak: 1,
+      lastPracticeDate: today,
+      totalXp: 0,
+      todayXp: 0,
+      todayMinutes: 0,
+      todayDate: today,
+      scoresHistory: [], // { date, score, label }
+    },
+    roadmap: {
+      currentDay: 1,
+      completedDays: [], // [1, 2, ...]
+      dayStepProgress: {}, // { "1": { vocab: true, sentences: false, roleplay: false } }
+    },
+    vocab: {
+      srs: {}, // { [wordId]: { level: 0..4, nextReview: 'YYYY-MM-DD', lastScore: 88, reviews: 1 } }
+      customWords: [], // { id, word, ipa, pos, vi, example, tip, day: 0, topic: 'Từ vựng cá nhân' }
+    },
+    reminders: {
+      enabled: true,
+      morningTime: '07:30',
+      morningLabel: 'Ôn 5 từ vựng & khởi động giọng Mỹ',
+      eveningTime: '21:00',
+      eveningLabel: 'Luyện phát âm & giao tiếp 10 phút với Coach Emma',
+      daysOfWeek: [1, 2, 3, 4, 5, 6, 0], // All 7 days
+      lastFiredKeys: {}, // { '2026-12-17_morning': true }
+    },
+  };
+}
+
+class StorageManager {
+  constructor() {
+    this.state = this._load();
+    this._rolloverDayIfNeeded();
+  }
+
+  _load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const base = defaultState();
+      return {
+        ...base,
+        ...parsed,
+        profile: { ...base.profile, ...(parsed.profile || {}) },
+        stats: { ...base.stats, ...(parsed.stats || {}) },
+        roadmap: { ...base.roadmap, ...(parsed.roadmap || {}) },
+        vocab: { ...base.vocab, ...(parsed.vocab || {}) },
+        reminders: { ...base.reminders, ...(parsed.reminders || {}) },
+      };
+    } catch (_) {
+      return defaultState();
+    }
+  }
+
+  _rolloverDayIfNeeded() {
+    const today = todayISO();
+    if (this.state.stats.todayDate !== today) {
+      const yesterday = addDaysISO(today, -1);
+      if (this.state.stats.lastPracticeDate !== yesterday && this.state.stats.lastPracticeDate !== today) {
+        // Streak resets only when a full day was missed
+        this.state.stats.streak = 0;
+      }
+      this.state.stats.todayDate = today;
+      this.state.stats.todayXp = 0;
+      this.state.stats.todayMinutes = 0;
+      this.save();
+    }
+  }
+
+  save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    } catch (_) {
+      // ignore quota errors
+    }
+  }
+
+  getState() {
+    this._rolloverDayIfNeeded();
+    return this.state;
+  }
+
+  recordActivity({ xp = 10, minutes = 1, score = null, label = '' } = {}) {
+    this._rolloverDayIfNeeded();
+    const today = todayISO();
+
+    if (this.state.stats.lastPracticeDate !== today) {
+      const yesterday = addDaysISO(today, -1);
+      if (this.state.stats.lastPracticeDate === yesterday) {
+        this.state.stats.streak += 1;
+      } else {
+        this.state.stats.streak = Math.max(1, this.state.stats.streak || 1);
+      }
+      this.state.stats.lastPracticeDate = today;
+    } else if (this.state.stats.streak === 0) {
+      this.state.stats.streak = 1;
+    }
+
+    this.state.stats.bestStreak = Math.max(this.state.stats.bestStreak, this.state.stats.streak);
+    this.state.stats.totalXp += xp;
+    this.state.stats.todayXp += xp;
+    this.state.stats.todayMinutes = Math.round((this.state.stats.todayMinutes + minutes) * 10) / 10;
+
+    if (typeof score === 'number' && score > 0) {
+      this.state.stats.scoresHistory.push({
+        date: today,
+        score,
+        label,
+      });
+      if (this.state.stats.scoresHistory.length > 60) {
+        this.state.stats.scoresHistory = this.state.stats.scoresHistory.slice(-60);
+      }
+    }
+    this.save();
+  }
+
+  markDayStep(dayNum, stepKey) {
+    const key = String(dayNum);
+    if (!this.state.roadmap.dayStepProgress[key]) {
+      this.state.roadmap.dayStepProgress[key] = { vocab: false, sentences: false, roleplay: false };
+    }
+    this.state.roadmap.dayStepProgress[key][stepKey] = true;
+
+    const p = this.state.roadmap.dayStepProgress[key];
+    if (p.vocab && p.sentences && p.roleplay) {
+      if (!this.state.roadmap.completedDays.includes(dayNum)) {
+        this.state.roadmap.completedDays.push(dayNum);
+        this.state.roadmap.completedDays.sort((a, b) => a - b);
+      }
+      if (this.state.roadmap.currentDay <= dayNum && dayNum < 28) {
+        this.state.roadmap.currentDay = dayNum + 1;
+      }
+    }
+    this.save();
+  }
+
+  getAllVocab() {
+    const custom = this.state.vocab.customWords || [];
+    const srsMap = this.state.vocab.srs || {};
+    const today = todayISO();
+
+    return [...custom, ...ALL_DEFAULT_VOCAB].map((item) => {
+      const srs = srsMap[item.id] || { level: 0, nextReview: today, lastScore: null, reviews: 0 };
+      const isDue = srs.level === 0 || srs.nextReview <= today;
+      const status = srs.level >= 3 ? 'mastered' : srs.reviews > 0 ? 'learning' : 'new';
+      return {
+        ...item,
+        srs,
+        isDue,
+        status,
+      };
+    });
+  }
+
+  reviewVocab(wordId, quality = 'good', score = null) {
+    // quality: 'again' | 'good' | 'easy'
+    const today = todayISO();
+    const cur = this.state.vocab.srs[wordId] || { level: 0, nextReview: today, lastScore: null, reviews: 0 };
+    let nextLevel = cur.level;
+    let intervalDays = 1;
+
+    if (quality === 'again') {
+      nextLevel = Math.max(0, cur.level - 1);
+      intervalDays = 0; // review again today
+    } else if (quality === 'good') {
+      nextLevel = Math.min(4, cur.level + 1);
+      intervalDays = [1, 2, 4, 7, 14][nextLevel] || 7;
+    } else if (quality === 'easy') {
+      nextLevel = Math.min(4, cur.level + 2);
+      intervalDays = [2, 4, 7, 14, 30][nextLevel] || 14;
+    }
+
+    this.state.vocab.srs[wordId] = {
+      level: nextLevel,
+      nextReview: addDaysISO(today, intervalDays),
+      lastScore: typeof score === 'number' ? score : cur.lastScore,
+      reviews: cur.reviews + 1,
+    };
+
+    this.recordActivity({ xp: quality === 'again' ? 5 : 12, minutes: 0.5, score, label: `Vocab ${wordId}` });
+    this.save();
+  }
+
+  addCustomWord({ word, ipa, vi, example, tip }) {
+    const id = `custom-${Date.now()}`;
+    const entry = {
+      id,
+      day: 0,
+      topic: 'Từ vựng cá nhân',
+      word: word.trim(),
+      ipa: (ipa || '').trim() || '/.../',
+      pos: 'custom',
+      vi: vi.trim(),
+      example: (example || '').trim() || `I use "${word.trim()}" in my daily English practice.`,
+      tip: (tip || '').trim() || 'Nghe giọng Mỹ chuẩn rồi đọc lại to rõ 3 lần để nhớ sâu.',
+    };
+    this.state.vocab.customWords.unshift(entry);
+    this.save();
+    return entry;
+  }
+
+  deleteCustomWord(wordId) {
+    this.state.vocab.customWords = (this.state.vocab.customWords || []).filter((w) => w.id !== wordId);
+    delete this.state.vocab.srs[wordId];
+    this.save();
+  }
+
+  updateProfile(patch) {
+    this.state.profile = { ...this.state.profile, ...patch };
+    this.save();
+  }
+
+  updateReminders(patch) {
+    this.state.reminders = { ...this.state.reminders, ...patch };
+    this.save();
+  }
+
+  exportJSON() {
+    return JSON.stringify(this.state, null, 2);
+  }
+
+  importJSON(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || !parsed.stats || !parsed.roadmap) {
+      throw new Error('File sao lưu không hợp lệ.');
+    }
+    this.state = { ...defaultState(), ...parsed };
+    this.save();
+    return this.state;
+  }
+
+  getAverageScore() {
+    const hist = this.state.stats.scoresHistory || [];
+    if (!hist.length) return 0;
+    const recent = hist.slice(-15);
+    return Math.round(recent.reduce((a, b) => a + b.score, 0) / recent.length);
+  }
+}
+
+export const storage = new StorageManager();

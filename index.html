@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>USpeak Daily — Luyện phát âm chuẩn Mỹ & Giao tiếp tiếng Anh mỗi ngày</title>
+  <meta
+    name="description"
+    content="Ứng dụng luyện phát âm tiếng Anh chuẩn Mỹ kiểu ELSA, lộ trình bài tập 28 ngày, học từ vựng lặp lại ngắt quãng, nhắc hẹn mỗi ngày và luyện giao tiếp trực tiếp với Coach giọng Mỹ."
+  />
+  <meta name="theme-color" content="#10325E" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/coach-emma.jpg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-brand">
+        <img src="./assets/icon.svg" alt="USpeak Daily Logo" class="brand-logo" width="40" height="40" />
+        <div class="brand-copy">
+          <span class="brand-name">USpeak Daily</span>
+          <span class="brand-tag">American English Coach</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="desktop-nav">
+        <button class="nav-item active" data-tab="roadmap" id="nav-roadmap">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
+          </span>
+          <span>Lộ trình hôm nay</span>
+        </button>
+        <button class="nav-item" data-tab="pronunciation" id="nav-pronunciation">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </span>
+          <span>Luyện phát âm Mỹ</span>
+        </button>
+        <button class="nav-item" data-tab="conversation" id="nav-conversation">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span>Giao tiếp với Emma</span>
+        </button>
+        <button class="nav-item" data-tab="vocab" id="nav-vocab">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          </span>
+          <span>Từ vựng mỗi ngày</span>
+          <span class="nav-badge" id="nav-vocab-due">0</span>
+        </button>
+        <button class="nav-item" data-tab="reminders" id="nav-reminders">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          </span>
+          <span>Nhắc lịch & Giọng Mỹ</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="streak-widget" id="sidebar-streak">
+          <div class="streak-row">
+            <span class="streak-flame" aria-hidden="true">🔥</span>
+            <div>
+              <strong id="sidebar-streak-count">1 ngày liên tiếp</strong>
+              <span id="sidebar-daily-progress">0 / 15 phút hôm nay</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="sidebar-progress-bar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="voice-pill" id="sidebar-voice-status" title="Giọng Mỹ đang dùng">
+          <span class="voice-dot"></span>
+          <span id="active-voice-label">US English (en-US)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-wrap">
+      <!-- Mobile Header -->
+      <header class="mobile-header">
+        <div class="mobile-brand">
+          <img src="./assets/icon.svg" alt="USpeak Daily" width="32" height="32" />
+          <span>USpeak Daily</span>
+        </div>
+        <div class="mobile-meta">
+          <span class="chip chip-coral" id="mobile-streak-chip">🔥 1 ngày</span>
+          <span class="chip chip-navy" id="mobile-xp-chip">0 XP</span>
+        </div>
+      </header>
+
+      <!-- Active View Container -->
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng di động">
+      <button class="mnav-item active" data-tab="roadmap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
+        <span>Lộ trình</span>
+      </button>
+      <button class="mnav-item" data-tab="pronunciation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+        <span>Phát âm</span>
+      </button>
+      <button class="mnav-item" data-tab="conversation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Giao tiếp</span>
+      </button>
+      <button class="mnav-item" data-tab="vocab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Từ vựng</span>
+      </button>
+      <button class="mnav-item" data-tab="reminders">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span>Nhắc lịch</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Lesson Runner Modal -->
+  <div id="lesson-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lesson-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow" id="lesson-modal-eyebrow">Ngày 1</span>
+          <h2 id="lesson-modal-title">Bài tập hôm nay</h2>
+        </div>
+        <button class="icon-btn" id="close-lesson-modal" aria-label="Đóng bài học">✕</button>
+      </div>
+      <div class="lesson-stepper" id="lesson-stepper"></div>
+      <div class="modal-body" id="lesson-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
