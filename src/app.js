@@ -5,10 +5,12 @@ import {
   SPEAKING_REFLEX_PROMPTS,
   generateFreeTalkReply,
 } from './data/conversations.js';
+import { GAME_ARENAS, GAME_STAGES } from './data/game.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
 import { reminderEngine } from './engine/reminders.js';
+import { playFailTone, playPassFanfare, playUnlockClick } from './engine/sfx.js';
 
 const ui = {
   tab: 'conversation',
@@ -21,7 +23,7 @@ const ui = {
   studioListening: false,
   studioInterim: '',
   // Conversation & Speaking Reflex state
-  convSubMode: 'scenarios', // scenarios | reflex
+  convSubMode: 'scenarios', // scenarios | reflex | game
   activeScenarioId: null,
   chatMessages: [],
   chatTurnIndex: 0,
@@ -36,6 +38,13 @@ const ui = {
   reflexInterim: '',
   reflexResult: null,
   reflexRecordingUrl: null,
+  // Speak-To-Pass Game state
+  gameStageNum: 1,
+  gameHearts: 3,
+  gameCombo: 0,
+  gameListening: false,
+  gameInterim: '',
+  gameLastResult: null, // { passed, scoreObj, stars, recordingUrl }
   // Vocab SRS state
   vocabFilter: 'ev-exec', // ev-exec | due | learning | mastered | all
   vocabCardIdx: 0,
@@ -621,6 +630,207 @@ function renderReflexGym() {
   `;
 }
 
+function renderSpeakGame() {
+  const st = storage.getState();
+  const game = st.game || { unlockedStage: 1, stageStars: {}, stageBestScore: {}, bestCombo: 0 };
+  const unlocked = Math.max(1, game.unlockedStage || 1);
+  if (ui.gameStageNum > unlocked) ui.gameStageNum = unlocked;
+
+  const stageObj = GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || GAME_STAGES[0];
+  const totalStars = Object.values(game.stageStars || {}).reduce((a, b) => a + b, 0);
+  const maxStars = GAME_STAGES.length * 3;
+  const last = ui.gameLastResult;
+  const lastScoreVal = last?.scoreObj?.overall ?? 0;
+  const passedNow = Boolean(last?.passed);
+  const nextStage = GAME_STAGES.find((s) => s.stage === stageObj.stage + 1);
+  const outOfHearts = ui.gameHearts <= 0 && !passedNow;
+
+  const heartsHtml = [0, 1, 2]
+    .map((i) => `<span class="${i < ui.gameHearts ? '' : 'heart-lost'}">❤️</span>`)
+    .join('');
+
+  return `
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div class="game-hud">
+        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+          <div class="hearts-row" title="Mạng còn lại của lượt chơi">${heartsHtml}</div>
+          <span class="chip chip-coral">🔥 Combo x${ui.gameCombo} (Kỷ lục: x${game.bestCombo || 0})</span>
+          <span class="chip chip-navy">⭐ ${totalStars} / ${maxStars} sao</span>
+        </div>
+        <span class="chip ${stageObj.isMiniBoss ? 'chip-coral' : 'chip-good'}" style="font-size:13px;">
+          🔒 Chuẩn qua ải: ≥ ${stageObj.passScore}%
+        </span>
+      </div>
+
+      ${renderCoachStage({
+        captionEn: stageObj.targetText,
+        captionVi: stageObj.vi,
+        listeningUser: ui.gameListening,
+        badgeText: `${stageObj.title} · Đọc đạt ≥ ${stageObj.passScore}% mới qua!`,
+      })}
+
+      <div class="target-sentence-box">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center;">
+          <span class="chip ${stageObj.isMiniBoss ? 'chip-coral' : 'chip-navy'}">${esc(stageObj.title)}</span>
+          <span class="chip chip-muted">+${stageObj.xp} XP khi qua cửa</span>
+        </div>
+
+        <div class="clickable-sentence" id="game-target-words">
+          ${renderClickableWords(stageObj.targetText, last?.scoreObj || null, stageObj.focus)}
+        </div>
+        <div class="ipa-line">${esc(stageObj.ipa)}</div>
+        <div class="vi-translation">${esc(stageObj.vi)}</div>
+
+        <div class="gate-bar-wrap" style="max-width:480px; margin-top:6px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; color:var(--ink-secondary);">
+            <span>Điểm của anh: ${last ? `${lastScoreVal}%` : 'Chưa thử'}</span>
+            <span>Mốc mở cổng: ${stageObj.passScore}%</span>
+          </div>
+          <div class="gate-bar-track">
+            <div class="gate-bar-fill ${passedNow ? 'passed' : ''}" style="width:${last ? lastScoreVal : 0}%"></div>
+            <div class="gate-threshold-pin" style="left:${stageObj.passScore}%" title="Mức chuẩn qua cửa ${stageObj.passScore}%"></div>
+          </div>
+        </div>
+
+        <div class="audio-controls-row" style="margin-top:8px;">
+          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(stageObj.targetText)}">🔊 Nghe Emma đọc mẫu</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(stageObj.targetText)}">🐢 Nghe chậm tách âm</button>
+        </div>
+      </div>
+
+      <div class="coach-tip-box">
+        <strong>⚠️ Bẫy phát âm cần vượt qua ở cửa này:</strong> ${esc(stageObj.trapTip)}
+      </div>
+
+      ${
+        last
+          ? passedNow
+            ? `
+              <div class="game-banner pass" id="game-pass-banner">
+                <div>
+                  <strong style="font-size:17px; display:block;">🎉 QUA ẢI THÀNH CÔNG! (${lastScoreVal}% ≥ ${stageObj.passScore}%) ${'⭐'.repeat(last.stars)}</strong>
+                  <span style="font-size:13.5px;">+${stageObj.xp} XP · Giọng Mỹ chuẩn sắc nét! ${nextStage ? `Cửa ${nextStage.stage} đã được mở khóa!` : 'Anh đã phá đảo toàn bộ 12 cửa ải!'}</span>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  ${
+                    last.recordingUrl
+                      ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(last.recordingUrl)}">▶ Nghe lại giọng anh</button>`
+                      : ''
+                  }
+                  ${
+                    nextStage
+                      ? `<button type="button" class="btn btn-coral" id="game-next-stage-btn">🚪 Sang Cửa ${nextStage.stage} ngay →</button>`
+                      : `<button type="button" class="btn btn-primary" id="game-replay-stage-btn">🏆 Chơi lại lấy 3 sao</button>`
+                  }
+                </div>
+              </div>
+            `
+            : `
+              <div class="game-banner fail" id="game-fail-banner">
+                <div>
+                  <strong style="font-size:16.5px; display:block;">🔒 CHƯA ĐẠT CHUẨN QUA ẢI (${lastScoreVal}% / cần ≥ ${stageObj.passScore}%)</strong>
+                  <span style="font-size:13.5px;">Hệ thống nghe được: "<em>${esc(last.scoreObj.bestTranscript)}</em>". Bấm vào các từ tô đỏ/vàng phía trên để nghe lại rồi đọc lại nhé!</span>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(stageObj.targetText)}">🐢 Nghe chậm lại</button>
+                  ${
+                    outOfHearts
+                      ? `<button type="button" class="btn btn-coral btn-sm" id="game-refill-hearts-btn">❤️ Hồi 3 tim & Thử lại</button>`
+                      : ''
+                  }
+                </div>
+              </div>
+            `
+          : ''
+      }
+
+      ${
+        outOfHearts
+          ? `
+            <div style="text-align:center; padding:8px 0;">
+              <p style="font-size:14px; color:var(--ink-secondary); margin-bottom:10px;">Anh vừa hết 3 tim ở lượt này — nghe chậm 1 lần rồi hồi tim chinh phục lại cửa ${stageObj.stage} nhé!</p>
+              <button type="button" class="btn btn-coral btn-lg" id="game-refill-hearts-main-btn">❤️ Hồi đầy 3 tim & Đọc lại ngay</button>
+            </div>
+          `
+          : `
+            <div class="mic-stage">
+              <button
+                type="button"
+                class="mic-btn-main ${ui.gameListening ? 'listening' : ''}"
+                id="game-mic-btn"
+                aria-label="${ui.gameListening ? 'Dừng ghi âm' : 'Nhấn Micro đọc chuẩn để qua cửa'}"
+              >
+                ${ui.gameListening ? STOP_SVG : MIC_SVG}
+              </button>
+              <canvas id="game-waveform" class="waveform-canvas ${ui.gameListening ? '' : 'hidden'}"></canvas>
+              <p class="mic-hint" id="game-mic-status">
+                ${
+                  ui.gameListening
+                    ? ui.gameInterim
+                      ? `Đang nghe anh đọc: "${esc(ui.gameInterim)}"`
+                      : `Đang nghe... Đọc rõ câu trên đạt ≥ ${stageObj.passScore}% để mở khóa cổng!`
+                    : `Nhấn nút Micro và đọc chuẩn câu trên (cần ≥ ${stageObj.passScore}% mới qua cửa ${stageObj.stage}).`
+                }
+              </p>
+
+              <div class="custom-practice-row" style="width:100%; max-width:540px;">
+                <input
+                  type="text"
+                  id="game-text-input"
+                  class="text-input"
+                  placeholder="Hoặc gõ câu để chấm thử (ưu tiên Micro)..."
+                  value="${esc(ui.gameInterim)}"
+                />
+                <button type="button" class="btn btn-secondary btn-sm" id="game-text-submit">Chấm qua ải →</button>
+              </div>
+            </div>
+          `
+      }
+    </section>
+
+    <section style="display:flex; flex-direction:column; gap:18px;">
+      ${GAME_ARENAS.map((arena) => {
+        const stages = GAME_STAGES.filter((s) => s.arenaId === arena.id);
+        return `
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="week-head">
+              <h3>${esc(arena.title)}</h3>
+              <p>${esc(arena.subtitle)}</p>
+            </div>
+            <div class="stage-map-grid">
+              ${stages
+                .map((s) => {
+                  const isUnlocked = s.stage <= unlocked;
+                  const stars = (game.stageStars || {})[String(s.stage)] || 0;
+                  const best = (game.stageBestScore || {})[String(s.stage)] || 0;
+                  const isActive = s.stage === stageObj.stage;
+                  return `
+                    <button
+                      type="button"
+                      class="stage-node ${isActive ? 'active-stage' : ''} ${stars > 0 ? 'cleared' : ''} ${!isUnlocked ? 'locked' : ''}"
+                      data-select-game-stage="${s.stage}"
+                      ${!isUnlocked ? 'disabled' : ''}
+                    >
+                      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                        <span style="font-size:11.5px; font-weight:700; color:var(--ink-muted);">${isUnlocked ? `CỬA ${s.stage}` : `🔒 KHÓA`}</span>
+                        <span style="font-size:12px;">${stars > 0 ? '⭐'.repeat(stars) : `≥${s.passScore}%`}</span>
+                      </div>
+                      <strong style="font-size:13.5px; color:var(--navy-900);">${esc(s.title.replace(/^Cửa \d+: |^Boss \d+: |^Final Boss \d+: /, ''))}</strong>
+                      <span style="font-size:11.5px; color:var(--ink-secondary);">
+                        ${best > 0 ? `Cao nhất: ${best}%` : isUnlocked ? 'Sẵn sàng thử thách' : `Qua Cửa ${s.stage - 1} để mở`}
+                      </span>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </section>
+  `;
+}
+
 function renderConversationView() {
   const st = storage.getState();
   const spokenToday = st.stats.todaySpokenTurns || 0;
@@ -641,17 +851,22 @@ function renderConversationView() {
 
       <div class="speaking-mode-bar" role="tablist">
         <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
-          📞 Gọi 1–1 & Nhập vai (${CONVERSATION_SCENARIOS.length} tình huống)
+          📞 Gọi 1–1 & Nhập vai (${CONVERSATION_SCENARIOS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
-          ⚡ Luyện Phản xạ Nói 5 giây (${SPEAKING_REFLEX_PROMPTS.length} câu thực chiến)
+          ⚡ Phản xạ Nói 5 giây (${SPEAKING_REFLEX_PROMPTS.length})
+        </button>
+        <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
+          🎮 Game Vượt ải (Đọc chuẩn mới qua)
         </button>
       </div>
 
       ${
         ui.convSubMode === 'reflex'
           ? renderReflexGym()
-          : `
+          : ui.convSubMode === 'game'
+            ? renderSpeakGame()
+            : `
             <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
               ${renderCoachStage({
                 captionEn: "Hey there! Ready to speak English out loud today? Let's jump on a quick voice chat — no pressure, just natural conversation!",
@@ -1522,6 +1737,49 @@ function evaluateReflexResponse(spokenText, recordingUrl = null) {
   renderMain();
 }
 
+function evaluateGameAttempt(spokenText, alternatives = [], recordingUrl = null) {
+  const text = String(spokenText || '').trim();
+  if (!text) return;
+
+  const stageObj = GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || GAME_STAGES[0];
+  const scoreObj = scorePronunciation(stageObj.targetText, text, alternatives);
+  const passed = scoreObj.overall >= stageObj.passScore;
+
+  ui.gameInterim = '';
+
+  if (passed) {
+    ui.gameCombo += 1;
+    const { stars } = storage.recordGameStagePass({
+      stage: stageObj.stage,
+      score: scoreObj.overall,
+      passScore: stageObj.passScore,
+      xp: stageObj.xp,
+      combo: ui.gameCombo,
+      totalStages: GAME_STAGES.length,
+    });
+    ui.gameLastResult = { passed: true, scoreObj, stars, recordingUrl };
+    playPassFanfare();
+    showToast(
+      `🎉 Qua Cửa ${stageObj.stage} thành công! (${scoreObj.overall}%)`,
+      `${'⭐'.repeat(stars)} · +${stageObj.xp} XP · Combo x${ui.gameCombo}`
+    );
+  } else {
+    ui.gameHearts = Math.max(0, ui.gameHearts - 1);
+    ui.gameCombo = 0;
+    storage.recordActivity({
+      xp: 5,
+      minutes: 0.5,
+      spokenTurns: 1,
+      score: scoreObj.overall,
+      label: `Game Retry ${stageObj.stage}`,
+    });
+    ui.gameLastResult = { passed: false, scoreObj, stars: 0, recordingUrl };
+    playFailTone();
+  }
+
+  renderMain();
+}
+
 function scrollChatBottom() {
   const box = document.getElementById('chat-messages-box');
   if (box) box.scrollTop = box.scrollHeight;
@@ -1548,6 +1806,7 @@ function switchTab(nextTab) {
   ui.studioListening = false;
   ui.chatListening = false;
   ui.reflexListening = false;
+  ui.gameListening = false;
   ui.vocabListening = false;
   ui.tab = nextTab;
   renderMain();
@@ -1555,6 +1814,77 @@ function switchTab(nextTab) {
 }
 
 function bindViewSpecificHandlers() {
+  // Speak-To-Pass Game handlers
+  document.getElementById('game-next-stage-btn')?.addEventListener('click', () => {
+    playUnlockClick();
+    const nextNum = Math.min(GAME_STAGES.length, ui.gameStageNum + 1);
+    ui.gameStageNum = nextNum;
+    ui.gameLastResult = null;
+    ui.gameInterim = '';
+    ui.gameHearts = 3;
+    renderMain();
+    const stObj = GAME_STAGES.find((s) => s.stage === nextNum);
+    if (stObj) setTimeout(() => speechEngine.speak(stObj.targetText), 200);
+  });
+
+  document.getElementById('game-replay-stage-btn')?.addEventListener('click', () => {
+    ui.gameLastResult = null;
+    ui.gameHearts = 3;
+    ui.gameInterim = '';
+    renderMain();
+  });
+
+  const refillHearts = () => {
+    ui.gameHearts = 3;
+    ui.gameLastResult = null;
+    ui.gameInterim = '';
+    renderMain();
+    showToast('❤️ Đã hồi đầy 3 tim!', 'Nghe kỹ nhịp giọng Mỹ rồi đọc lại để phá cửa nhé anh!');
+  };
+  document.getElementById('game-refill-hearts-btn')?.addEventListener('click', refillHearts);
+  document.getElementById('game-refill-hearts-main-btn')?.addEventListener('click', refillHearts);
+
+  document.getElementById('game-text-submit')?.addEventListener('click', () => {
+    const inp = document.getElementById('game-text-input');
+    if (inp && inp.value.trim()) evaluateGameAttempt(inp.value.trim());
+  });
+
+  document.getElementById('game-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) {
+      evaluateGameAttempt(e.target.value.trim());
+    }
+  });
+
+  document.getElementById('game-mic-btn')?.addEventListener('click', async () => {
+    if (ui.gameListening) {
+      speechEngine.stopListening();
+      ui.gameListening = false;
+      renderMain();
+      return;
+    }
+    ui.gameListening = true;
+    ui.gameInterim = '';
+    renderMain();
+
+    const canvas = document.getElementById('game-waveform');
+    await speechEngine.startListening({
+      canvas,
+      onInterim: (text) => {
+        ui.gameInterim = text;
+        const stEl = document.getElementById('game-mic-status');
+        if (stEl) stEl.textContent = `Đang nghe anh đọc: "${text}"`;
+      },
+      onResult: ({ transcript, alternatives, recordingUrl }) => {
+        if (transcript) evaluateGameAttempt(transcript, alternatives, recordingUrl);
+      },
+      onError: (msg) => showToast('Lưu ý Micro', msg),
+      onEnd: () => {
+        ui.gameListening = false;
+        renderMain();
+      },
+    });
+  });
+
   // Roadmap quick actions
   document.getElementById('quick-remind-btn')?.addEventListener('click', () => switchTab('reminders'));
   document.getElementById('jump-vocab-btn')?.addEventListener('click', () => switchTab('vocab'));
@@ -1957,17 +2287,43 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Speaking Hub sub-modes (Call/Scenarios vs Speaking Reflex Gym)
+  // Speaking Hub sub-modes (Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
   if (target.dataset.convMode) {
     speechEngine.stopSpeaking();
     speechEngine.stopListening();
     ui.convSubMode = target.dataset.convMode;
     ui.reflexListening = false;
+    ui.gameListening = false;
+    if (ui.convSubMode === 'game') {
+      const unlocked = storage.getState().game?.unlockedStage || 1;
+      ui.gameStageNum = Math.min(GAME_STAGES.length, unlocked);
+      ui.gameLastResult = null;
+      ui.gameHearts = 3;
+    }
     renderMain();
     if (ui.convSubMode === 'reflex') {
       const list = getActiveReflexList();
       const prompt = list[ui.reflexIdx % list.length];
       if (prompt) setTimeout(() => speechEngine.speak(prompt.coachAsk), 220);
+    } else if (ui.convSubMode === 'game') {
+      const stObj = GAME_STAGES.find((s) => s.stage === ui.gameStageNum);
+      if (stObj) setTimeout(() => speechEngine.speak(stObj.targetText), 240);
+    }
+    return;
+  }
+
+  if (target.dataset.selectGameStage) {
+    const num = Number(target.dataset.selectGameStage);
+    const unlocked = storage.getState().game?.unlockedStage || 1;
+    if (num <= unlocked) {
+      playUnlockClick();
+      ui.gameStageNum = num;
+      ui.gameLastResult = null;
+      ui.gameHearts = 3;
+      ui.gameInterim = '';
+      renderMain();
+      const stObj = GAME_STAGES.find((s) => s.stage === num);
+      if (stObj) setTimeout(() => speechEngine.speak(stObj.targetText), 200);
     }
     return;
   }

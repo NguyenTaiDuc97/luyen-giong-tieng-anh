@@ -69,6 +69,12 @@ function defaultState() {
       daysOfWeek: [1, 2, 3, 4, 5, 6, 0], // All 7 days
       lastFiredKeys: {}, // { '2026-12-17_morning': true }
     },
+    game: {
+      unlockedStage: 1,
+      stageStars: {}, // { "1": 3 }
+      stageBestScore: {}, // { "1": 94 }
+      bestCombo: 0,
+    },
   };
 }
 
@@ -92,6 +98,7 @@ class StorageManager {
         roadmap: { ...base.roadmap, ...(parsed.roadmap || {}) },
         vocab: { ...base.vocab, ...(parsed.vocab || {}) },
         reminders: { ...base.reminders, ...(parsed.reminders || {}) },
+        game: { ...base.game, ...(parsed.game || {}) },
       };
     } catch (_) {
       return defaultState();
@@ -278,6 +285,31 @@ class StorageManager {
     this.state = { ...defaultState(), ...parsed };
     this.save();
     return this.state;
+  }
+
+  recordGameStagePass({ stage, score, passScore, xp = 40, combo = 1, totalStages = 12 }) {
+    const key = String(stage);
+    const stars = score >= 92 ? 3 : score >= Math.min(90, passScore + 6) ? 2 : 1;
+    const prevStars = this.state.game.stageStars[key] || 0;
+    const prevBest = this.state.game.stageBestScore[key] || 0;
+
+    this.state.game.stageStars[key] = Math.max(prevStars, stars);
+    this.state.game.stageBestScore[key] = Math.max(prevBest, score);
+    this.state.game.bestCombo = Math.max(this.state.game.bestCombo || 0, combo);
+
+    if (stage >= this.state.game.unlockedStage && stage < totalStages) {
+      this.state.game.unlockedStage = stage + 1;
+    }
+
+    this.recordActivity({
+      xp,
+      minutes: 1,
+      spokenTurns: 1,
+      score,
+      label: `Game Stage ${stage}`,
+    });
+    this.save();
+    return { stars, unlockedStage: this.state.game.unlockedStage };
   }
 
   getAverageScore() {
