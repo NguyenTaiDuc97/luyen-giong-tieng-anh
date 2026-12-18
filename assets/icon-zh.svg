@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="zhBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#143D36"/>
+      <stop offset="100%" stop-color="#1F5E52"/>
+    </linearGradient>
+    <linearGradient id="zhAccent" x1="16" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F26B52"/>
+      <stop offset="100%" stop-color="#C83E2B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#zhBg)"/>
+  <circle cx="32" cy="32" r="22" stroke="rgba(255,255,255,0.16)" stroke-width="2"/>
+  <path d="M18 46C22 49 27 51 32 51C42.5 51 51 42.5 51 32C51 21.5 42.5 13 32 13C21.5 13 13 21.5 13 32C13 36.2 14.4 40.1 16.7 43.3L14.8 49.5L21 47.4" stroke="url(#zhAccent)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="32" y="39" text-anchor="middle" fill="#FFFFFF" font-family="Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="700">华</text>
+</svg>

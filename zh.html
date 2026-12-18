@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>HuaSpeak Daily · 华语每日练 — Luyện phát âm & Giao tiếp Tiếng Trung Giản Thể</title>
+  <meta
+    name="description"
+    content="Trang học Tiếng Trung Giản Thể riêng biệt: luyện 4 thanh điệu chuẩn Bắc Kinh, lớp học 1–1 cùng Cô Linh (林老师), nghe bỏ chữ phản xạ, lộ trình 28 ngày và 140 từ vựng mỗi ngày."
+  />
+  <meta name="theme-color" content="#143D36" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon-zh.svg" />
+  <link rel="apple-touch-icon" href="./assets/coach-lin.jpg" />
+  <link rel="manifest" href="./manifest-zh.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+SC:wght@400;500;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+  <link rel="stylesheet" href="./styles/zh-theme.css" />
+</head>
+<body class="theme-zh">
+  <div id="app-shell" class="app-shell">
+    <!-- Thanh điều hướng Máy tính -->
+    <aside class="sidebar" aria-label="Điều hướng Tiếng Trung Giản Thể">
+      <div class="sidebar-brand">
+        <img src="./assets/icon-zh.svg" alt="Biểu tượng HuaSpeak Tiếng Trung" class="brand-logo" width="40" height="40" />
+        <div class="brand-copy">
+          <span class="brand-name">HuaSpeak · 华语</span>
+          <span class="brand-tag">Tiếng Trung Giản Thể 1–1</span>
+        </div>
+      </div>
+
+      <!-- Chuyển trang riêng biệt: Tiếng Anh <-> Tiếng Trung -->
+      <div class="lang-switcher" role="navigation" aria-label="Chọn ngôn ngữ học">
+        <a href="./index.html" class="lang-switch-btn" id="switch-to-en">🇺🇸 Tiếng Anh</a>
+        <a href="./zh.html" class="lang-switch-btn active" id="switch-to-zh" aria-current="page">🇨🇳 Tiếng Trung</a>
+      </div>
+
+      <nav class="nav-list" id="desktop-nav">
+        <button class="nav-item active" data-tab="conversation" id="nav-conversation">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span>Giao tiếp 1–1</span>
+        </button>
+        <button class="nav-item" data-tab="roadmap" id="nav-roadmap">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
+          </span>
+          <span>Lộ trình 28 ngày</span>
+        </button>
+        <button class="nav-item" data-tab="pronunciation" id="nav-pronunciation">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </span>
+          <span>Luyện 4 thanh điệu</span>
+        </button>
+        <button class="nav-item" data-tab="vocab" id="nav-vocab">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          </span>
+          <span>Từ vựng mỗi ngày</span>
+          <span class="nav-badge" id="nav-vocab-due">0</span>
+        </button>
+        <button class="nav-item" data-tab="reminders" id="nav-reminders">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          </span>
+          <span>Nhắc lịch & Giọng Trung</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="streak-widget" id="sidebar-streak">
+          <div class="streak-row">
+            <span class="streak-flame" aria-hidden="true">🔥</span>
+            <div>
+              <strong id="sidebar-streak-count">1 ngày liên tiếp</strong>
+              <span id="sidebar-daily-progress">0 / 20 câu đã nói hôm nay</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="sidebar-progress-bar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="voice-pill" id="sidebar-voice-status" title="Giọng Tiếng Trung Phổ Thông đang dùng">
+          <span class="voice-dot"></span>
+          <span id="active-voice-label">Tiếng Trung Phổ Thông (zh-CN)</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Không gian học chính -->
+    <div class="main-wrap">
+      <!-- Tiêu đề di động -->
+      <header class="mobile-header">
+        <div class="mobile-brand">
+          <img src="./assets/icon-zh.svg" alt="HuaSpeak Tiếng Trung" width="32" height="32" />
+          <span>HuaSpeak 中文</span>
+        </div>
+        <div class="mobile-meta">
+          <a href="./index.html" class="lang-mobile-pill" title="Chuyển sang trang Tiếng Anh">🇺🇸 Anh</a>
+          <span class="chip chip-coral" id="mobile-streak-chip">🔥 1 ngày</span>
+          <span class="chip chip-navy" id="mobile-xp-chip">🎙 0 câu</span>
+        </div>
+      </header>
+
+      <!-- Vùng nội dung trang -->
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
+
+    <!-- Thanh điều hướng dưới cùng trên điện thoại -->
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng di động">
+      <button class="mnav-item active" data-tab="conversation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Giao tiếp</span>
+      </button>
+      <button class="mnav-item" data-tab="roadmap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
+        <span>Lộ trình</span>
+      </button>
+      <button class="mnav-item" data-tab="pronunciation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+        <span>Thanh điệu</span>
+      </button>
+      <button class="mnav-item" data-tab="vocab">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>Từ vựng</span>
+      </button>
+      <button class="mnav-item" data-tab="reminders">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span>Nhắc lịch</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Cửa sổ Bài học Ngày -->
+  <div id="lesson-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lesson-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow" id="lesson-modal-eyebrow">Ngày 1</span>
+          <h2 id="lesson-modal-title">Bài tập Tiếng Trung hôm nay</h2>
+        </div>
+        <button class="icon-btn" id="close-lesson-modal" aria-label="Đóng bài học">✕</button>
+      </div>
+      <div class="lesson-stepper" id="lesson-stepper"></div>
+      <div class="modal-body" id="lesson-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Thông báo nhanh -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./src/zh/app-zh.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "HuaSpeak Daily — Luyện Giọng & Giao Tiếp Tiếng Trung Giản Thể",
+  "short_name": "HuaSpeak 中文",
+  "description": "Luyện phát âm 4 thanh điệu chuẩn Bắc Kinh, giao tiếp 1–1 cùng Cô Linh (林老师), nghe bỏ chữ và lộ trình 28 ngày Tiếng Trung Giản Thể.",
+  "start_url": "./zh.html",
+  "display": "standalone",
+  "background_color": "#FBF8F3",
+  "theme_color": "#143D36",
+  "icons": [
+    {
+      "src": "./assets/icon-zh.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./assets/coach-lin.jpg",
+      "sizes": "320x320",
+      "type": "image/jpeg"
+    }
+  ]
+}

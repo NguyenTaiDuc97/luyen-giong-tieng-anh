@@ -1,16 +1,23 @@
 // USpeak Daily — Lightweight Service Worker for Offline Caching & PWA Support
 
-const CACHE_NAME = 'uspeak-daily-v7';
+const CACHE_NAME = 'uspeak-daily-v8';
 const ASSETS = [
   './',
   './index.html',
+  './zh.html',
   './manifest.json',
+  './manifest-zh.json',
   './styles/tokens.css',
   './styles/app.css',
+  './styles/zh-theme.css',
   './assets/icon.svg',
+  './assets/icon-zh.svg',
   './assets/coach-emma.jpg',
   './assets/coach-desk-listening.jpg',
   './assets/coach-desk-speaking.jpg',
+  './assets/coach-lin.jpg',
+  './assets/coach-lin-listening.jpg',
+  './assets/coach-lin-speaking.jpg',
   './src/app.js',
   './src/data/curriculum.js',
   './src/data/conversations.js',
@@ -23,6 +30,17 @@ const ASSETS = [
   './src/engine/reminders.js',
   './src/engine/sfx.js',
   './src/engine/ai-teacher.js',
+  './src/zh/app-zh.js',
+  './src/zh/data/curriculum-zh.js',
+  './src/zh/data/conversations-zh.js',
+  './src/zh/data/game-zh.js',
+  './src/zh/data/live-classes-zh.js',
+  './src/zh/data/listening-drills-zh.js',
+  './src/zh/engine/speech-zh.js',
+  './src/zh/engine/scorer-zh.js',
+  './src/zh/engine/storage-zh.js',
+  './src/zh/engine/reminders-zh.js',
+  './src/zh/engine/ai-teacher-zh.js',
 ];
 
 self.addEventListener('install', (event) => {

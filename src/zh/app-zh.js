@@ -1,0 +1,2842 @@
+// HuaSpeak Daily · 华语每日练 — Bộ điều khiển chính cho trang Tiếng Trung Giản Thể (100% độc lập)
+
+import { ZH_ROADMAP_DAYS, ZH_ALL_VOCAB, ZH_PHONEME_DRILLS } from './data/curriculum-zh.js';
+import { ZH_LIVE_CLASSES } from './data/live-classes-zh.js';
+import { ZH_LISTENING_DRILLS } from './data/listening-drills-zh.js';
+import { ZH_SCENARIOS, ZH_REFLEX_PROMPTS } from './data/conversations-zh.js';
+import { ZH_GAME_STAGES } from './data/game-zh.js';
+import { zhSpeechEngine } from './engine/speech-zh.js';
+import { scoreMandarinSpeech } from './engine/scorer-zh.js';
+import { zhStorage } from './engine/storage-zh.js';
+import {
+  getNotificationPermissionZh,
+  requestNotificationPermissionZh,
+  sendTestNotificationZh,
+  startReminderTickerZh,
+  downloadCalendarICSZh,
+} from './engine/reminders-zh.js';
+import {
+  computeMandarinFluency,
+  offlineMandarinCorrection,
+  askGeminiMandarinTeacher,
+} from './engine/ai-teacher-zh.js';
+import { playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
+
+const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
+const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
+
+const ui = {
+  tab: 'conversation',
+  convSubMode: 'classroom', // classroom | listening | scenarios | reflex | game
+
+  // Lớp học 1–1 trực tuyến cùng Cô Linh
+  activeClassId: null,
+  classPhase: 'warmup', // warmup | teach | roleplay | report
+  classLessonIdx: 0,
+  classRoleTurnIdx: 0,
+  classTeacherSpeech: '',
+  classTeacherPinyin: '',
+  classTeacherVi: '',
+  classListening: false,
+  classInterim: '',
+  classThinking: false,
+  classLastScore: null,
+  classLastRecordingUrl: null,
+  classLastCorrection: null,
+  classLastFluency: null,
+  classShowVi: true,
+  classBlindMode: false,
+  classHistory: [],
+  classSessionScores: [],
+  classSessionCpms: [],
+  classSessionTurns: 0,
+
+  // Luyện nghe → Trả lời (Bỏ chữ)
+  listenPack: 'food',
+  listenIdx: 0,
+  listenRevealLevel: 0, // 0: ẩn hoàn toàn, 1: 3 từ khóa, 2: mở chữ Hán + Pinyin + giải mã
+  listenPickedIntent: null,
+  listenListening: false,
+  listenInterim: '',
+  listenReplyResult: null,
+  listenRecordingUrl: null,
+  listenFluency: null,
+
+  // Gọi & Nhập vai 1–1
+  activeScenarioId: null,
+  chatMessages: [],
+  chatTurnIdx: 0,
+  chatListening: false,
+  chatInterim: '',
+  chatShowVi: true,
+  chatBlindMode: false,
+
+  // Phản xạ 5 giây
+  reflexPack: 'daily',
+  reflexIdx: 0,
+  reflexListening: false,
+  reflexInterim: '',
+  reflexResult: null,
+  reflexRecordingUrl: null,
+
+  // Game Nói chuẩn qua màn
+  gameStageNum: 1,
+  gameHearts: 3,
+  gameListening: false,
+  gameInterim: '',
+  gameLastResult: null,
+  gameLastRecordingUrl: null,
+
+  // Luyện 4 thanh điệu
+  activeDrillId: ZH_PHONEME_DRILLS[0].id,
+  activePhraseIdx: 0,
+  customPhrase: '',
+  studioListening: false,
+  studioInterim: '',
+  studioScore: null,
+  studioRecordingUrl: null,
+
+  // Từ vựng SRS
+  vocabFilter: 'due',
+  vocabCardIdx: 0,
+  vocabFlipped: false,
+  vocabListening: false,
+  vocabSpeakScore: null,
+
+  // Modal bài học ngày
+  modalDayNum: null,
+  modalStep: 0,
+  modalListening: false,
+  modalInterim: '',
+  modalScore: null,
+  modalRecordingUrl: null,
+};
+
+const mainEl = document.getElementById('main-content');
+const toastContainer = document.getElementById('toast-container');
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function showToast(title, detail = '') {
+  if (!toastContainer) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.innerHTML = `<strong>${esc(title)}</strong>${detail ? `<span>${esc(detail)}</span>` : ''}`;
+  toastContainer.appendChild(el);
+  setTimeout(() => el.remove(), 3400);
+}
+
+function syncSpeechConfig() {
+  const p = zhStorage.getState().profile;
+  zhSpeechEngine.configure({
+    voiceURI: p.preferredVoiceURI,
+    rate: p.speechRate,
+    openaiApiKey: p.openaiApiKey,
+    openaiVoice: p.openaiVoice,
+  });
+  document.body.classList.toggle('pinyin-hidden', !p.showPinyin);
+}
+
+function updateChromeStats() {
+  const st = zhStorage.getState();
+  const streakEl = document.getElementById('sidebar-streak-count');
+  const dailyEl = document.getElementById('sidebar-daily-progress');
+  const barEl = document.getElementById('sidebar-progress-bar');
+  const voiceEl = document.getElementById('active-voice-label');
+  const dueEl = document.getElementById('nav-vocab-due');
+  const mStreak = document.getElementById('mobile-streak-chip');
+  const mXp = document.getElementById('mobile-xp-chip');
+
+  const spoken = st.stats.todaySpokenTurns || 0;
+  const goal = st.profile.dailySpokenGoal || 20;
+  const pct = Math.min(100, Math.round((spoken / goal) * 100));
+
+  if (streakEl) streakEl.textContent = `${st.stats.streak} ngày liên tiếp`;
+  if (dailyEl) dailyEl.textContent = `${spoken} / ${goal} câu đã nói hôm nay`;
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (voiceEl) voiceEl.textContent = zhSpeechEngine.getBestVoiceLabel();
+  if (dueEl) dueEl.textContent = String(zhStorage.getDueVocabIds(ZH_ALL_VOCAB).length);
+  if (mStreak) mStreak.textContent = `🔥 ${st.stats.streak} ngày`;
+  if (mXp) mXp.textContent = `🎙 ${spoken} câu`;
+
+  document.querySelectorAll('[data-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === ui.tab);
+  });
+}
+
+function renderCoachStage({ listeningUser = false, badgeText = 'Cô Linh (林老师) · Đang trực tuyến' } = {}) {
+  const speaking = zhSpeechEngine.isSpeaking;
+  const imgSrc = speaking ? './assets/coach-lin-speaking.jpg' : './assets/coach-lin-listening.jpg';
+  const statusDot = speaking ? 'speaking' : listeningUser ? 'listening' : 'idle';
+  const statusLabel = speaking
+    ? 'Cô Linh đang nói tiếng Trung...'
+    : listeningUser
+      ? 'Cô Linh đang lắng nghe chị...'
+      : badgeText;
+
+  return `
+    <div class="coach-stage-card ${speaking ? 'is-speaking' : ''} ${listeningUser ? 'is-listening' : ''}">
+      <img src="${imgSrc}" alt="Cô Linh (林老师) dạy Tiếng Trung 1–1" class="coach-stage-img" />
+      <div class="coach-stage-overlay">
+        <span class="coach-live-badge">
+          <span class="live-dot ${statusDot}"></span>
+          <span>${esc(statusLabel)}</span>
+        </span>
+      </div>
+    </div>
+  `;
+}
+
+function renderWordScoreStrip(wordResults = []) {
+  if (!wordResults.length) return '';
+  return `
+    <div class="word-score-strip">
+      ${wordResults
+        .map(
+          (w) => `
+        <button
+          type="button"
+          class="word-token ${w.status}"
+          data-speak-word="${esc(w.word)}"
+          title="Bấm để nghe lại phát âm chữ ${esc(w.word)}"
+        >
+          <span class="zh-hanzi" style="font-size:18px;">${esc(w.word)}</span>
+          <small>${w.score}%</small>
+        </button>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+// ==================== LỚP HỌC 1–1 TRỰC TUYẾN CÙNG CÔ LINH ====================
+function startLiveClass(classId) {
+  const cls = ZH_LIVE_CLASSES.find((c) => c.id === classId) || ZH_LIVE_CLASSES[0];
+  zhSpeechEngine.stopSpeaking();
+  zhSpeechEngine.stopListening();
+
+  ui.convSubMode = 'classroom';
+  ui.activeClassId = cls.id;
+  ui.classPhase = 'warmup';
+  ui.classLessonIdx = 0;
+  ui.classRoleTurnIdx = 0;
+  ui.classTeacherSpeech = cls.coachIntroZh;
+  ui.classTeacherPinyin = cls.coachIntroPinyin;
+  ui.classTeacherVi = cls.coachIntroVi;
+  ui.classListening = false;
+  ui.classInterim = '';
+  ui.classThinking = false;
+  ui.classLastScore = null;
+  ui.classLastRecordingUrl = null;
+  ui.classLastCorrection = null;
+  ui.classLastFluency = null;
+  ui.classHistory = [{ role: 'coach', text: cls.coachIntroZh }];
+  ui.classSessionScores = [];
+  ui.classSessionCpms = [];
+  ui.classSessionTurns = 0;
+
+  renderMain();
+  setTimeout(() => zhSpeechEngine.speak(cls.coachIntroZh), 240);
+}
+
+function renderClassroomLobby() {
+  const st = zhStorage.getState();
+  const completed = st.completedClasses || [];
+  const nextCls = ZH_LIVE_CLASSES.find((c) => !completed.includes(c.id)) || ZH_LIVE_CLASSES[0];
+  const hasAi = Boolean(st.profile.geminiApiKey);
+
+  return `
+    <section class="hero-mission">
+      <div style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="chip chip-coral">🎓 Lớp 1–1 cùng Cô Linh (林老师)</span>
+          <span class="chip chip-navy">${completed.length} / ${ZH_LIVE_CLASSES.length} buổi đã học</span>
+          ${hasAi ? '<span class="chip chip-good">🧠 Gia sư AI đang bật</span>' : ''}
+        </div>
+        <h2 style="font-size:23px; color:#fff; line-height:1.3;">
+          ${esc(nextCls.title)}
+        </h2>
+        <p style="font-size:14px; color:rgba(255,255,255,0.88); max-width:560px;">
+          ${esc(nextCls.subtitle)}. Cô Linh giảng bảng trắng 3 mẫu câu + Pinyin, chấm từng chữ Hán và đóng vai trực tiếp sửa câu sang khẩu ngữ Trung Quốc chuẩn!
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:4px;">
+          <button type="button" class="btn btn-coral" data-start-class="${esc(nextCls.id)}">
+            🎓 Vào lớp ngay: Buổi ${nextCls.number} →
+          </button>
+          <button type="button" class="btn btn-secondary" data-conv-mode="listening">
+            🎧 Tập Nghe → Trả lời (Bỏ chữ)
+          </button>
+        </div>
+      </div>
+
+      ${renderCoachStage({ badgeText: 'Cô Linh (林老师) · Sẵn sàng dạy 1–1' })}
+    </section>
+
+    <div class="scenario-grid">
+      ${ZH_LIVE_CLASSES.map((c) => {
+        const isDone = completed.includes(c.id);
+        return `
+          <div class="scenario-card ${c.isOpenTutor ? 'featured' : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span class="chip ${isDone ? 'chip-good' : 'chip-coral'}">${isDone ? '✓ Đã học' : esc(c.badge)}</span>
+              <span class="chip chip-muted">⏱ ${esc(c.duration)}</span>
+            </div>
+            <h3 style="font-size:16.5px; color:var(--navy-900);">${esc(c.title)}</h3>
+            <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(c.subtitle)}</p>
+            <button type="button" class="btn ${isDone ? 'btn-secondary' : 'btn-primary'} btn-sm" data-start-class="${esc(c.id)}">
+              ${isDone ? '↺ Học lại buổi này' : `Vào Buổi ${c.number} cùng Cô Linh →`}
+            </button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderLiveClassroom() {
+  const cls = ZH_LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  if (!cls) return renderClassroomLobby();
+
+  const st = zhStorage.getState();
+  const hasAi = Boolean(st.profile.geminiApiKey);
+  const handsFree = st.profile.handsFreeMode !== false;
+  const phases = [
+    { key: 'warmup', label: '1. Khởi động' },
+    { key: 'teach', label: '2. Bảng trắng' },
+    { key: 'roleplay', label: '3. Đóng vai 1–1' },
+    { key: 'report', label: '4. Nhận xét' },
+  ];
+  const curPhaseIdx = phases.findIndex((p) => p.key === ui.classPhase);
+  const currentLesson = cls.lessons[ui.classLessonIdx] || cls.lessons[0];
+  const currentRoleTurn = cls.roleplay.turns[ui.classRoleTurnIdx] || null;
+
+  let whiteboardHtml = '';
+
+  if (ui.classPhase === 'warmup') {
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">🖍 Bảng trắng · Bước 1: Khởi động giọng</span>
+          <h3 style="font-size:17px; color:#fff; margin-top:2px;">Làm nóng miệng cùng Cô Linh</h3>
+        </div>
+        <span class="chip chip-coral">Buổi ${cls.number}</span>
+      </div>
+
+      <div class="whiteboard-formula" style="font-size:14px; font-weight:500;">
+        💡 Gợi ý trả lời Cô Linh:<br />
+        <strong>${esc(cls.warmupHintVi)}</strong>
+      </div>
+
+      ${
+        ui.classLastCorrection
+          ? `
+            <div class="whiteboard-diff" id="wb-live-feedback">
+              <div class="wb-said">📝 <strong>Chị vừa nói:</strong> <span class="zh-hanzi">"${esc(ui.classLastCorrection.whatYouSaid)}"</span></div>
+              <div class="wb-upgrade zh-hanzi">✨ Cô Linh sửa chuẩn Trung Quốc: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
+              ${ui.classLastCorrection.nativePinyin ? `<div class="zh-pinyin" style="color:#ffd5c8;">${esc(ui.classLastCorrection.nativePinyin)}</div>` : ''}
+              <div style="font-size:12.5px; color:rgba(255,255,255,0.88);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
+                <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">Sang Phần 2: Học Bảng trắng →</button>
+              </div>
+            </div>
+          `
+          : `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:auto;">
+              <span style="font-size:12.5px; color:#ffd5c8;">🎙 Chị bấm Micro bên trái trả lời 1 câu tiếng Trung cho Cô nhé!</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="class-next-step-btn" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.24);">
+                Vào thẳng Bảng trắng →
+              </button>
+            </div>
+          `
+      }
+    `;
+  } else if (ui.classPhase === 'teach') {
+    const isLastLesson = ui.classLessonIdx >= cls.lessons.length - 1;
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">🖍 Bảng trắng · Mẫu câu ${ui.classLessonIdx + 1} / ${cls.lessons.length}</span>
+          <h3 style="font-size:17px; color:#fff; margin-top:2px;">Công thức giao tiếp chuẩn bản xứ</h3>
+        </div>
+      </div>
+
+      <div class="whiteboard-formula">
+        <div class="zh-hanzi" style="font-size:19px;">${esc(currentLesson.formula)}</div>
+        <div class="zh-pinyin" style="color:#ffd5c8; margin-top:4px;">${esc(currentLesson.pinyin)}</div>
+        <div style="font-size:13px; color:rgba(255,255,255,0.84); font-weight:500; margin-top:4px;">→ ${esc(currentLesson.meaningVi)}</div>
+      </div>
+
+      <div class="whiteboard-diff">
+        <strong style="color:#ffd5c8;">🎯 Lưu ý phát âm & thanh điệu của Cô Linh:</strong>
+        <span>${esc(currentLesson.coachExplainVi)}</span>
+        <div style="margin-top:6px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.2);">
+          <span style="font-size:12px; opacity:0.82;">Câu luyện đọc ngay bây giờ:</span>
+          <div class="zh-hanzi" style="font-size:18px; font-weight:700; color:#86efac; margin-top:2px;">"${esc(currentLesson.practiceTarget)}"</div>
+          <div class="zh-pinyin" style="color:#fde68a;">${esc(currentLesson.practicePinyin)}</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(currentLesson.practiceTarget)}">🔊 Nghe Cô đọc mẫu</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(currentLesson.practiceTarget)}">🐢 Chậm tách thanh điệu</button>
+        </div>
+      </div>
+
+      ${
+        ui.classLastScore
+          ? `
+            <div class="whiteboard-diff" id="wb-drill-score">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong>📊 Điểm đọc của chị:</strong>
+                <span class="chip ${ui.classLastScore.overall >= 80 ? 'chip-good' : 'chip-coral'}">${ui.classLastScore.overall}%</span>
+              </div>
+              <div class="wb-said">Hệ thống nghe được: <span class="zh-hanzi">"${esc(ui.classLastScore.bestTranscript)}"</span></div>
+              <div style="font-size:12.5px; color:rgba(255,255,255,0.88);">💡 ${esc(ui.classLastScore.tips[0] || '')}</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                ${
+                  ui.classLastRecordingUrl
+                    ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.classLastRecordingUrl)}">▶ Nghe giọng chị</button>`
+                    : ''
+                }
+                <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">
+                  ${isLastLesson ? '🎭 Sang Phần 3: Đóng vai trực tiếp với Cô →' : `Học tiếp Mẫu ${ui.classLessonIdx + 2} →`}
+                </button>
+              </div>
+            </div>
+          `
+          : `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:auto;">
+              <span style="font-size:12.5px; color:#ffd5c8;">🎙 Bấm Micro bên trái đọc lại mẫu câu để Cô chấm nhé!</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="class-next-step-btn" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.24);">
+                ${isLastLesson ? 'Sang Đóng vai →' : 'Mẫu tiếp →'}
+              </button>
+            </div>
+          `
+      }
+    `;
+  } else if (ui.classPhase === 'roleplay') {
+    const totalTurns = cls.isOpenTutor ? 'Tự do' : `${Math.min(ui.classRoleTurnIdx + 1, cls.roleplay.turns.length)} / ${cls.roleplay.turns.length}`;
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">🖍 Bảng trắng Sửa lỗi Trực tiếp · Lượt ${totalTurns}</span>
+          <h3 style="font-size:16.5px; color:#fff; margin-top:2px;">${cls.isOpenTutor ? (hasAi ? '🧠 Gia sư AI Tiếng Trung Trực tuyến' : '💬 Gia sư Tự do cùng Cô Linh') : '🎭 Thực hành Đóng vai 1–1'}</h3>
+        </div>
+      </div>
+
+      <p style="font-size:13px; color:rgba(255,255,255,0.88);">🎬 ${esc(cls.roleplay.roleDescription)}</p>
+
+      ${
+        currentRoleTurn?.hintVi
+          ? `<div class="whiteboard-formula" style="font-size:13.5px; font-weight:600;">💡 Gợi ý hướng trả lời: ${esc(currentRoleTurn.hintVi)}</div>`
+          : ''
+      }
+
+      ${
+        ui.classThinking
+          ? `<div class="whiteboard-diff">⏳ <strong>Cô Linh đang lắng nghe & ghi nhận xét lên bảng trắng...</strong></div>`
+          : ui.classLastCorrection
+            ? `
+              <div class="whiteboard-diff" id="wb-live-feedback">
+                <div class="wb-said">📝 <strong>Chị vừa nói:</strong> <span class="zh-hanzi">"${esc(ui.classLastCorrection.whatYouSaid)}"</span></div>
+                <div class="wb-upgrade zh-hanzi">✨ Cô Linh sửa chuẩn Trung Quốc: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
+                ${ui.classLastCorrection.nativePinyin ? `<div class="zh-pinyin" style="color:#ffd5c8;">${esc(ui.classLastCorrection.nativePinyin)}</div>` : ''}
+                <div style="font-size:12.5px; color:rgba(255,255,255,0.9);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
+                ${
+                  ui.classLastCorrection.keyExpr
+                    ? `<div style="font-size:12px; color:#fde68a;">🔑 Cụm khẩu ngữ hay: <strong>${esc(ui.classLastCorrection.keyExpr)}</strong></div>`
+                    : ''
+                }
+                ${
+                  ui.classLastFluency?.cpm
+                    ? `<div style="font-size:12px; color:#fde68a;">⏱ Nhịp nói: <strong>${ui.classLastFluency.cpm} chữ/phút</strong> (${esc(ui.classLastFluency.paceLabel)})</div>`
+                    : ''
+                }
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(ui.classLastCorrection.nativeUpgrade)}">🐢 Chậm</button>
+                </div>
+              </div>
+            `
+            : `
+              <div class="whiteboard-diff">
+                <span>🎙 Hãy bật Micro nói tự nhiên bằng tiếng Trung. Ngay sau mỗi câu chị nói, Cô Linh sẽ viết bản <strong>Sửa chuẩn khẩu ngữ Trung Quốc + Pinyin</strong> lên đúng ô này!</span>
+              </div>
+            `
+      }
+
+      <div style="display:flex; justify-content:flex-end; margin-top:auto;">
+        <button type="button" class="btn btn-coral btn-sm" id="class-finish-report-btn">
+          📋 Kết thúc buổi & Xem Nhận xét của Cô →
+        </button>
+      </div>
+    `;
+  } else {
+    const avgScore = ui.classSessionScores.length
+      ? Math.round(ui.classSessionScores.reduce((a, b) => a + b, 0) / ui.classSessionScores.length)
+      : 88;
+    const avgCpm = ui.classSessionCpms.length
+      ? Math.round(ui.classSessionCpms.reduce((a, b) => a + b, 0) / ui.classSessionCpms.length)
+      : null;
+    const topWeak = zhStorage.getTopWeakWords(6);
+
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">📋 Phiếu Nhận xét Cuối buổi học 1–1</span>
+          <h3 style="font-size:18px; color:#86efac; margin-top:2px;">🎉 Tuyệt vời! Hoàn thành ${esc(cls.title)}</h3>
+        </div>
+        <span class="chip chip-good">+80 XP</span>
+      </div>
+
+      <div class="score-metrics" style="color:var(--ink-primary);">
+        <div class="metric-box">
+          <span>Điểm phát âm</span>
+          <strong>${avgScore}%</strong>
+        </div>
+        <div class="metric-box">
+          <span>Số câu đã nói</span>
+          <strong>${Math.max(1, ui.classSessionTurns)} câu</strong>
+        </div>
+        <div class="metric-box">
+          <span>Nhịp nói TB</span>
+          <strong>${avgCpm ? `${avgCpm} chữ/phút` : 'Tự nhiên'}</strong>
+        </div>
+      </div>
+
+      <div class="whiteboard-diff">
+        <strong style="color:#ffd5c8;">💬 Lời nhắn của Cô Linh (林老师):</strong>
+        <p style="font-size:13.5px; color:rgba(255,255,255,0.92);">
+          ${
+            avgScore >= 85
+              ? 'Buổi hôm nay chị nói tiếng Trung rất tự tin và 4 thanh điệu rõ ràng! Ngày mai mình ôn lại 3 mẫu câu trên bảng trắng và thử bật chế độ Ẩn chữ luyện tai nhé.'
+              : 'Chị đã mạnh dạn nói trọn vẹn cả buổi — đó là bước khó nhất rồi! Chỉ cần mỗi ngày luyện 10 phút với Cô, giọng chị sẽ ngày càng mềm và tự nhiên hơn.'
+          }
+        </p>
+        ${
+          topWeak.length
+            ? `
+              <div style="margin-top:4px;">
+                <span style="font-size:12px; color:#fde68a; display:block; margin-bottom:6px;">🎯 Bài tập 1 phút: Bấm nghe & đọc lại các chữ cần mài thanh điệu:</span>
+                <div class="weak-words-strip">
+                  ${topWeak.map((w) => `<button type="button" class="btn btn-secondary btn-sm zh-hanzi" data-speak-word="${esc(w.word)}">🔊 ${esc(w.word)}</button>`).join('')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-coral" id="class-back-lobby-btn">🎓 Chọn buổi học tiếp theo →</button>
+        <button type="button" class="btn btn-secondary" data-start-class="${esc(cls.id)}">↺ Học lại buổi này</button>
+      </div>
+    `;
+  }
+
+  return `
+    <section class="card" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="chat-topbar">
+        <div class="coach-identity">
+          <button type="button" class="btn btn-secondary btn-sm" id="class-leave-btn">← Rời lớp</button>
+          <div>
+            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(cls.title)}</strong>
+            <span style="font-size:12.5px; color:var(--ink-muted);">Lớp 1–1 Trực tuyến cùng Cô Linh (林老师) ${hasAi ? '· 🧠 Gia sư AI Đang bật' : ''}</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn ${ui.classBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="class-toggle-blind-btn">
+            ${ui.classBlindMode ? '🎧 Luyện tai: ĐANG ẨN CHỮ' : '🎧 Ẩn chữ Cô (Luyện tai)'}
+          </button>
+          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="class-toggle-handsfree-btn">
+            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="class-toggle-vi-btn">
+            ${ui.classShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
+          </button>
+        </div>
+      </div>
+
+      <div class="class-phase-bar">
+        ${phases
+          .map(
+            (p, idx) => `
+          <div class="class-phase-step ${idx === curPhaseIdx ? 'active' : idx < curPhaseIdx ? 'done' : ''}">
+            ${idx < curPhaseIdx ? '✓ ' : ''}${p.label}
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.classListening,
+            badgeText: ui.classThinking
+              ? 'Cô Linh đang ghi bảng trắng...'
+              : ui.classBlindMode
+                ? '🎧 Chế độ Luyện tai · Nghe không nhìn chữ'
+                : 'Cô Linh (林老师) · Đang dạy 1–1',
+          })}
+
+          <div class="teacher-speech-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--coral-600);">💬 Cô Linh (林老师) nói với chị</span>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-normal="${esc(ui.classTeacherSpeech)}">🔊 Nghe lại</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-slow="${esc(ui.classTeacherSpeech)}">🐢 Chậm</button>
+              </div>
+            </div>
+            <div class="teacher-speech-en zh-hanzi ${ui.classBlindMode ? 'blind-text-blur' : ''}" id="class-speech-en-box" title="${ui.classBlindMode ? 'Bấm để tạm mở xem chữ Hán' : ''}">"${esc(ui.classTeacherSpeech)}"</div>
+            ${!ui.classBlindMode && ui.classTeacherPinyin ? `<div class="zh-pinyin">${esc(ui.classTeacherPinyin)}</div>` : ''}
+            ${!ui.classBlindMode && ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
+            ${ui.classBlindMode ? `<span style="font-size:11.5px; color:var(--ink-muted);">🎧 Đang ẩn chữ Hán & Pinyin luyện tai — nghe giọng Cô để trả lời (hoặc bấm vào dòng mờ để xem nhanh).</span>` : ''}
+          </div>
+
+          ${
+            ui.classPhase !== 'report'
+              ? `
+                <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+                  <strong style="font-size:13.5px; color:var(--navy-900);">🎙 Lượt nói tiếng Trung của chị</strong>
+                  <div class="mic-stage" style="padding:4px 0;">
+                    <button
+                      type="button"
+                      class="mic-btn-main ${ui.classListening ? 'listening' : ''}"
+                      id="class-mic-btn"
+                      aria-label="${ui.classListening ? 'Dừng nói' : 'Bấm Micro nói tiếng Trung với Cô Linh'}"
+                    >
+                      ${ui.classListening ? STOP_SVG : MIC_SVG}
+                    </button>
+                    <canvas id="class-waveform" class="waveform-canvas ${ui.classListening ? '' : 'hidden'}"></canvas>
+                    <p class="mic-hint" id="class-mic-status">
+                      ${
+                        ui.classListening
+                          ? ui.classInterim
+                            ? `Cô đang nghe chị nói: "${esc(ui.classInterim)}"`
+                            : 'Cô Linh đang lắng nghe... Chị cứ nói tự nhiên bằng tiếng Trung nhé!'
+                          : 'Bấm Micro nói tiếng Trung — Cô sẽ chấm chữ Hán & sửa khẩu ngữ ngay trên Bảng trắng.'
+                      }
+                    </p>
+                  </div>
+
+                  <div class="custom-practice-row">
+                    <input
+                      type="text"
+                      id="class-text-input"
+                      class="text-input zh-hanzi"
+                      placeholder="Hoặc gõ chữ Hán / Pinyin..."
+                      value="${esc(ui.classInterim)}"
+                    />
+                    <button type="button" class="btn btn-coral btn-sm" id="class-text-submit">Gửi Cô →</button>
+                  </div>
+                </div>
+              `
+              : ''
+          }
+        </div>
+
+        <div class="whiteboard-card">
+          ${whiteboardHtml}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+async function handleLiveClassUserTurn(text, alternatives = null, recordingUrl = null, durationMs = 0) {
+  const cls = ZH_LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  if (!cls || !String(text || '').trim()) return;
+
+  const clean = String(text).trim();
+  ui.classInterim = '';
+  ui.classSessionTurns += 1;
+
+  const fluency = computeMandarinFluency(clean, durationMs);
+  ui.classLastFluency = fluency;
+  if (fluency.cpm) ui.classSessionCpms.push(fluency.cpm);
+
+  if (ui.classPhase === 'warmup') {
+    zhStorage.addProgress({ xp: 15, minutes: 0.5, spokenTurns: 1 });
+    ui.classLastCorrection = offlineMandarinCorrection(clean);
+    ui.classTeacherSpeech = '说得太棒了！那我们现在来看白板上的三个实用句型吧。';
+    ui.classTeacherPinyin = 'Shuō de tài bàng le! Nà wǒmen xiànzài lái kàn báibǎn shàng de sān gè shíyòng jùxíng ba.';
+    ui.classTeacherVi = 'Chị nói hay quá! Bây giờ mình cùng xem 3 mẫu câu siêu thực tế trên bảng trắng nhé.';
+    renderMain();
+    if (zhStorage.getState().profile.handsFreeMode !== false) {
+      zhSpeechEngine.speak(ui.classTeacherSpeech);
+    }
+    return;
+  }
+
+  if (ui.classPhase === 'teach') {
+    const lesson = cls.lessons[ui.classLessonIdx] || cls.lessons[0];
+    const alts = alternatives || [{ transcript: clean, confidence: 0.9 }];
+    const scored = scoreMandarinSpeech(lesson.practiceTarget, alts, lesson.practicePinyin);
+    ui.classLastScore = scored;
+    ui.classLastRecordingUrl = recordingUrl;
+    ui.classSessionScores.push(scored.overall);
+    if (scored.weakWords.length) zhStorage.recordWeakWords(scored.weakWords);
+    zhStorage.addProgress({ xp: 20, minutes: 1, score: scored.overall, spokenTurns: 1 });
+
+    if (scored.overall >= 80) {
+      playPassFanfare();
+      ui.classTeacherSpeech = '太棒了！声调很标准，发音非常清楚！';
+      ui.classTeacherPinyin = 'Tài bàng le! Shēngdiào hěn biāozhǔn, fāyīn fēicháng qīngchu!';
+      ui.classTeacherVi = 'Xuất sắc! Thanh điệu rất chuẩn, phát âm cực kỳ rõ ràng!';
+    } else {
+      ui.classTeacherSpeech = '很不错！再注意一下声调，我们慢慢读一遍会更自然哦。';
+      ui.classTeacherPinyin = 'Hěn búcuò! Zài zhùyì yíxià shēngdiào, wǒmen mànmàn dú yíbiàn huì gèng zìrán o.';
+      ui.classTeacherVi = 'Khá tốt rồi! Chú ý thêm thanh điệu chút nữa là sẽ siêu tự nhiên nhé.';
+    }
+    renderMain();
+    if (zhStorage.getState().profile.handsFreeMode !== false) {
+      zhSpeechEngine.speak(ui.classTeacherSpeech);
+    }
+    return;
+  }
+
+  if (ui.classPhase === 'roleplay') {
+    zhStorage.addProgress({ xp: 22, minutes: 1, spokenTurns: 1 });
+    ui.classHistory.push({ role: 'user', text: clean });
+    const apiKey = zhStorage.getState().profile.geminiApiKey;
+    const currentTurn = cls.roleplay.turns[ui.classRoleTurnIdx];
+
+    if (apiKey) {
+      ui.classThinking = true;
+      renderMain();
+      try {
+        const aiRes = await askGeminiMandarinTeacher({
+          apiKey,
+          classContext: `${cls.title} — ${cls.roleplay.roleDescription}`,
+          history: ui.classHistory,
+          userText: clean,
+        });
+        ui.classThinking = false;
+        if (aiRes) {
+          ui.classTeacherSpeech = aiRes.replyZh;
+          ui.classTeacherPinyin = aiRes.replyPinyin;
+          ui.classTeacherVi = aiRes.replyVi;
+          ui.classLastCorrection = aiRes.correction;
+          ui.classHistory.push({ role: 'coach', text: aiRes.replyZh });
+          ui.classSessionScores.push(90);
+          renderMain();
+          if (zhStorage.getState().profile.handsFreeMode !== false) {
+            zhSpeechEngine.speak(ui.classTeacherSpeech);
+          }
+          return;
+        }
+      } catch {
+        ui.classThinking = false;
+        showToast('Không kết nối được Gemini AI', 'Cô Linh chuyển sang chế độ sửa câu thông minh ngoại tuyến.');
+      }
+    }
+
+    ui.classLastCorrection = offlineMandarinCorrection(clean, currentTurn?.fallbackUpgrade || null);
+    ui.classSessionScores.push(86);
+
+    if (ui.classRoleTurnIdx + 1 < cls.roleplay.turns.length) {
+      ui.classRoleTurnIdx += 1;
+      const nextTurn = cls.roleplay.turns[ui.classRoleTurnIdx];
+      ui.classTeacherSpeech = nextTurn.coachZh;
+      ui.classTeacherPinyin = nextTurn.coachPinyin;
+      ui.classTeacherVi = nextTurn.coachVi;
+    } else {
+      ui.classTeacherSpeech = '说得太自然啦！你已经完全掌握了今天的情景对话，我们可以看看今天的课堂评价啦！';
+      ui.classTeacherPinyin = 'Shuō de tài zìrán la! Nǐ yǐjīng wánquán zhǎngwò le jīntiān de qíngjǐng duìhuà, wǒmen kěyǐ kànkan jīntiān de kètáng píngjià la!';
+      ui.classTeacherVi = 'Nói tự nhiên quá đi mất! Chị đã nắm trọn tình huống hôm nay rồi, mình cùng xem Phiếu nhận xét cuối buổi nhé!';
+    }
+
+    renderMain();
+    if (zhStorage.getState().profile.handsFreeMode !== false) {
+      zhSpeechEngine.speak(ui.classTeacherSpeech);
+    }
+  }
+}
+
+function advanceLiveClassStep() {
+  const cls = ZH_LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  if (!cls) return;
+  zhSpeechEngine.stopSpeaking();
+
+  if (ui.classPhase === 'warmup') {
+    ui.classPhase = 'teach';
+    ui.classLessonIdx = 0;
+    ui.classLastScore = null;
+    ui.classLastCorrection = null;
+    const l = cls.lessons[0];
+    ui.classTeacherSpeech = `我们来看第一个句型：${l.practiceTarget}`;
+    ui.classTeacherPinyin = `Wǒmen lái kàn dì yī gè jùxíng: ${l.practicePinyin}`;
+    ui.classTeacherVi = `Mình cùng học mẫu câu đầu tiên: ${l.meaningVi}`;
+  } else if (ui.classPhase === 'teach') {
+    if (ui.classLessonIdx + 1 < cls.lessons.length) {
+      ui.classLessonIdx += 1;
+      ui.classLastScore = null;
+      const l = cls.lessons[ui.classLessonIdx];
+      ui.classTeacherSpeech = `太好了！接下来看下一个句型：${l.practiceTarget}`;
+      ui.classTeacherPinyin = `Tài hǎo le! Jiēxiàlái kàn xià yí gè jùxíng: ${l.practicePinyin}`;
+      ui.classTeacherVi = `Tốt lắm! Tiếp theo là mẫu câu: ${l.meaningVi}`;
+    } else {
+      ui.classPhase = 'roleplay';
+      ui.classRoleTurnIdx = 0;
+      ui.classLastCorrection = null;
+      const t0 = cls.roleplay.turns[0];
+      ui.classTeacherSpeech = t0.coachZh;
+      ui.classTeacherPinyin = t0.coachPinyin;
+      ui.classTeacherVi = t0.coachVi;
+    }
+  } else if (ui.classPhase === 'roleplay') {
+    ui.classPhase = 'report';
+    const avg = ui.classSessionScores.length
+      ? Math.round(ui.classSessionScores.reduce((a, b) => a + b, 0) / ui.classSessionScores.length)
+      : 88;
+    zhStorage.markClassComplete(cls.id, avg);
+    playPassFanfare();
+    ui.classTeacherSpeech = '恭喜你顺利完成今天的中文课！你真的进步很快，明天见哦！';
+    ui.classTeacherPinyin = 'Gōngxǐ nǐ shùnlì wánchéng jīntiān de Zhōngwén kè! Nǐ zhēnde jìnbù hěn kuài, míngtiān jiàn o!';
+    ui.classTeacherVi = 'Chúc mừng chị hoàn thành buổi học tiếng Trung hôm nay! Chị tiến bộ nhanh thật đấy, hẹn mai gặp nhé!';
+  }
+
+  renderMain();
+  setTimeout(() => zhSpeechEngine.speak(ui.classTeacherSpeech), 200);
+}
+
+// ==================== LUYỆN NGHE → TRẢ LỜI (BỎ CHỮ) ====================
+function getActiveListeningList() {
+  if (ui.listenPack === 'all') return ZH_LISTENING_DRILLS;
+  return ZH_LISTENING_DRILLS.filter((d) => d.pack === ui.listenPack);
+}
+
+function goListeningDrill(delta) {
+  const list = getActiveListeningList();
+  ui.listenIdx = (ui.listenIdx + delta + list.length) % list.length;
+  ui.listenRevealLevel = 0;
+  ui.listenPickedIntent = null;
+  ui.listenReplyResult = null;
+  ui.listenRecordingUrl = null;
+  ui.listenFluency = null;
+  ui.listenInterim = '';
+  renderMain();
+  const next = list[ui.listenIdx % list.length];
+  if (next) setTimeout(() => zhSpeechEngine.speak(next.audioText, { rate: 1.0 }), 200);
+}
+
+function evaluateListeningReply(text, alternatives = null, recordingUrl = null, durationMs = 0) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const list = getActiveListeningList();
+  const drill = list[ui.listenIdx % list.length];
+  if (!drill) return;
+
+  const fluency = computeMandarinFluency(clean, durationMs);
+  ui.listenFluency = fluency;
+  ui.listenRecordingUrl = recordingUrl;
+  ui.listenInterim = '';
+  ui.listenRevealLevel = 2;
+
+  const alts = alternatives || [{ transcript: clean, confidence: 0.92 }];
+  let best = scoreMandarinSpeech(drill.modelReplies[0].hanzi, alts, drill.modelReplies[0].pinyin);
+  for (let i = 1; i < drill.modelReplies.length; i++) {
+    const s = scoreMandarinSpeech(drill.modelReplies[i].hanzi, alts, drill.modelReplies[i].pinyin);
+    if (s.overall > best.overall) best = s;
+  }
+
+  // Thưởng điểm phản xạ nếu chị bật đáp câu đầy đủ ý (kể cả khác từ với câu mẫu)
+  if (fluency.charCount >= 4 && best.overall < 78) {
+    best = { ...best, overall: Math.min(92, Math.max(78, best.overall + 30)) };
+  }
+
+  ui.listenReplyResult = best;
+  zhStorage.addProgress({ xp: 25, minutes: 1, score: best.overall, spokenTurns: 1 });
+  playPassFanfare();
+  renderMain();
+}
+
+function renderBlindListeningView() {
+  const list = getActiveListeningList();
+  const drill = list[ui.listenIdx % list.length] || ZH_LISTENING_DRILLS[0];
+  const curNum = (ui.listenIdx % list.length) + 1;
+  const revealedFull = ui.listenRevealLevel >= 2 || Boolean(ui.listenReplyResult);
+
+  return `
+    <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.listenPack === 'food' ? 'active' : ''}" data-listen-pack="food">🍜 Ăn uống & Mua sắm (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'travel' ? 'active' : ''}" data-listen-pack="travel">✈️ Du lịch & Đời sống (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Công việc & Đối tác (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${ZH_LISTENING_DRILLS.length})</button>
+    </div>
+
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="chip chip-coral">${esc(drill.packLabel)}</span>
+          <span class="chip chip-navy">Bài luyện tai ${curNum} / ${list.length}</span>
+          <span class="chip chip-muted">${esc(drill.speedLabel)}</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="listen-prev-btn">← Trước</button>
+          <button type="button" class="btn btn-primary btn-sm" id="listen-next-btn">Bài tiếp →</button>
+        </div>
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.listenListening,
+            badgeText: revealedFull
+              ? '✓ Đã mở chữ Hán, Pinyin & Giải mã biến điệu'
+              : '🎧 Đang ẨN CHỮ — Chỉ nghe tiếng Trung bằng tai!',
+          })}
+
+          <div class="blind-audio-shield">
+            <span class="whiteboard-label" style="color:#ffd5c8;">Bước 1 · Nghe không nhìn chữ Hán / Pinyin</span>
+
+            ${
+              revealedFull
+                ? `
+                  <div class="blind-mask-box" style="background:rgba(255,255,255,0.96); color:var(--ink-primary); border-style:solid;" id="listen-full-transcript">
+                    <strong class="zh-hanzi" style="font-size:18px; display:block; color:var(--navy-900);">"${esc(drill.audioText)}"</strong>
+                    <div class="zh-pinyin" style="margin-top:3px;">${esc(drill.audioPinyin)}</div>
+                    <span style="font-size:13.5px; color:var(--ink-secondary); display:block; margin-top:4px;">${esc(drill.viTranscript)}</span>
+                  </div>
+                `
+                : ui.listenRevealLevel === 1
+                  ? `
+                    <div class="blind-mask-box" id="listen-keywords-box">
+                      <span style="font-size:12.5px; opacity:0.88;">🔑 Chỉ cần bắt 3 từ khóa này là hiểu ý & đáp lại được ngay:</span>
+                      <div class="blind-keywords-row">
+                        ${drill.keywords.map((k) => `<span class="blind-keyword-pill zh-hanzi">${esc(k)}</span>`).join('')}
+                      </div>
+                    </div>
+                  `
+                  : `
+                    <div class="blind-mask-box" id="listen-blind-mask">
+                      🔒 <strong>Chữ Hán & Pinyin đang bị khóa ẩn!</strong><br />
+                      Bấm <em>Nghe tốc độ bản xứ</em> và tập bắt ý chính bằng tai trước khi mở chữ.
+                    </div>
+                  `
+            }
+
+            <div class="audio-controls-row">
+              <button type="button" class="btn btn-coral btn-sm" id="listen-play-native-btn" data-speak-normal="${esc(drill.audioText)}">
+                🔊 Nghe tốc độ bản xứ (1.0x)
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(drill.audioText)}">
+                🐢 Nghe chậm tách thanh điệu (0.72x)
+              </button>
+              ${
+                !revealedFull && ui.listenRevealLevel < 1
+                  ? `<button type="button" class="btn btn-secondary btn-sm" id="listen-show-keywords-btn">🔑 Gợi ý 3 từ khóa</button>`
+                  : ''
+              }
+              ${
+                !revealedFull
+                  ? `<button type="button" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,0.88);" id="listen-reveal-full-btn">👀 Mở chữ Hán & Pinyin</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card-subtle" style="display:flex; flex-direction:column; gap:10px;">
+            <span class="eyebrow" style="margin:0;">Bước 2 · Kiểm tra nhanh tai chị vừa bắt đúng ý chưa?</span>
+            <strong style="font-size:15px; color:var(--navy-900);">${esc(drill.intentQuestion)}</strong>
+            <div class="intent-options-list">
+              ${drill.intentOptions
+                .map((opt, idx) => {
+                  const picked = ui.listenPickedIntent === idx;
+                  let cls = 'intent-option-btn';
+                  if (ui.listenPickedIntent !== null) {
+                    if (opt.correct) cls += ' correct';
+                    else if (picked) cls += ' wrong';
+                  }
+                  return `
+                    <button type="button" class="${cls}" data-pick-listen-intent="${idx}">
+                      <span>${esc(opt.label)}</span>
+                      ${ui.listenPickedIntent !== null && opt.correct ? '<span>✓ Đúng ý!</span>' : picked && !opt.correct ? '<span>✗ Nghe lại</span>' : ''}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+            <span class="eyebrow" style="margin:0;">Bước 3 · Bật Micro đáp lại bằng tiếng Trung!</span>
+            <div class="mic-stage" style="padding:4px 0;">
+              <button
+                type="button"
+                class="mic-btn-main ${ui.listenListening ? 'listening' : ''}"
+                id="listen-mic-btn"
+                aria-label="${ui.listenListening ? 'Dừng nói' : 'Bật Micro trả lời bằng tiếng Trung'}"
+              >
+                ${ui.listenListening ? STOP_SVG : MIC_SVG}
+              </button>
+              <canvas id="listen-waveform" class="waveform-canvas ${ui.listenListening ? '' : 'hidden'}"></canvas>
+              <p class="mic-hint" id="listen-mic-status">
+                ${
+                  ui.listenListening
+                    ? ui.listenInterim
+                      ? `Đang nghe câu trả lời: "${esc(ui.listenInterim)}"`
+                      : 'Đang lắng nghe... Chị cứ đáp tự nhiên bằng tiếng Trung nhé!'
+                    : 'Chỉ cần bắt được đại ý là bật Micro đáp lại ngay — sau đó app sẽ giải mã biến điệu & nói lướt!'
+                }
+              </p>
+            </div>
+
+            <div class="custom-practice-row">
+              <input
+                type="text"
+                id="listen-text-input"
+                class="text-input zh-hanzi"
+                placeholder="Hoặc gõ câu trả lời tiếng Trung..."
+                value="${esc(ui.listenInterim)}"
+              />
+              <button type="button" class="btn btn-coral btn-sm" id="listen-text-submit">Trả lời →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      ${
+        revealedFull
+          ? `
+            <div class="coach-tip-box" id="listen-linking-decoder">
+              <strong>🔗 Giải mã Biến điệu & Nói lướt kiểu Trung Quốc:</strong><br />
+              ${esc(drill.toneDecode)}
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        ui.listenReplyResult
+          ? `
+            <div class="score-panel" id="listen-reply-feedback">
+              <div class="score-header">
+                <div class="score-ring ${ui.listenReplyResult.overall >= 80 ? 'good' : ui.listenReplyResult.overall >= 60 ? 'fair' : 'poor'}">${ui.listenReplyResult.overall}%</div>
+                <div style="flex:1; min-width:200px;">
+                  <strong style="font-size:16px; color:var(--navy-900); display:block;">🎉 Tuyệt vời! Chị đã nghe & bật đáp lại bằng tiếng Trung!</strong>
+                  <span style="font-size:13px; color:var(--ink-secondary);">
+                    Chị trả lời: "<strong class="zh-hanzi">${esc(ui.listenReplyResult.bestTranscript)}</strong>"
+                    ${ui.listenFluency?.cpm ? ` · ⏱ <strong>${ui.listenFluency.cpm} chữ/phút</strong>` : ''}
+                  </span>
+                </div>
+                ${
+                  ui.listenRecordingUrl
+                    ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.listenRecordingUrl)}">▶ Nghe giọng chị</button>`
+                    : ''
+                }
+              </div>
+
+              <div class="reflex-models-grid">
+                ${drill.modelReplies
+                  .map(
+                    (rep, i) => `
+                  <div class="reflex-model-card ${i === 0 ? 'native' : ''}">
+                    <span class="chip ${i === 0 ? 'chip-good' : 'chip-navy'}" style="align-self:flex-start;">
+                      ${i === 0 ? '★ Cách đáp chuẩn bản xứ #1' : 'Cách đáp tự nhiên #2'}
+                    </span>
+                    <p class="zh-hanzi" style="font-size:16px; font-weight:700; color:var(--ink-primary);">"${esc(rep.hanzi)}"</p>
+                    <span class="zh-pinyin">${esc(rep.pinyin)}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" style="align-self:flex-start;" data-speak-normal="${esc(rep.hanzi)}">🔊 Nghe mẫu</button>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-coral" id="listen-next-after-reply-btn">🎧 Sang bài luyện tai tiếp theo →</button>
+              </div>
+            </div>
+          `
+          : ''
+      }
+    </section>
+  `;
+}
+
+// ==================== GỌI & NHẬP VAI 1–1 ====================
+function startScenario(scenarioId) {
+  const sc = ZH_SCENARIOS.find((s) => s.id === scenarioId);
+  if (!sc) return;
+  zhSpeechEngine.stopSpeaking();
+  ui.activeScenarioId = sc.id;
+  ui.chatTurnIdx = 0;
+  ui.chatInterim = '';
+  ui.chatMessages = [
+    {
+      role: 'coach',
+      hanzi: sc.opener.hanzi,
+      pinyin: sc.opener.pinyin,
+      vi: sc.opener.vi,
+    },
+  ];
+  renderMain();
+  setTimeout(() => zhSpeechEngine.speak(sc.opener.hanzi), 220);
+}
+
+function generateFreeTalkReplyZh(userText) {
+  const t = String(userText || '');
+  if (/奶茶|咖啡|喝|茶/u.test(t)) {
+    return {
+      hanzi: '哇，我也特别爱喝奶茶和咖啡！你平时喜欢少糖的还是正常甜呀？',
+      pinyin: 'Wā, wǒ yě tèbié ài hē nǎichá hé kāfēi! Nǐ píngshí xǐhuan shǎo táng de háishi zhèngcháng tián ya?',
+      vi: 'Oa, cô cũng mê trà sữa với cà phê lắm! Bình thường chị thích ít đường hay ngọt thường nhỉ?',
+    };
+  }
+  if (/买|衣服|逛街|裙|护肤|口红/u.test(t)) {
+    return {
+      hanzi: '逛街太开心啦！你最近买了什么好看的新衣服或者护肤品吗？',
+      pinyin: 'Guàngjiē tài kāixīn la! Nǐ zuìjìn mǎi le shénme hǎokàn de xīn yīfu huòzhě hùfūpǐn ma?',
+      vi: 'Đi mua sắm vui quá luôn! Gần đây chị có mua được váy áo hay mỹ phẩm nào ưng ý không?',
+    };
+  }
+  if (/旅游|上海|北京|杭州|丽江|酒店/u.test(t)) {
+    return {
+      hanzi: '去中国旅游一定会拍出好多美照！你最期待去逛哪个景点或者吃哪道美食呢？',
+      pinyin: 'Qù Zhōngguó lǚyóu yídìng huì pāichū hǎoduō měizhào! Nǐ zuì qīdài qù guàng nǎge jǐngdiǎn huòzhě chī nǎ dào měishí ne?',
+      vi: 'Đi du lịch Trung Quốc chắc chắn chụp được bao nhiêu ảnh đẹp! Chị háo hức nhất là đi điểm nào hay ăn món gì nhỉ?',
+    };
+  }
+  if (/家人|先生|孩子|周末|做饭/u.test(t)) {
+    return {
+      hanzi: '听起来真温馨幸福！周末和家人一起吃饭聊天是最放松的时光了。',
+      pinyin: 'Tīng qǐlái zhēn wēnxīn xìngfú! Zhōumò hé jiārén yìqǐ chīfàn liáotiān shì zuì fàngsōng de shíguāng le.',
+      vi: 'Nghe ấm áp hạnh phúc quá! Cuối tuần cùng gia đình ăn cơm trò chuyện là khoảng thời gian thư giãn nhất đấy.',
+    };
+  }
+  return {
+    hanzi: '说得很自然呀！你再多跟我聊聊细节好吗？今天还有什么让你开心的事？',
+    pinyin: 'Shuō de hěn zìrán ya! Nǐ zài duō gēn wǒ liáoliao xìjié hǎo ma? Jīntiān hái yǒu shénme ràng nǐ kāixīn de shì?',
+    vi: 'Nói tự nhiên quá nha! Chị kể thêm chi tiết cho Cô nghe được không? Hôm nay còn chuyện gì vui nữa không?',
+  };
+}
+
+function handleUserChatSubmit(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const sc = ZH_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
+  if (!sc) return;
+
+  ui.chatInterim = '';
+  const upgrade = offlineMandarinCorrection(clean);
+  ui.chatMessages.push({
+    role: 'user',
+    hanzi: clean,
+    upgrade,
+  });
+
+  zhStorage.addProgress({ xp: 18, minutes: 0.8, spokenTurns: 1 });
+
+  let reply = null;
+  if (sc.isFreeTalk) {
+    reply = generateFreeTalkReplyZh(clean);
+  } else if (ui.chatTurnIdx < sc.turns.length) {
+    const t = sc.turns[ui.chatTurnIdx];
+    ui.chatTurnIdx += 1;
+    reply = { hanzi: t.coachHanzi, pinyin: t.coachPinyin, vi: t.coachVi };
+  } else {
+    zhStorage.markScenarioComplete(sc.id);
+    playPassFanfare();
+    reply = {
+      hanzi: '太棒了！你顺利完成了整个情景对话，表达非常自然流畅！',
+      pinyin: 'Tài bàng le! Nǐ shùnlì wánchéng le zhěnggè qíngjǐng duìhuà, biǎodá fēicháng zìrán liúchàng!',
+      vi: 'Xuất sắc! Chị đã hoàn thành trọn vẹn tình huống hội thoại với cách diễn đạt rất tự nhiên trôi chảy!',
+    };
+  }
+
+  ui.chatMessages.push({ role: 'coach', ...reply });
+  renderMain();
+  setTimeout(() => {
+    const box = document.getElementById('chat-messages');
+    if (box) box.scrollTop = box.scrollHeight;
+    if (zhStorage.getState().profile.handsFreeMode !== false) {
+      zhSpeechEngine.speak(reply.hanzi);
+    }
+  }, 150);
+}
+
+function renderActiveScenarioChat() {
+  const sc = ZH_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
+  if (!sc) return '';
+
+  const curHints = sc.isFreeTalk
+    ? sc.hints
+    : sc.turns[Math.max(0, ui.chatTurnIdx - 1)]?.hints || sc.turns[0]?.hints || [];
+
+  return `
+    <section class="card chat-workspace">
+      <div class="chat-topbar">
+        <div class="coach-identity">
+          <button type="button" class="btn btn-secondary btn-sm" id="chat-back-btn">← Đổi tình huống</button>
+          <div>
+            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${sc.icon} ${esc(sc.title)}</strong>
+            <span style="font-size:12.5px; color:var(--ink-muted);">Trò chuyện trực tiếp 1–1 cùng Cô Linh (林老师)</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn ${ui.chatBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="chat-toggle-blind-btn">
+            ${ui.chatBlindMode ? '🎧 Luyện tai: ĐANG ẨN CHỮ' : '🎧 Ẩn chữ (Luyện tai)'}
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="chat-toggle-vi-btn">
+            ${ui.chatShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
+          </button>
+        </div>
+      </div>
+
+      ${renderCoachStage({
+        listeningUser: ui.chatListening,
+        badgeText: ui.chatBlindMode ? '🎧 Đang ẩn chữ luyện tai' : 'Cô Linh (林老师) · Đang gọi trực tiếp',
+      })}
+
+      <div class="chat-messages" id="chat-messages">
+        ${ui.chatMessages
+          .map((m) => {
+            if (m.role === 'coach') {
+              return `
+                <div class="chat-bubble coach">
+                  <div class="chat-text-en zh-hanzi ${ui.chatBlindMode ? 'blind-text-blur' : ''}" ${ui.chatBlindMode ? 'data-peek-blind="true" title="Bấm để xem nhanh chữ Hán"' : ''}>
+                    ${esc(m.hanzi)}
+                  </div>
+                  ${!ui.chatBlindMode && m.pinyin ? `<div class="zh-pinyin">${esc(m.pinyin)}</div>` : ''}
+                  ${!ui.chatBlindMode && ui.chatShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
+                  <div class="chat-bubble-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(m.hanzi)}">🔊 Nghe lại</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-speak-slow="${esc(m.hanzi)}">🐢 Chậm</button>
+                  </div>
+                </div>
+              `;
+            }
+            return `
+              <div class="chat-bubble user">
+                <div class="chat-text-en zh-hanzi">${esc(m.hanzi)}</div>
+              </div>
+              ${
+                m.upgrade
+                  ? `
+                    <div class="upgrade-callout">
+                      <strong>✨ Gợi ý nói chuẩn Trung Quốc hơn:</strong>
+                      <div class="zh-hanzi" style="font-weight:700; color:var(--navy-900); margin-top:2px;">"${esc(m.upgrade.nativeUpgrade)}"</div>
+                      ${m.upgrade.nativePinyin ? `<div class="zh-pinyin">${esc(m.upgrade.nativePinyin)}</div>` : ''}
+                      <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(m.upgrade.whyVi)}</span>
+                    </div>
+                  `
+                  : ''
+              }
+            `;
+          })
+          .join('')}
+      </div>
+
+      ${
+        curHints.length
+          ? `
+            <div class="hints-panel">
+              <strong style="font-size:13px; color:var(--navy-900);">💡 Gợi ý câu trả lời tự nhiên (bấm để nói hoặc nghe mẫu):</strong>
+              ${curHints
+                .map(
+                  (h) => `
+                <div class="hint-option">
+                  <div>
+                    <div class="zh-hanzi" style="font-weight:700; color:var(--navy-900);">${esc(h.hanzi)}</div>
+                    <div class="zh-pinyin">${esc(h.pinyin)}</div>
+                    <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(h.vi)}</span>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-shrink:0;">
+                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(h.hanzi)}">🔊</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-use-hint="${esc(h.hanzi)}">Dùng câu này</button>
+                  </div>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          `
+          : ''
+      }
+
+      <div class="chat-input-bar">
+        <button
+          type="button"
+          class="mic-btn-main ${ui.chatListening ? 'listening' : ''}"
+          id="chat-mic-btn"
+          style="width:52px; height:52px; flex-shrink:0;"
+          aria-label="${ui.chatListening ? 'Dừng nói' : 'Bật Micro nói tiếng Trung'}"
+        >
+          ${ui.chatListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <input
+          type="text"
+          id="chat-text-input"
+          class="text-input zh-hanzi"
+          placeholder="${ui.chatListening ? 'Cô Linh đang nghe chị nói...' : 'Nói bằng Micro hoặc gõ câu tiếng Trung...'}"
+          value="${esc(ui.chatInterim)}"
+        />
+        <button type="button" class="btn btn-coral" id="chat-send-btn">Gửi →</button>
+      </div>
+    </section>
+  `;
+}
+
+// ==================== PHẢN XẠ 5 GIÂY ====================
+function getActiveReflexList() {
+  if (ui.reflexPack === 'all') return ZH_REFLEX_PROMPTS;
+  return ZH_REFLEX_PROMPTS.filter((p) => p.pack === ui.reflexPack);
+}
+
+function renderReflexView() {
+  const list = getActiveReflexList();
+  const prompt = list[ui.reflexIdx % list.length] || ZH_REFLEX_PROMPTS[0];
+
+  return `
+    <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.reflexPack === 'daily' ? 'active' : ''}" data-reflex-pack="daily">☕ Đời sống (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'shopping' ? 'active' : ''}" data-reflex-pack="shopping">🛍️ Mua sắm & Ăn uống (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'travel' ? 'active' : ''}" data-reflex-pack="travel">✈️ Du lịch & Công việc (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'all' ? 'active' : ''}" data-reflex-pack="all">Tất cả (${ZH_REFLEX_PROMPTS.length})</button>
+    </div>
+
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="chip chip-coral">${esc(prompt.packLabel)}</span>
+          <span class="chip chip-navy">Thẻ ${(ui.reflexIdx % list.length) + 1} / ${list.length}</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="reflex-prev-btn">← Trước</button>
+          <button type="button" class="btn btn-primary btn-sm" id="reflex-next-btn">Câu tiếp →</button>
+        </div>
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({ listeningUser: ui.reflexListening, badgeText: '⚡ Phản xạ 5 giây · Đáp liền miệng!' })}
+          <div class="teacher-speech-box">
+            <span style="font-size:11.5px; font-weight:700; color:var(--coral-600); text-transform:uppercase;">💬 Cô Linh hỏi nhanh:</span>
+            <div class="teacher-speech-en zh-hanzi">"${esc(prompt.coachAsk)}"</div>
+            <div class="zh-pinyin">${esc(prompt.coachPinyin)}</div>
+            <div class="teacher-speech-vi">${esc(prompt.coachVi)}</div>
+            <div style="display:flex; gap:8px; margin-top:4px;">
+              <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(prompt.coachAsk)}">🔊 Nghe lại</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(prompt.coachAsk)}">🐢 Chậm</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:14px; justify-content:center;">
+          <strong style="font-size:15px; color:var(--navy-900);">⚡ Bật Micro đáp ngay trong 5 giây!</strong>
+          <div class="mic-stage">
+            <button
+              type="button"
+              class="mic-btn-main ${ui.reflexListening ? 'listening' : ''}"
+              id="reflex-mic-btn"
+              aria-label="${ui.reflexListening ? 'Dừng nói' : 'Bật Micro đáp phản xạ'}"
+            >
+              ${ui.reflexListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <canvas id="reflex-waveform" class="waveform-canvas ${ui.reflexListening ? '' : 'hidden'}"></canvas>
+            <p class="mic-hint">
+              ${ui.reflexListening ? (ui.reflexInterim ? `Đang nghe: "${esc(ui.reflexInterim)}"` : 'Nói ngay câu trả lời tiếng Trung đầu tiên chị nghĩ ra!') : 'Không cần hoàn hảo — cứ mở miệng bật ra tiếng Trung ngay!'}
+            </p>
+          </div>
+          <div class="custom-practice-row">
+            <input type="text" id="reflex-text-input" class="text-input zh-hanzi" placeholder="Hoặc gõ câu đáp tiếng Trung..." value="${esc(ui.reflexInterim)}" />
+            <button type="button" class="btn btn-coral btn-sm" id="reflex-text-submit">Đáp →</button>
+          </div>
+        </div>
+      </div>
+
+      ${
+        ui.reflexResult
+          ? `
+            <div class="score-panel">
+              <div class="score-header">
+                <div class="score-ring ${ui.reflexResult.overall >= 80 ? 'good' : 'fair'}">${ui.reflexResult.overall}%</div>
+                <div style="flex:1;">
+                  <strong style="color:var(--navy-900); font-size:16px;">⚡ Phản xạ rất nhanh!</strong>
+                  <div style="font-size:13.5px; color:var(--ink-secondary);">Chị đáp: "<strong class="zh-hanzi">${esc(ui.reflexResult.bestTranscript)}</strong>"</div>
+                </div>
+                ${ui.reflexRecordingUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.reflexRecordingUrl)}">▶ Nghe giọng chị</button>` : ''}
+              </div>
+              <div class="reflex-models-grid">
+                ${prompt.models
+                  .map(
+                    (m, i) => `
+                  <div class="reflex-model-card ${i === 0 ? 'native' : ''}">
+                    <span class="chip ${i === 0 ? 'chip-good' : 'chip-navy'}" style="align-self:flex-start;">${i === 0 ? '★ Mẫu tự nhiên #1' : 'Mẫu tự nhiên #2'}</span>
+                    <div class="zh-hanzi" style="font-size:16px; font-weight:700;">"${esc(m.hanzi)}"</div>
+                    <div class="zh-pinyin">${esc(m.pinyin)}</div>
+                    <button type="button" class="btn btn-secondary btn-sm" style="align-self:flex-start;" data-speak-normal="${esc(m.hanzi)}">🔊 Nghe mẫu</button>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
+          `
+          : ''
+      }
+    </section>
+  `;
+}
+
+// ==================== GAME NÓI CHUẨN QUA MÀN (12 MÀN) ====================
+function renderGameView() {
+  const st = zhStorage.getState();
+  const g = st.game;
+  const stageObj = ZH_GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || ZH_GAME_STAGES[0];
+  const totalStars = Object.values(g.stageStars || {}).reduce((a, b) => a + b, 0);
+  const res = ui.gameLastResult;
+
+  return `
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div class="game-hud">
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <span class="chip chip-coral">${esc(stageObj.arena)}</span>
+          <span class="chip chip-navy">⭐ ${totalStars} / ${ZH_GAME_STAGES.length * 3} sao</span>
+          <span class="chip chip-good">🔥 Chuỗi đúng: ${g.combo || 0}</span>
+        </div>
+        <div class="hearts-row" title="Lượt thử trong màn">
+          ${[1, 2, 3].map((h) => `<span class="${h <= ui.gameHearts ? '' : 'heart-lost'}">❤️</span>`).join('')}
+        </div>
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({ listeningUser: ui.gameListening, badgeText: `🎮 ${stageObj.title}` })}
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong style="font-size:15px; color:var(--navy-900);">${esc(stageObj.title)}</strong>
+            <span class="chip chip-coral">Cần đạt ≥ ${stageObj.passThreshold}%</span>
+          </div>
+
+          <div class="hanzi-chip-lg">${esc(stageObj.targetText)}</div>
+          <div class="zh-pinyin" style="font-size:14.5px;">${esc(stageObj.targetPinyin)}</div>
+          <p style="font-size:13.5px; color:var(--ink-secondary);">${esc(stageObj.vi)}</p>
+          <p style="font-size:12.5px; color:var(--coral-600);">💡 ${esc(stageObj.tipVi)}</p>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(stageObj.targetText)}">🔊 Nghe chuẩn Bắc Kinh</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(stageObj.targetText)}">🐢 Nghe chậm</button>
+          </div>
+
+          <div class="mic-stage" style="padding:8px 0;">
+            <button
+              type="button"
+              class="mic-btn-main ${ui.gameListening ? 'listening' : ''}"
+              id="game-mic-btn"
+              aria-label="${ui.gameListening ? 'Dừng nói' : 'Bấm Micro đọc để qua màn'}"
+            >
+              ${ui.gameListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <canvas id="game-waveform" class="waveform-canvas ${ui.gameListening ? '' : 'hidden'}"></canvas>
+            <p class="mic-hint">
+              ${ui.gameListening ? (ui.gameInterim ? `Đang nghe: "${esc(ui.gameInterim)}"` : 'Đọc to rõ câu trên để mở khóa màn tiếp theo!') : `Đạt từ ${stageObj.passThreshold}% trở lên để qua màn!`}
+            </p>
+          </div>
+
+          <div class="custom-practice-row">
+            <input type="text" id="game-text-input" class="text-input zh-hanzi" placeholder="Hoặc gõ câu chữ Hán / Pinyin để kiểm tra..." value="${esc(ui.gameInterim)}" />
+            <button type="button" class="btn btn-coral btn-sm" id="game-text-submit">Chấm →</button>
+          </div>
+        </div>
+      </div>
+
+      ${
+        res
+          ? `
+            <div class="game-banner ${res.passed ? 'pass' : 'fail'}">
+              <div style="flex:1;">
+                <strong style="font-size:16px; display:block;">
+                  ${res.passed ? `🎉 QUA MÀN! Đạt ${res.score}% (${'⭐'.repeat(res.stars)})` : `💪 Chưa qua màn (${res.score}% / cần ${stageObj.passThreshold}%) — Thử lại nào!`}
+                </strong>
+                <span style="font-size:13.5px;">Nghe được: "${esc(res.scored.bestTranscript)}"</span>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${ui.gameLastRecordingUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.gameLastRecordingUrl)}">▶ Nghe giọng chị</button>` : ''}
+                ${
+                  res.passed && stageObj.stage < ZH_GAME_STAGES.length
+                    ? `<button type="button" class="btn btn-coral btn-sm" data-select-game-stage="${stageObj.stage + 1}">Màn ${stageObj.stage + 1} →</button>`
+                    : ''
+                }
+              </div>
+            </div>
+            ${renderWordScoreStrip(res.scored.wordResults)}
+          `
+          : ''
+      }
+
+      <div>
+        <h3 style="font-size:15.5px; color:var(--navy-900); margin-bottom:10px;">🗺 Bản đồ 12 màn chinh phục Tiếng Trung</h3>
+        <div class="stage-map-grid">
+          ${ZH_GAME_STAGES.map((s) => {
+            const unlocked = s.stage <= (g.unlockedStage || 1);
+            const stars = g.stageStars?.[s.stage] || 0;
+            const active = s.stage === ui.gameStageNum;
+            return `
+              <button
+                type="button"
+                class="stage-node ${active ? 'active-stage' : stars > 0 ? 'cleared' : !unlocked ? 'locked' : ''}"
+                data-select-game-stage="${s.stage}"
+                ${unlocked ? '' : 'disabled'}
+              >
+                <div style="display:flex; justify-content:space-between; width:100%;">
+                  <strong style="font-size:13.5px;">${unlocked ? `Màn ${s.stage}` : `🔒 Màn ${s.stage}`}</strong>
+                  <span>${stars ? '⭐'.repeat(stars) : `≥${s.passThreshold}%`}</span>
+                </div>
+                <span class="zh-hanzi" style="font-size:13px; color:var(--ink-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; width:100%;">${esc(s.targetText)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+// ==================== TAB CHÍNH: GIAO TIẾP 1–1 ====================
+function renderConversationView() {
+  const st = zhStorage.getState();
+  const spokenToday = st.stats.todaySpokenTurns || 0;
+  const spokenGoal = st.profile.dailySpokenGoal || 20;
+
+  if (ui.activeScenarioId) {
+    return renderActiveScenarioChat();
+  }
+
+  let bodyHtml = '';
+  if (ui.convSubMode === 'classroom') {
+    bodyHtml = ui.activeClassId ? renderLiveClassroom() : renderClassroomLobby();
+  } else if (ui.convSubMode === 'listening') {
+    bodyHtml = renderBlindListeningView();
+  } else if (ui.convSubMode === 'scenarios') {
+    bodyHtml = `
+      <div class="scenario-grid">
+        ${ZH_SCENARIOS.map((sc) => {
+          const done = st.completedScenarios.includes(sc.id);
+          return `
+            <div class="scenario-card ${sc.featured ? 'featured' : ''}">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:26px;">${sc.icon}</span>
+                <span class="chip ${done ? 'chip-good' : 'chip-coral'}">${done ? '✓ Đã luyện' : esc(sc.level)}</span>
+              </div>
+              <h3 style="font-size:16px; color:var(--navy-900);">${esc(sc.title)}</h3>
+              <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.desc)}</p>
+              <button type="button" class="btn ${sc.featured ? 'btn-coral' : 'btn-primary'} btn-sm" data-start-scenario="${esc(sc.id)}">
+                📞 Bắt đầu gọi 1–1 →
+              </button>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (ui.convSubMode === 'reflex') {
+    bodyHtml = renderReflexView();
+  } else {
+    bodyHtml = renderGameView();
+  }
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Gia sư Tiếng Trung Giản Thể 1–1 · Phổ thông Bắc Kinh (普通话)</span>
+        <h1>Học & Giao tiếp Tiếng Trung cùng Cô Linh</h1>
+        <p class="page-sub">Vào lớp 1–1 có Cô Linh giảng bảng trắng kèm Pinyin, hoặc luyện <strong>Nghe → Trả lời (Bỏ chữ)</strong> để bật phản xạ nghe–nói thật tự nhiên.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button type="button" class="btn btn-secondary btn-sm" id="toggle-global-pinyin-btn">
+          ${st.profile.showPinyin ? '🔤 Pinyin: ĐANG HIỆN' : '🔤 Pinyin: ĐANG ẨN'}
+        </button>
+        <span class="chip chip-coral" style="padding:7px 14px; font-size:13px;">🎙 Hôm nay: ${spokenToday} / ${spokenGoal} câu</span>
+      </div>
+    </div>
+
+    <div class="speaking-mode-bar" role="tablist">
+      <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
+        🎓 Lớp Online 1–1 (${ZH_LIVE_CLASSES.length})
+      </button>
+      <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
+        🎧 Nghe → Trả lời (Bỏ chữ)
+      </button>
+      <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
+        📞 Gọi & Nhập vai (${ZH_SCENARIOS.length})
+      </button>
+      <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
+        ⚡ Phản xạ 5 giây
+      </button>
+      <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
+        🎮 Nói chuẩn qua màn
+      </button>
+    </div>
+
+    ${bodyHtml}
+  `;
+}
+
+// ==================== TAB 2: LỘ TRÌNH 28 NGÀY ====================
+function renderRoadmapView() {
+  const st = zhStorage.getState();
+  const completed = st.completedDays || [];
+  const weeks = [
+    { num: 1, title: 'Tuần 1 · Nền tảng 4 thanh điệu, Chào hỏi & Ẩm thực', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 1) },
+    { num: 2, title: 'Tuần 2 · Mua sắm, Làm đẹp, Trả giá & Du lịch Trung Quốc', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 2) },
+    { num: 3, title: 'Tuần 3 · Đời sống hàng ngày, Gia đình & Xã giao thanh lịch', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 3) },
+    { num: 4, title: 'Tuần 4 · WeChat, Công việc, Nhập hàng & Giao tiếp tự tin', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 4) },
+  ];
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Lộ trình 28 ngày Tiếng Trung Giản Thể · 140 từ vựng cốt lõi</span>
+        <h1>Mỗi ngày 15 phút cùng Cô Linh (林老师)</h1>
+        <p class="page-sub">Hoàn thành từng ngày gồm 5 từ vựng chữ Hán + Pinyin chuẩn và 1 bài đọc câu giao tiếp thực tế chấm điểm từng chữ.</p>
+      </div>
+      <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${completed.length} / ${ZH_ROADMAP_DAYS.length} ngày</span>
+    </div>
+
+    ${weeks
+      .map(
+        (w) => `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="font-size:17.5px; color:var(--navy-900);">${esc(w.title)}</h2>
+        <div class="days-grid">
+          ${w.days
+            .map((d) => {
+              const isDone = completed.includes(d.day);
+              return `
+                <button type="button" class="day-card ${isDone ? 'completed' : ''}" data-open-day="${d.day}">
+                  <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                    <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">Ngày ${d.day}</span>
+                    <span>${isDone ? '✓' : '→'}</span>
+                  </div>
+                  <strong style="font-size:14.5px; color:var(--navy-900); margin-top:4px;">${esc(d.title)}</strong>
+                  <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
+                  <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600); margin-top:auto;">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </section>
+    `
+      )
+      .join('')}
+  `;
+}
+
+// ==================== TAB 3: LUYỆN 4 THANH ĐIỆU & PHÁT ÂM ====================
+function renderPronunciationView() {
+  const drill = ZH_PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || ZH_PHONEME_DRILLS[0];
+  const phrase = drill.phrases[ui.activePhraseIdx % drill.phrases.length] || drill.phrases[0];
+  const activeText = ui.customPhrase.trim() || phrase.hanzi;
+  const activePinyin = ui.customPhrase.trim() ? '' : phrase.pinyin;
+  const activeVi = ui.customPhrase.trim() ? 'Câu tiếng Trung chị tự nhập để luyện đọc' : phrase.vi;
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Phòng thu Luyện 4 Thanh điệu & Phát âm Chuẩn Bắc Kinh</span>
+        <h1>Luyện phát âm Tiếng Trung từng chữ Hán</h1>
+        <p class="page-sub">Chọn nhóm âm dễ nhầm với người Việt, nghe tốc độ thường hoặc chậm rồi bấm Micro để chấm từng chữ Hán xanh – vàng – đỏ.</p>
+      </div>
+    </div>
+
+    <div class="drill-tabs">
+      ${ZH_PHONEME_DRILLS.map(
+        (d) => `
+        <button type="button" class="drill-pill ${d.id === drill.id ? 'active' : ''}" data-select-drill="${esc(d.id)}">
+          ${esc(d.symbol)} · ${esc(d.name)}
+        </button>
+      `
+      ).join('')}
+    </div>
+
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div class="coach-tip-box">
+        <strong>🎯 Mẹo khẩu hình Cô Linh (${esc(drill.symbol)}):</strong><br />
+        ${esc(drill.tipVi)}
+      </div>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        ${drill.phrases
+          .map(
+            (p, idx) => `
+          <button type="button" class="btn ${!ui.customPhrase && ui.activePhraseIdx === idx ? 'btn-primary' : 'btn-secondary'} btn-sm zh-hanzi" data-select-phrase="${idx}">
+            Mẫu ${idx + 1}: ${esc(p.hanzi)}
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({ listeningUser: ui.studioListening, badgeText: `Phòng thu · ${drill.symbol}` })}
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="hanzi-chip-lg" style="font-size:26px;">${esc(activeText)}</div>
+          ${activePinyin ? `<div class="zh-pinyin" style="font-size:15.5px;">${esc(activePinyin)}</div>` : ''}
+          <p style="font-size:14px; color:var(--ink-secondary);">${esc(activeVi)}</p>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(activeText)}">🔊 Nghe chuẩn Bắc Kinh</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(activeText)}">🐢 Nghe chậm tách thanh điệu</button>
+          </div>
+
+          <div class="mic-stage" style="padding:8px 0;">
+            <button
+              type="button"
+              class="mic-btn-main ${ui.studioListening ? 'listening' : ''}"
+              id="studio-mic-btn"
+              aria-label="${ui.studioListening ? 'Dừng ghi âm' : 'Bấm Micro luyện phát âm'}"
+            >
+              ${ui.studioListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <canvas id="studio-waveform" class="waveform-canvas ${ui.studioListening ? '' : 'hidden'}"></canvas>
+            <p class="mic-hint">
+              ${ui.studioListening ? (ui.studioInterim ? `Đang nghe: "${esc(ui.studioInterim)}"` : 'Chị đọc to rõ câu tiếng Trung phía trên nhé!') : 'Bấm Micro đọc lại câu mẫu — hệ thống chấm chi tiết từng chữ Hán.'}
+            </p>
+          </div>
+
+          <div class="custom-practice-row">
+            <input type="text" id="studio-custom-input" class="text-input zh-hanzi" placeholder="Hoặc nhập câu tiếng Trung bất kỳ chị muốn luyện..." value="${esc(ui.customPhrase)}" />
+            <button type="button" class="btn btn-secondary btn-sm" id="studio-custom-apply">Luyện câu này</button>
+          </div>
+        </div>
+      </div>
+
+      ${
+        ui.studioScore
+          ? `
+            <div class="score-panel">
+              <div class="score-header">
+                <div class="score-ring ${ui.studioScore.overall >= 80 ? 'good' : ui.studioScore.overall >= 60 ? 'fair' : 'poor'}">${ui.studioScore.overall}%</div>
+                <div style="flex:1;">
+                  <strong style="font-size:16px; color:var(--navy-900);">Kết quả chấm từng chữ Hán</strong>
+                  <div style="font-size:13.5px; color:var(--ink-secondary);">Nghe được: "<strong class="zh-hanzi">${esc(ui.studioScore.bestTranscript)}</strong>"</div>
+                </div>
+                ${ui.studioRecordingUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.studioRecordingUrl)}">▶ Nghe giọng chị</button>` : ''}
+              </div>
+              ${renderWordScoreStrip(ui.studioScore.wordResults)}
+              <div style="font-size:13.5px; color:var(--ink-secondary);">
+                ${ui.studioScore.tips.map((t) => `<div>💡 ${esc(t)}</div>`).join('')}
+              </div>
+            </div>
+          `
+          : ''
+      }
+    </section>
+  `;
+}
+
+// ==================== TAB 4: TỪ VỰNG MỖI NGÀY (SRS) ====================
+function getFilteredVocab() {
+  const dueIds = new Set(zhStorage.getDueVocabIds(ZH_ALL_VOCAB));
+  if (ui.vocabFilter === 'due') {
+    const due = ZH_ALL_VOCAB.filter((w) => dueIds.has(w.id));
+    return due.length ? due : ZH_ALL_VOCAB;
+  }
+  if (ui.vocabFilter === 'all') return ZH_ALL_VOCAB;
+  return ZH_ALL_VOCAB.filter((w) => w.category === ui.vocabFilter);
+}
+
+function renderVocabView() {
+  const list = getFilteredVocab();
+  const word = list[ui.vocabCardIdx % list.length] || ZH_ALL_VOCAB[0];
+  const dueCount = zhStorage.getDueVocabIds(ZH_ALL_VOCAB).length;
+  const masteredCount = Object.values(zhStorage.getState().vocabSRS || {}).filter((v) => v.mastered).length;
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Thẻ nhớ thông minh SRS · 140 từ Tiếng Trung Giản Thể</span>
+        <h1>Học từ vựng kèm Pinyin & Phát âm chuẩn</h1>
+        <p class="page-sub">Bấm lật thẻ xem nghĩa và ví dụ thực tế, bấm Micro đọc thử rồi chọn mức độ ghi nhớ để hệ thống nhắc ôn đúng lúc.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <span class="chip chip-coral">Cần ôn: ${dueCount}</span>
+        <span class="chip chip-good">Đã thuộc: ${masteredCount}</span>
+      </div>
+    </div>
+
+    <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">🔥 Cần ôn hôm nay (${dueCount})</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'daily' ? 'active' : ''}" data-vocab-filter="daily">☕ Đời sống</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'shopping' ? 'active' : ''}" data-vocab-filter="shopping">🛍️ Mua sắm & Làm đẹp</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'travel' ? 'active' : ''}" data-vocab-filter="travel">✈️ Du lịch</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'work' ? 'active' : ''}" data-vocab-filter="work">💼 Công việc & Đối tác</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${ZH_ALL_VOCAB.length})</button>
+    </div>
+
+    <div class="flashcard-stage">
+      <section class="card flashcard-front" style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:14px; padding:30px 24px;">
+        <span class="chip chip-navy">Thẻ ${(ui.vocabCardIdx % list.length) + 1} / ${list.length} · Ngày ${word.day}</span>
+        <div class="flashcard-word">${esc(word.hanzi)}</div>
+        <div class="zh-pinyin" style="font-size:18px;">${esc(word.pinyin)}</div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
+          <button type="button" class="btn btn-coral btn-sm" data-speak-word="${esc(word.hanzi)}">🔊 Nghe phát âm</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(word.hanzi)}">🐢 Nghe chậm</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="vocab-flip-btn">
+            ${ui.vocabFlipped ? '🙈 Ẩn nghĩa' : '👀 Lật xem nghĩa & ví dụ'}
+          </button>
+        </div>
+
+        ${
+          ui.vocabFlipped
+            ? `
+              <div style="width:100%; border-top:1px dashed var(--border-strong); padding-top:14px; display:flex; flex-direction:column; gap:6px;">
+                <strong style="font-size:18px; color:var(--navy-900);">${esc(word.vi)}</strong>
+                <div class="zh-hanzi" style="font-size:16px; color:var(--ink-primary); margin-top:4px;">"${esc(word.exampleHanzi)}"</div>
+                <div class="zh-pinyin">${esc(word.examplePinyin)}</div>
+                <div style="font-size:13.5px; color:var(--ink-secondary);">${esc(word.exampleVi)}</div>
+                <button type="button" class="btn btn-ghost btn-sm" style="align-self:center;" data-speak-normal="${esc(word.exampleHanzi)}">🔊 Nghe câu ví dụ</button>
+              </div>
+            `
+            : ''
+        }
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-srs-grade="again" data-word-id="${esc(word.id)}">🔁 Học lại</button>
+          <button type="button" class="btn btn-primary btn-sm" data-srs-grade="good" data-word-id="${esc(word.id)}">✓ Nhớ tốt (+1 ngày)</button>
+          <button type="button" class="btn btn-coral btn-sm" data-srs-grade="easy" data-word-id="${esc(word.id)}">⭐ Rất dễ (+3 ngày)</button>
+        </div>
+      </section>
+
+      <section class="card" style="display:flex; flex-direction:column; gap:14px; justify-content:center; align-items:center; text-align:center;">
+        <span class="eyebrow">Luyện đọc từ này ngay</span>
+        <strong style="font-size:16px; color:var(--navy-900);">Bấm Micro đọc to chữ <span class="zh-hanzi" style="color:var(--coral-600);">${esc(word.hanzi)}</span></strong>
+        <button
+          type="button"
+          class="mic-btn-main ${ui.vocabListening ? 'listening' : ''}"
+          id="vocab-mic-btn"
+          aria-label="Bấm Micro đọc từ vựng tiếng Trung"
+        >
+          ${ui.vocabListening ? STOP_SVG : MIC_SVG}
+        </button>
+        ${
+          ui.vocabSpeakScore
+            ? `
+              <div class="score-ring ${ui.vocabSpeakScore.overall >= 80 ? 'good' : 'fair'}">${ui.vocabSpeakScore.overall}%</div>
+              <span style="font-size:13.5px; color:var(--ink-secondary);">Nghe được: <strong class="zh-hanzi">"${esc(ui.vocabSpeakScore.bestTranscript)}"</strong></span>
+            `
+            : `<p class="mic-hint">Nói rõ thanh điệu để hệ thống chấm điểm và ghi nhận vào lộ trình ôn tập!</p>`
+        }
+      </section>
+    </div>
+  `;
+}
+
+// ==================== TAB 5: NHẮC LỊCH & GIỌNG TIẾNG TRUNG ====================
+function renderRemindersView() {
+  const st = zhStorage.getState();
+  const voices = zhSpeechEngine.getMandarinVoices();
+  const perm = getNotificationPermissionZh();
+  const dayLabels = [
+    { d: 1, t: 'T2' },
+    { d: 2, t: 'T3' },
+    { d: 3, t: 'T4' },
+    { d: 4, t: 'T5' },
+    { d: 5, t: 'T6' },
+    { d: 6, t: 'T7' },
+    { d: 0, t: 'CN' },
+  ];
+
+  return `
+    <div class="page-header">
+      <div>
+        <span class="eyebrow">Cài đặt Giọng Tiếng Trung Phổ Thông & Nhắc hẹn mỗi ngày</span>
+        <h1>Tùy chỉnh Giọng đọc & Lịch học cho Chị</h1>
+        <p class="page-sub">Toàn bộ cài đặt và tiến độ tại trang Tiếng Trung này được lưu tách biệt hoàn toàn với trang Tiếng Anh.</p>
+      </div>
+    </div>
+
+    <div class="settings-grid">
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="font-size:17px; color:var(--navy-900);">🔊 Giọng đọc Tiếng Trung (zh-CN) & Hiển thị Pinyin</h2>
+
+        <label class="field-label">
+          <span>Chọn giọng Phổ thông có sẵn trên thiết bị</span>
+          <select id="voice-select" class="text-input">
+            <option value="">Tự động chọn giọng Trung chuẩn nhất (${esc(zhSpeechEngine.getBestVoiceLabel())})</option>
+            ${voices
+              .map(
+                (v) =>
+                  `<option value="${esc(v.voiceURI)}" ${st.profile.preferredVoiceURI === v.voiceURI ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`
+              )
+              .join('')}
+          </select>
+        </label>
+
+        <label class="field-label">
+          <span>Tốc độ đọc của Cô Linh: <strong id="rate-val">${st.profile.speechRate.toFixed(2)}x</strong></span>
+          <input type="range" id="rate-slider" min="0.72" max="1.15" step="0.02" value="${st.profile.speechRate}" />
+        </label>
+
+        <label style="display:flex; align-items:center; gap:10px; font-size:14px; font-weight:600;">
+          <input type="checkbox" id="pinyin-toggle-check" ${st.profile.showPinyin ? 'checked' : ''} />
+          <span>Luôn hiện phiên âm Pinyin dưới chữ Hán (bỏ tích khi chị đã quen mặt chữ)</span>
+        </label>
+
+        <button type="button" class="btn btn-coral btn-sm" id="test-voice-btn" style="align-self:flex-start;">
+          🔊 Nghe thử giọng Cô Linh
+        </button>
+
+        <div style="border-top:1px dashed var(--border-strong); padding-top:12px; display:flex; flex-direction:column; gap:10px;">
+          <strong style="font-size:14px; color:var(--navy-900);">✨ Tùy chọn nâng cấp Giọng siêu thật & Gia sư AI (không bắt buộc)</strong>
+          <label class="field-label">
+            <span>Khóa OpenAI TTS (nếu có — đọc tiếng Trung Bắc Kinh tự nhiên như người thật)</span>
+            <input type="password" id="openai-key-input" class="text-input" placeholder="Nhập khóa API tùy chọn (lưu ngay trên máy chị)..." value="${esc(st.profile.openaiApiKey || '')}" />
+          </label>
+          <label class="field-label">
+            <span>Khóa Gemini AI miễn phí (để Cô Linh trò chuyện tự do mọi chủ đề)</span>
+            <input type="password" id="gemini-key-input" class="text-input" placeholder="Nhập khóa Gemini tùy chọn..." value="${esc(st.profile.geminiApiKey || '')}" />
+          </label>
+          <button type="button" class="btn btn-primary btn-sm" id="save-ai-keys-btn" style="align-self:flex-start;">💾 Lưu cài đặt giọng & AI</button>
+        </div>
+      </section>
+
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <h2 style="font-size:17px; color:var(--navy-900);">⏰ Nhắc giờ học Tiếng Trung mỗi ngày</h2>
+
+        <label style="display:flex; align-items:center; gap:10px; font-size:14px; font-weight:600;">
+          <input type="checkbox" id="reminder-enabled" ${st.reminder.enabled ? 'checked' : ''} />
+          <span>Bật nhắc hẹn luyện nói 15 phút hàng ngày</span>
+        </label>
+
+        <label class="field-label">
+          <span>Giờ nhắc mỗi ngày</span>
+          <input type="time" id="reminder-time" class="text-input" value="${esc(st.reminder.time)}" />
+        </label>
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${dayLabels
+            .map(
+              (x) => `
+            <button type="button" class="btn ${st.reminder.days.includes(x.d) ? 'btn-primary' : 'btn-secondary'} btn-sm" data-toggle-rday="${x.d}">
+              ${x.t}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-coral btn-sm" id="enable-notif-btn">
+            🔔 ${perm === 'granted' ? 'Gửi thử thông báo' : 'Bật thông báo trình duyệt'}
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="download-ics-btn">
+            📅 Tải file lịch nhắc (.ics) vào điện thoại
+          </button>
+        </div>
+
+        <div style="border-top:1px dashed var(--border-strong); padding-top:12px; display:flex; flex-direction:column; gap:10px;">
+          <strong style="font-size:14px; color:var(--navy-900);">💾 Sao lưu tiến độ Tiếng Trung riêng</strong>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="export-progress-btn">⬇ Tải file sao lưu</button>
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+              ⬆ Khôi phục file
+              <input type="file" id="import-progress-input" accept="application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+// ==================== MODAL BÀI HỌC NGÀY (LỘ TRÌNH 28 NGÀY) ====================
+function openLessonModal(dayNum) {
+  ui.modalDayNum = dayNum;
+  ui.modalStep = 0;
+  ui.modalScore = null;
+  ui.modalRecordingUrl = null;
+  ui.modalInterim = '';
+  renderLessonModal();
+  document.getElementById('lesson-modal')?.classList.remove('hidden');
+}
+
+function closeLessonModal() {
+  zhSpeechEngine.stopSpeaking();
+  zhSpeechEngine.stopListening();
+  ui.modalDayNum = null;
+  document.getElementById('lesson-modal')?.classList.add('hidden');
+}
+
+function renderLessonModal() {
+  const dayObj = ZH_ROADMAP_DAYS.find((d) => d.day === ui.modalDayNum);
+  if (!dayObj) return;
+
+  const eyebrow = document.getElementById('lesson-modal-eyebrow');
+  const title = document.getElementById('lesson-modal-title');
+  const stepper = document.getElementById('lesson-stepper');
+  const body = document.getElementById('lesson-modal-body');
+
+  if (eyebrow) eyebrow.textContent = `Ngày ${dayObj.day} · Tuần ${dayObj.week}`;
+  if (title) title.textContent = dayObj.title;
+
+  const steps = ['1. 5 Từ vựng hôm nay', '2. Luyện đọc câu chuẩn', '3. Hoàn thành ngày'];
+  if (stepper) {
+    stepper.innerHTML = steps
+      .map((s, idx) => `<div class="step-pill ${idx === ui.modalStep ? 'active' : idx < ui.modalStep ? 'done' : ''}">${s}</div>`)
+      .join('');
+  }
+
+  if (!body) return;
+  if (ui.modalStep === 0) {
+    body.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        ${dayObj.words
+          .map(
+            (w) => `
+          <div class="card-subtle" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+            <div>
+              <div style="display:flex; gap:10px; align-items:baseline; flex-wrap:wrap;">
+                <strong class="zh-hanzi" style="font-size:20px; color:var(--navy-900);">${esc(w.hanzi)}</strong>
+                <span class="zh-pinyin">${esc(w.pinyin)}</span>
+                <span style="font-size:14px; font-weight:600; color:var(--ink-primary);">— ${esc(w.vi)}</span>
+              </div>
+              <div class="zh-hanzi" style="font-size:13.5px; color:var(--ink-secondary); margin-top:3px;">${esc(w.exampleHanzi)} (${esc(w.exampleVi)})</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" data-speak-word="${esc(w.hanzi)}">🔊 Nghe</button>
+          </div>
+        `
+          )
+          .join('')}
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+          <button type="button" class="btn btn-coral" id="modal-next-btn">Sang Bước 2: Luyện đọc câu →</button>
+        </div>
+      </div>
+    `;
+  } else if (ui.modalStep === 1) {
+    body.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:14px; align-items:center; text-align:center;">
+        <span class="chip chip-coral">${esc(dayObj.focus)}</span>
+        <div class="hanzi-chip-lg" style="font-size:24px;">"${esc(dayObj.drillPhrase)}"</div>
+        <div class="zh-pinyin" style="font-size:15px;">${esc(dayObj.drillPinyin)}</div>
+        <p style="font-size:14px; color:var(--ink-secondary);">${esc(dayObj.drillVi)}</p>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(dayObj.drillPhrase)}">🔊 Nghe mẫu</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(dayObj.drillPhrase)}">🐢 Nghe chậm</button>
+        </div>
+
+        <button type="button" class="mic-btn-main ${ui.modalListening ? 'listening' : ''}" id="modal-mic-btn">
+          ${ui.modalListening ? STOP_SVG : MIC_SVG}
+        </button>
+        <p class="mic-hint">${ui.modalListening ? (ui.modalInterim ? `Đang nghe: "${esc(ui.modalInterim)}"` : 'Chị đọc câu trên vào Micro nhé!') : 'Bấm Micro đọc lại câu trọng tâm của ngày hôm nay'}</p>
+
+        <div class="custom-practice-row" style="width:100%; max-width:460px;">
+          <input type="text" id="modal-text-input" class="text-input zh-hanzi" placeholder="Hoặc gõ câu chữ Hán / Pinyin..." value="${esc(ui.modalInterim)}" />
+          <button type="button" class="btn btn-coral btn-sm" id="modal-text-submit">Chấm →</button>
+        </div>
+
+        ${
+          ui.modalScore
+            ? `
+              <div style="width:100%; display:flex; flex-direction:column; gap:10px; align-items:center;">
+                <div class="score-ring ${ui.modalScore.overall >= 80 ? 'good' : 'fair'}">${ui.modalScore.overall}%</div>
+                ${renderWordScoreStrip(ui.modalScore.wordResults)}
+                <button type="button" class="btn btn-coral" id="modal-finish-btn">✓ Hoàn thành Ngày ${dayObj.day} (+60 XP) →</button>
+              </div>
+            `
+            : `<button type="button" class="btn btn-secondary btn-sm" id="modal-finish-btn">Đánh dấu hoàn thành Ngày ${dayObj.day} →</button>`
+        }
+      </div>
+    `;
+  } else {
+    body.innerHTML = `
+      <div style="display:flex; flex-direction:column; gap:14px; align-items:center; text-align:center; padding:18px 0;">
+        <div style="font-size:46px;">🎉</div>
+        <h3 style="font-size:21px; color:var(--navy-900);">Chúc mừng chị hoàn thành Ngày ${dayObj.day}!</h3>
+        <p style="font-size:14.5px; color:var(--ink-secondary);">+60 XP đã được cộng vào tiến độ Tiếng Trung của chị. Ngày mai mình tiếp tục giữ chuỗi nhé!</p>
+        <button type="button" class="btn btn-coral" id="modal-done-close-btn">Quay lại lộ trình →</button>
+      </div>
+    `;
+  }
+
+  document.getElementById('modal-next-btn')?.addEventListener('click', () => {
+    ui.modalStep = 1;
+    renderLessonModal();
+    setTimeout(() => zhSpeechEngine.speak(dayObj.drillPhrase), 200);
+  });
+
+  document.getElementById('modal-mic-btn')?.addEventListener('click', () => {
+    if (ui.modalListening) {
+      zhSpeechEngine.stopListening();
+      ui.modalListening = false;
+      renderLessonModal();
+      return;
+    }
+    ui.modalListening = true;
+    renderLessonModal();
+    zhSpeechEngine.startListening({
+      onInterim: (txt) => {
+        ui.modalInterim = txt;
+      },
+      onResult: (r) => {
+        ui.modalListening = false;
+        ui.modalScore = scoreMandarinSpeech(dayObj.drillPhrase, r.alternatives, dayObj.drillPinyin);
+        ui.modalRecordingUrl = r.recordingUrl;
+        if (ui.modalScore.overall >= 80) playPassFanfare();
+        renderLessonModal();
+      },
+      onError: (msg) => {
+        ui.modalListening = false;
+        showToast('Thông báo Micro', msg);
+        renderLessonModal();
+      },
+    });
+  });
+
+  document.getElementById('modal-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('modal-text-input')?.value?.trim();
+    if (!val) return;
+    ui.modalScore = scoreMandarinSpeech(dayObj.drillPhrase, [{ transcript: val, confidence: 0.92 }], dayObj.drillPinyin);
+    if (ui.modalScore.overall >= 80) playPassFanfare();
+    renderLessonModal();
+  });
+
+  document.getElementById('modal-finish-btn')?.addEventListener('click', () => {
+    zhStorage.markDayComplete(dayObj.day, ui.modalScore?.overall || 86);
+    playPassFanfare();
+    ui.modalStep = 2;
+    renderLessonModal();
+    renderMain();
+  });
+
+  document.getElementById('modal-done-close-btn')?.addEventListener('click', closeLessonModal);
+}
+
+// ==================== RENDER CHÍNH & GẮN SỰ KIỆN ====================
+function renderMain() {
+  if (!mainEl) return;
+  let html = '';
+  if (ui.tab === 'conversation') html = renderConversationView();
+  else if (ui.tab === 'roadmap') html = renderRoadmapView();
+  else if (ui.tab === 'pronunciation') html = renderPronunciationView();
+  else if (ui.tab === 'vocab') html = renderVocabView();
+  else if (ui.tab === 'reminders') html = renderRemindersView();
+
+  mainEl.innerHTML = html;
+  updateChromeStats();
+  bindViewHandlers();
+}
+
+function switchTab(nextTab) {
+  zhSpeechEngine.stopSpeaking();
+  zhSpeechEngine.stopListening();
+  ui.tab = nextTab;
+  ui.classListening = false;
+  ui.listenListening = false;
+  ui.chatListening = false;
+  ui.reflexListening = false;
+  ui.gameListening = false;
+  ui.studioListening = false;
+  ui.vocabListening = false;
+  renderMain();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function bindViewHandlers() {
+  // Bật/tắt Pinyin toàn trang
+  document.getElementById('toggle-global-pinyin-btn')?.addEventListener('click', () => {
+    const cur = zhStorage.getState().profile.showPinyin;
+    zhStorage.updateProfile({ showPinyin: !cur });
+    syncSpeechConfig();
+    renderMain();
+  });
+
+  // Lớp học 1–1
+  document.getElementById('class-leave-btn')?.addEventListener('click', () => {
+    zhSpeechEngine.stopSpeaking();
+    ui.activeClassId = null;
+    renderMain();
+  });
+
+  document.getElementById('class-toggle-blind-btn')?.addEventListener('click', () => {
+    ui.classBlindMode = !ui.classBlindMode;
+    renderMain();
+  });
+
+  document.getElementById('class-speech-en-box')?.addEventListener('click', (e) => {
+    if (ui.classBlindMode) e.currentTarget.classList.toggle('blind-text-blur');
+  });
+
+  document.getElementById('class-toggle-handsfree-btn')?.addEventListener('click', () => {
+    const cur = zhStorage.getState().profile.handsFreeMode !== false;
+    zhStorage.updateProfile({ handsFreeMode: !cur });
+    renderMain();
+  });
+
+  document.getElementById('class-toggle-vi-btn')?.addEventListener('click', () => {
+    ui.classShowVi = !ui.classShowVi;
+    renderMain();
+  });
+
+  document.getElementById('class-next-step-btn')?.addEventListener('click', advanceLiveClassStep);
+
+  document.getElementById('class-finish-report-btn')?.addEventListener('click', () => {
+    ui.classPhase = 'roleplay';
+    advanceLiveClassStep();
+  });
+
+  document.getElementById('class-back-lobby-btn')?.addEventListener('click', () => {
+    ui.activeClassId = null;
+    renderMain();
+  });
+
+  document.getElementById('class-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('class-text-input')?.value?.trim();
+    if (val) handleLiveClassUserTurn(val);
+  });
+
+  document.getElementById('class-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = e.currentTarget.value.trim();
+      if (val) handleLiveClassUserTurn(val);
+    }
+  });
+
+  document.getElementById('class-mic-btn')?.addEventListener('click', () => {
+    if (ui.classListening) {
+      zhSpeechEngine.stopListening();
+      ui.classListening = false;
+      renderMain();
+      return;
+    }
+    ui.classListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      canvasEl: document.getElementById('class-waveform'),
+      onInterim: (txt) => {
+        ui.classInterim = txt;
+        const stEl = document.getElementById('class-mic-status');
+        if (stEl) stEl.textContent = `Cô đang nghe chị nói: "${txt}"`;
+      },
+      onResult: (r) => {
+        ui.classListening = false;
+        handleLiveClassUserTurn(r.transcript, r.alternatives, r.recordingUrl, r.durationMs);
+      },
+      onError: (msg) => {
+        ui.classListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Luyện nghe → Trả lời (Bỏ chữ)
+  document.getElementById('listen-prev-btn')?.addEventListener('click', () => goListeningDrill(-1));
+  document.getElementById('listen-next-btn')?.addEventListener('click', () => goListeningDrill(1));
+  document.getElementById('listen-next-after-reply-btn')?.addEventListener('click', () => goListeningDrill(1));
+
+  document.getElementById('listen-show-keywords-btn')?.addEventListener('click', () => {
+    ui.listenRevealLevel = Math.max(ui.listenRevealLevel, 1);
+    renderMain();
+  });
+
+  document.getElementById('listen-reveal-full-btn')?.addEventListener('click', () => {
+    ui.listenRevealLevel = 2;
+    renderMain();
+  });
+
+  document.getElementById('listen-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('listen-text-input')?.value?.trim();
+    if (val) evaluateListeningReply(val);
+  });
+
+  document.getElementById('listen-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = e.currentTarget.value.trim();
+      if (val) evaluateListeningReply(val);
+    }
+  });
+
+  document.getElementById('listen-mic-btn')?.addEventListener('click', () => {
+    if (ui.listenListening) {
+      zhSpeechEngine.stopListening();
+      ui.listenListening = false;
+      renderMain();
+      return;
+    }
+    ui.listenListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      canvasEl: document.getElementById('listen-waveform'),
+      onInterim: (txt) => {
+        ui.listenInterim = txt;
+        const stEl = document.getElementById('listen-mic-status');
+        if (stEl) stEl.textContent = `Đang nghe câu trả lời: "${txt}"`;
+      },
+      onResult: (r) => {
+        ui.listenListening = false;
+        evaluateListeningReply(r.transcript, r.alternatives, r.recordingUrl, r.durationMs);
+      },
+      onError: (msg) => {
+        ui.listenListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Gọi & Nhập vai 1–1
+  document.getElementById('chat-back-btn')?.addEventListener('click', () => {
+    zhSpeechEngine.stopSpeaking();
+    ui.activeScenarioId = null;
+    renderMain();
+  });
+
+  document.getElementById('chat-toggle-blind-btn')?.addEventListener('click', () => {
+    ui.chatBlindMode = !ui.chatBlindMode;
+    renderMain();
+  });
+
+  document.getElementById('chat-toggle-vi-btn')?.addEventListener('click', () => {
+    ui.chatShowVi = !ui.chatShowVi;
+    renderMain();
+  });
+
+  document.getElementById('chat-send-btn')?.addEventListener('click', () => {
+    const val = document.getElementById('chat-text-input')?.value?.trim();
+    if (val) handleUserChatSubmit(val);
+  });
+
+  document.getElementById('chat-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = e.currentTarget.value.trim();
+      if (val) handleUserChatSubmit(val);
+    }
+  });
+
+  document.getElementById('chat-mic-btn')?.addEventListener('click', () => {
+    if (ui.chatListening) {
+      zhSpeechEngine.stopListening();
+      ui.chatListening = false;
+      renderMain();
+      return;
+    }
+    ui.chatListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      onInterim: (txt) => {
+        ui.chatInterim = txt;
+      },
+      onResult: (r) => {
+        ui.chatListening = false;
+        handleUserChatSubmit(r.transcript);
+      },
+      onError: (msg) => {
+        ui.chatListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Phản xạ 5 giây
+  const goReflex = (delta) => {
+    const list = getActiveReflexList();
+    ui.reflexIdx = (ui.reflexIdx + delta + list.length) % list.length;
+    ui.reflexResult = null;
+    ui.reflexRecordingUrl = null;
+    ui.reflexInterim = '';
+    renderMain();
+    const p = list[ui.reflexIdx % list.length];
+    if (p) setTimeout(() => zhSpeechEngine.speak(p.coachAsk), 200);
+  };
+
+  document.getElementById('reflex-prev-btn')?.addEventListener('click', () => goReflex(-1));
+  document.getElementById('reflex-next-btn')?.addEventListener('click', () => goReflex(1));
+
+  const submitReflex = (txt, alts = null, recUrl = null) => {
+    const list = getActiveReflexList();
+    const p = list[ui.reflexIdx % list.length];
+    if (!p || !String(txt || '').trim()) return;
+    const scored = scoreMandarinSpeech(p.models[0].hanzi, alts || [{ transcript: txt, confidence: 0.9 }], p.models[0].pinyin);
+    if (String(txt).trim().length >= 3 && scored.overall < 80) scored.overall = Math.min(92, scored.overall + 25);
+    ui.reflexResult = scored;
+    ui.reflexRecordingUrl = recUrl;
+    ui.reflexInterim = '';
+    zhStorage.addProgress({ xp: 18, minutes: 0.6, score: scored.overall, spokenTurns: 1 });
+    playPassFanfare();
+    renderMain();
+  };
+
+  document.getElementById('reflex-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('reflex-text-input')?.value?.trim();
+    if (val) submitReflex(val);
+  });
+
+  document.getElementById('reflex-mic-btn')?.addEventListener('click', () => {
+    if (ui.reflexListening) {
+      zhSpeechEngine.stopListening();
+      ui.reflexListening = false;
+      renderMain();
+      return;
+    }
+    ui.reflexListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      canvasEl: document.getElementById('reflex-waveform'),
+      onInterim: (txt) => {
+        ui.reflexInterim = txt;
+      },
+      onResult: (r) => {
+        ui.reflexListening = false;
+        submitReflex(r.transcript, r.alternatives, r.recordingUrl);
+      },
+      onError: (msg) => {
+        ui.reflexListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Game Nói chuẩn qua màn
+  const gradeGame = (txt, alts = null, recUrl = null) => {
+    const stageObj = ZH_GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || ZH_GAME_STAGES[0];
+    const scored = scoreMandarinSpeech(stageObj.targetText, alts || [{ transcript: txt, confidence: 0.92 }], stageObj.targetPinyin);
+    const attempt = zhStorage.recordGameAttempt(stageObj.stage, scored.overall, stageObj.passThreshold, ZH_GAME_STAGES.length);
+    if (scored.weakWords.length) zhStorage.recordWeakWords(scored.weakWords);
+    if (attempt.passed) {
+      playPassFanfare();
+    } else {
+      playFailTone();
+      ui.gameHearts = Math.max(0, ui.gameHearts - 1);
+      if (ui.gameHearts === 0) {
+        ui.gameHearts = 3;
+        showToast('Hồi lại 3 tim ❤️', 'Chị nghe chậm tách thanh điệu rồi thử lại nhé!');
+      }
+    }
+    ui.gameLastResult = { ...attempt, score: scored.overall, scored };
+    ui.gameLastRecordingUrl = recUrl;
+    ui.gameInterim = '';
+    renderMain();
+  };
+
+  document.getElementById('game-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('game-text-input')?.value?.trim();
+    if (val) gradeGame(val);
+  });
+
+  document.getElementById('game-mic-btn')?.addEventListener('click', () => {
+    if (ui.gameListening) {
+      zhSpeechEngine.stopListening();
+      ui.gameListening = false;
+      renderMain();
+      return;
+    }
+    ui.gameListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      canvasEl: document.getElementById('game-waveform'),
+      onInterim: (txt) => {
+        ui.gameInterim = txt;
+      },
+      onResult: (r) => {
+        ui.gameListening = false;
+        gradeGame(r.transcript, r.alternatives, r.recordingUrl);
+      },
+      onError: (msg) => {
+        ui.gameListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Phòng thu 4 thanh điệu
+  document.getElementById('studio-custom-apply')?.addEventListener('click', () => {
+    ui.customPhrase = document.getElementById('studio-custom-input')?.value?.trim() || '';
+    ui.studioScore = null;
+    renderMain();
+  });
+
+  document.getElementById('studio-mic-btn')?.addEventListener('click', () => {
+    if (ui.studioListening) {
+      zhSpeechEngine.stopListening();
+      ui.studioListening = false;
+      renderMain();
+      return;
+    }
+    const drill = ZH_PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || ZH_PHONEME_DRILLS[0];
+    const phrase = drill.phrases[ui.activePhraseIdx % drill.phrases.length] || drill.phrases[0];
+    const targetText = ui.customPhrase.trim() || phrase.hanzi;
+    const targetPy = ui.customPhrase.trim() ? '' : phrase.pinyin;
+
+    ui.studioListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      canvasEl: document.getElementById('studio-waveform'),
+      onInterim: (txt) => {
+        ui.studioInterim = txt;
+      },
+      onResult: (r) => {
+        ui.studioListening = false;
+        ui.studioScore = scoreMandarinSpeech(targetText, r.alternatives, targetPy);
+        ui.studioRecordingUrl = r.recordingUrl;
+        if (ui.studioScore.weakWords.length) zhStorage.recordWeakWords(ui.studioScore.weakWords);
+        zhStorage.addProgress({ xp: 15, minutes: 0.7, score: ui.studioScore.overall, spokenTurns: 1 });
+        if (ui.studioScore.overall >= 80) playPassFanfare();
+        renderMain();
+      },
+      onError: (msg) => {
+        ui.studioListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Từ vựng SRS
+  document.getElementById('vocab-flip-btn')?.addEventListener('click', () => {
+    ui.vocabFlipped = !ui.vocabFlipped;
+    renderMain();
+  });
+
+  document.getElementById('vocab-mic-btn')?.addEventListener('click', () => {
+    if (ui.vocabListening) {
+      zhSpeechEngine.stopListening();
+      ui.vocabListening = false;
+      renderMain();
+      return;
+    }
+    const list = getFilteredVocab();
+    const word = list[ui.vocabCardIdx % list.length];
+    if (!word) return;
+    ui.vocabListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      onResult: (r) => {
+        ui.vocabListening = false;
+        ui.vocabSpeakScore = scoreMandarinSpeech(word.hanzi, r.alternatives, word.pinyin);
+        if (ui.vocabSpeakScore.overall >= 80) playPassFanfare();
+        renderMain();
+      },
+      onError: (msg) => {
+        ui.vocabListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Cài đặt & Nhắc lịch
+  document.getElementById('voice-select')?.addEventListener('change', (e) => {
+    zhStorage.updateProfile({ preferredVoiceURI: e.target.value });
+    syncSpeechConfig();
+    updateChromeStats();
+    showToast('Đã đổi giọng đọc Tiếng Trung!');
+  });
+
+  document.getElementById('rate-slider')?.addEventListener('input', (e) => {
+    const val = Number(e.target.value);
+    const lbl = document.getElementById('rate-val');
+    if (lbl) lbl.textContent = `${val.toFixed(2)}x`;
+    zhStorage.updateProfile({ speechRate: val });
+    syncSpeechConfig();
+  });
+
+  document.getElementById('pinyin-toggle-check')?.addEventListener('change', (e) => {
+    zhStorage.updateProfile({ showPinyin: e.target.checked });
+    syncSpeechConfig();
+  });
+
+  document.getElementById('test-voice-btn')?.addEventListener('click', () => {
+    zhSpeechEngine.speak('你好呀！我是林老师，很高兴每天陪你练习中文！');
+  });
+
+  document.getElementById('save-ai-keys-btn')?.addEventListener('click', () => {
+    const openaiApiKey = document.getElementById('openai-key-input')?.value?.trim() || '';
+    const geminiApiKey = document.getElementById('gemini-key-input')?.value?.trim() || '';
+    zhStorage.updateProfile({ openaiApiKey, geminiApiKey });
+    syncSpeechConfig();
+    updateChromeStats();
+    showToast('Đã lưu cài đặt giọng & Gia sư AI Tiếng Trung!');
+  });
+
+  document.getElementById('reminder-enabled')?.addEventListener('change', (e) => {
+    zhStorage.updateReminder({ enabled: e.target.checked });
+  });
+
+  document.getElementById('reminder-time')?.addEventListener('change', (e) => {
+    zhStorage.updateReminder({ time: e.target.value });
+    showToast('Đã cập nhật giờ nhắc học Tiếng Trung!');
+  });
+
+  document.getElementById('enable-notif-btn')?.addEventListener('click', async () => {
+    if (getNotificationPermissionZh() === 'granted') {
+      sendTestNotificationZh();
+      showToast('Đã gửi thử thông báo nhắc học Tiếng Trung!');
+      return;
+    }
+    const perm = await requestNotificationPermissionZh();
+    if (perm === 'granted') {
+      sendTestNotificationZh();
+      showToast('Đã bật thông báo nhắc học hàng ngày!');
+    } else {
+      showToast('Chưa cấp quyền thông báo', 'Chị có thể tải file lịch .ics để nhắc chuẩn trên điện thoại!');
+    }
+    renderMain();
+  });
+
+  document.getElementById('download-ics-btn')?.addEventListener('click', () => {
+    const r = zhStorage.getState().reminder;
+    downloadCalendarICSZh(r.time, r.days);
+    showToast('Đã tải file lịch nhắc Tiếng Trung (.ics)!');
+  });
+
+  document.getElementById('export-progress-btn')?.addEventListener('click', () => {
+    const blob = new Blob([zhStorage.exportJSON()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `huaspeak-tieng-trung-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Đã tải file sao lưu tiến độ Tiếng Trung!');
+  });
+
+  document.getElementById('import-progress-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        zhStorage.importJSON(String(reader.result));
+        syncSpeechConfig();
+        showToast('Khôi phục tiến độ Tiếng Trung thành công!');
+        renderMain();
+      } catch (err) {
+        showToast('Lỗi khôi phục', err.message);
+      }
+    };
+    reader.readAsText(file);
+  });
+}
+
+// ==================== ỦY QUYỀN SỰ KIỆN CLICK TOÀN TRANG ====================
+document.addEventListener('click', (e) => {
+  const peekTarget = e.target.closest('[data-peek-blind="true"]');
+  if (peekTarget && !e.target.closest('button')) {
+    peekTarget.classList.toggle('blind-text-blur');
+    return;
+  }
+
+  const target = e.target.closest('button, [data-tab]');
+  if (!target) return;
+
+  if (target.dataset.tab) {
+    switchTab(target.dataset.tab);
+    return;
+  }
+
+  if (target.dataset.convMode) {
+    zhSpeechEngine.stopSpeaking();
+    zhSpeechEngine.stopListening();
+    ui.convSubMode = target.dataset.convMode;
+    ui.activeScenarioId = null;
+    if (ui.convSubMode !== 'classroom') ui.activeClassId = null;
+    if (ui.convSubMode === 'game') {
+      const unlocked = zhStorage.getState().game?.unlockedStage || 1;
+      ui.gameStageNum = Math.min(ZH_GAME_STAGES.length, unlocked);
+      ui.gameLastResult = null;
+      ui.gameHearts = 3;
+    }
+    renderMain();
+    if (ui.convSubMode === 'listening') {
+      const list = getActiveListeningList();
+      const drill = list[ui.listenIdx % list.length];
+      if (drill) setTimeout(() => zhSpeechEngine.speak(drill.audioText, { rate: 1.0 }), 220);
+    } else if (ui.convSubMode === 'reflex') {
+      const list = getActiveReflexList();
+      const p = list[ui.reflexIdx % list.length];
+      if (p) setTimeout(() => zhSpeechEngine.speak(p.coachAsk), 220);
+    } else if (ui.convSubMode === 'game') {
+      const s = ZH_GAME_STAGES.find((x) => x.stage === ui.gameStageNum);
+      if (s) setTimeout(() => zhSpeechEngine.speak(s.targetText), 240);
+    }
+    return;
+  }
+
+  if (target.dataset.startClass) {
+    startLiveClass(target.dataset.startClass);
+    return;
+  }
+
+  if (target.dataset.listenPack) {
+    zhSpeechEngine.stopSpeaking();
+    ui.listenPack = target.dataset.listenPack;
+    ui.listenIdx = 0;
+    ui.listenRevealLevel = 0;
+    ui.listenPickedIntent = null;
+    ui.listenReplyResult = null;
+    ui.listenRecordingUrl = null;
+    ui.listenFluency = null;
+    ui.listenInterim = '';
+    renderMain();
+    const list = getActiveListeningList();
+    if (list[0]) setTimeout(() => zhSpeechEngine.speak(list[0].audioText, { rate: 1.0 }), 200);
+    return;
+  }
+
+  if (target.dataset.pickListenIntent !== undefined) {
+    const idx = Number(target.dataset.pickListenIntent);
+    const list = getActiveListeningList();
+    const drill = list[ui.listenIdx % list.length];
+    ui.listenPickedIntent = idx;
+    if (drill?.intentOptions?.[idx]?.correct) playUnlockClick();
+    else playFailTone();
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.startScenario) {
+    startScenario(target.dataset.startScenario);
+    return;
+  }
+
+  if (target.dataset.useHint) {
+    handleUserChatSubmit(target.dataset.useHint);
+    return;
+  }
+
+  if (target.dataset.reflexPack) {
+    zhSpeechEngine.stopSpeaking();
+    ui.reflexPack = target.dataset.reflexPack;
+    ui.reflexIdx = 0;
+    ui.reflexResult = null;
+    ui.reflexRecordingUrl = null;
+    ui.reflexInterim = '';
+    renderMain();
+    const list = getActiveReflexList();
+    if (list[0]) setTimeout(() => zhSpeechEngine.speak(list[0].coachAsk), 200);
+    return;
+  }
+
+  if (target.dataset.selectGameStage) {
+    const num = Number(target.dataset.selectGameStage);
+    const unlocked = zhStorage.getState().game?.unlockedStage || 1;
+    if (num <= unlocked) {
+      playUnlockClick();
+      ui.gameStageNum = num;
+      ui.gameLastResult = null;
+      ui.gameHearts = 3;
+      ui.gameInterim = '';
+      renderMain();
+      const s = ZH_GAME_STAGES.find((x) => x.stage === num);
+      if (s) setTimeout(() => zhSpeechEngine.speak(s.targetText), 200);
+    }
+    return;
+  }
+
+  if (target.dataset.openDay) {
+    openLessonModal(Number(target.dataset.openDay));
+    return;
+  }
+
+  if (target.dataset.selectDrill) {
+    ui.activeDrillId = target.dataset.selectDrill;
+    ui.activePhraseIdx = 0;
+    ui.customPhrase = '';
+    ui.studioScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.selectPhrase !== undefined) {
+    ui.activePhraseIdx = Number(target.dataset.selectPhrase);
+    ui.customPhrase = '';
+    ui.studioScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.vocabFilter) {
+    ui.vocabFilter = target.dataset.vocabFilter;
+    ui.vocabCardIdx = 0;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.srsGrade && target.dataset.wordId) {
+    zhStorage.reviewVocab(target.dataset.wordId, target.dataset.srsGrade, ui.vocabSpeakScore?.overall ?? null);
+    ui.vocabCardIdx += 1;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.toggleRday !== undefined) {
+    const dayNum = Number(target.dataset.toggleRday);
+    const cur = new Set(zhStorage.getState().reminder.days);
+    if (cur.has(dayNum)) cur.delete(dayNum);
+    else cur.add(dayNum);
+    zhStorage.updateReminder({ days: [...cur] });
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.speakWord) {
+    zhSpeechEngine.speak(target.dataset.speakWord, { rate: 0.88 });
+    return;
+  }
+
+  if (target.dataset.speakNormal) {
+    zhSpeechEngine.speak(target.dataset.speakNormal);
+    return;
+  }
+
+  if (target.dataset.speakSlow) {
+    zhSpeechEngine.speakSlow(target.dataset.speakSlow);
+    return;
+  }
+
+  if (target.dataset.playRecording) {
+    zhSpeechEngine.playUserRecording(target.dataset.playRecording);
+    return;
+  }
+});
+
+// ==================== KHỞI TẠO ỨNG DỤNG TIẾNG TRUNG ====================
+document.getElementById('close-lesson-modal')?.addEventListener('click', closeLessonModal);
+document.getElementById('lesson-modal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'lesson-modal') closeLessonModal();
+});
+
+zhSpeechEngine.onChange(() => {
+  updateChromeStats();
+  document.querySelectorAll('.coach-stage-card').forEach((card) => {
+    const img = card.querySelector('.coach-stage-img');
+    if (img) {
+      img.src = zhSpeechEngine.isSpeaking ? './assets/coach-lin-speaking.jpg' : './assets/coach-lin-listening.jpg';
+    }
+    card.classList.toggle('is-speaking', zhSpeechEngine.isSpeaking);
+  });
+});
+
+zhStorage.onChange(() => updateChromeStats());
+syncSpeechConfig();
+renderMain();
+startReminderTickerZh(zhStorage, (msg) => showToast('⏰ Nhắc học Tiếng Trung', msg));
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
