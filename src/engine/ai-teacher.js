@@ -1,4 +1,4 @@
-// USpeak Daily — Live AI Online Teacher Engine (Gemini API + Smart Built-in Coach + WPM Fluency Evaluator)
+// USpeak Daily — Live AI Online Teacher Engine + Real-time Vietnamese-to-English Spoken Grammar/Mistake Auto-Corrector
 
 import { generateFreeTalkReply } from '../data/conversations.js';
 
@@ -30,13 +30,148 @@ export function computeFluencyMetrics(transcript, durationMs = 0) {
   return { wordCount, wpm, paceLabel, paceTip };
 }
 
-// Local smart grammar & naturalness teacher correction (works 100% offline with zero API key)
-export function analyzeTeacherCorrectionOffline(userText, suggestedUpgrade = '') {
-  const clean = String(userText || '').trim();
-  const lower = clean.toLowerCase();
+// ==================== BỘ QUY TẮC TỰ ĐỘNG SỬA LỖI NÓI TIẾNG ANH CHO NGƯỜI VIỆT ====================
+const ENGLISH_SPOKEN_RULES = [
+  {
+    type: 'Lỗi dịch Việt-Anh',
+    re: /\b(i|we|they|you)\s+very\s+(like|love|enjoy|want|need|appreciate)\b/gi,
+    replace: '$1 really $2',
+    reasonVi: 'Không đặt "very" trước động từ! Phải dùng "really like / really love / really appreciate".',
+  },
+  {
+    type: 'Thừa động từ to-be',
+    re: /\b(i am|i'm|we are|they are)\s+agree\b/gi,
+    replace: (m, p1) => (p1.toLowerCase().startsWith('i') ? 'I agree' : p1.split(' ')[0] + ' agree'),
+    reasonVi: '"Agree" đã là động từ thường, KHÔNG nói "I am agree" — nói thẳng "I agree" (hoặc "I totally agree")!',
+  },
+  {
+    type: 'Thừa từ nối',
+    re: /\b(because)\b([^,.!?]{2,60}),?\s*\bso\b\s+/gi,
+    replace: '$1$2, ',
+    reasonVi: 'Lỗi kinh điển của người Việt: trong tiếng Anh đã có "Because" thì tuyệt đối KHÔNG thêm "so" ở vế sau!',
+  },
+  {
+    type: 'Thừa từ nối',
+    re: /\b(although|though)\b([^,.!?]{2,60}),?\s*\bbut\b\s+/gi,
+    replace: '$1$2, ',
+    reasonVi: 'Đã dùng "Although / Though" thì KHÔNG dùng thêm "but" ở vế sau — chỉ chọn 1 trong 2!',
+  },
+  {
+    type: 'Thừa giới từ',
+    re: /\bdiscuss\s+about\b/gi,
+    replace: 'discuss',
+    reasonVi: '"Discuss" đã mang nghĩa "thảo luận về", KHÔNG đi kèm "about" — nói thẳng "discuss the plan"!',
+  },
+  {
+    type: 'Thiếu giới từ',
+    re: /\bexplain\s+(me|him|her|us|them)\b/gi,
+    replace: 'explain to $1',
+    reasonVi: 'Phải có "to" trước người nghe: "explain to me" (hoặc "explain the plan to me").',
+  },
+  {
+    type: 'Sai giới từ',
+    re: /\bdepend(s|ed|ing)?\s+of\b/gi,
+    replace: 'depend$1 on',
+    reasonVi: '"Depend" luôn đi với giới từ "on" ("It depends on the budget"), không dùng "of".',
+  },
+  {
+    type: 'Sai giới từ thời gian',
+    re: /\bin\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/gi,
+    replace: 'on $1',
+    reasonVi: 'Trước các thứ trong tuần luôn dùng "on" ("on Monday", "on Friday"), không dùng "in".',
+  },
+  {
+    type: 'Chia động từ',
+    re: /\b(he|she|it)\s+don't\b/gi,
+    replace: "$1 doesn't",
+    reasonVi: 'Chủ ngữ số ít "he / she / it" phải đi với "doesn\'t", không dùng "don\'t".',
+  },
+  {
+    type: 'So sánh hơn thừa "more"',
+    re: /\bmore\s+(better|faster|easier|cheaper|bigger|higher|lower|stronger)\b/gi,
+    replace: 'much $1',
+    reasonVi: '"better / faster / easier" đã ở dạng so sánh hơn rồi — muốn nhấn mạnh phải dùng "much better / way faster"!',
+  },
+  {
+    type: 'Sai cấu trúc Suggest',
+    re: /\bsuggest\s+(you|him|her|them|us)\s+to\b/gi,
+    replace: 'suggest that $1',
+    reasonVi: '"Suggest" không dùng "suggest + người + to V" — hãy nói "suggest that you..." hoặc "suggest V-ing"!',
+  },
+  {
+    type: 'Danh từ không đếm được',
+    re: /\bmany\s+(money|information|feedback|experience|equipment|traffic|advice)\b/gi,
+    replace: 'a lot of $1',
+    reasonVi: 'Money / information / feedback / traffic là danh từ không đếm được — dùng "a lot of" hoặc "much", không dùng "many"!',
+  },
+  {
+    type: 'Cụm hay dùng sai',
+    re: /\blook(ing)?\s+forward\s+to\s+(meet|see|work|hear|talk|visit)\b/gi,
+    replace: (m, p1, p2) => `look${p1 || ''} forward to ${p2.endsWith('e') && p2 !== 'see' ? p2.slice(0, -1) + 'ing' : p2 + 'ing'}`,
+    reasonVi: 'Sau "look forward to" là danh động từ V-ing ("looking forward to meeting / working with you")!',
+  },
+  {
+    type: 'Nhầm -ing / -ed',
+    re: /\b(i am|i'm)\s+(boring|interesting|exciting|tiring)\b/gi,
+    replace: (m, p1, p2) => {
+      const map = { boring: 'bored', interesting: 'interested', exciting: 'excited', tiring: 'tired' };
+      return `${p1} ${map[p2.toLowerCase()] || p2}`;
+    },
+    reasonVi: 'Nói về cảm xúc của bản thân phải dùng đuôi -ED ("I\'m excited / I\'m interested"), đuôi -ING là mô tả sự vật!',
+  },
+  {
+    type: 'Dịch thẳng từ tiếng Việt',
+    re: /\bopen\s+the\s+(light|lights|air conditioner|ac|tv|computer)\b/gi,
+    replace: 'turn on the $1',
+    reasonVi: 'Bật thiết bị điện/đèn trong tiếng Anh dùng "turn on", không dịch thẳng "open"!',
+  },
+  {
+    type: 'Dịch thẳng từ tiếng Việt',
+    re: /\btoo\s+much\s+(expensive|cheap|fast|slow|big|small|busy|hard|difficult)\b/gi,
+    replace: 'way too $1',
+    reasonVi: 'Trước tính từ dùng "way too expensive" hoặc "much too expensive", không dùng "too much expensive".',
+  },
+  {
+    type: 'Cụm từ tự nhiên hơn',
+    re: /\bi\s+have\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+years\s+experience\b/gi,
+    replace: 'I have $1 years of experience',
+    reasonVi: 'Thêm giới từ "of" ("five years of experience") nghe chuẩn xác và tự nhiên hơn hẳn!',
+  },
+];
 
-  let nativeUpgrade = suggestedUpgrade || clean;
-  let whyVi = 'Cách diễn đạt của anh đã rõ ý! Dưới đây là bản tinh chỉnh tự nhiên hơn theo văn phong người Mỹ.';
+// Local smart grammar, spoken-error & naturalness teacher correction (works 100% offline with zero API key)
+export function analyzeTeacherCorrectionOffline(userText, suggestedUpgrade = '') {
+  const original = String(userText || '').trim();
+  let fixed = original;
+  const mistakes = [];
+
+  for (const rule of ENGLISH_SPOKEN_RULES) {
+    rule.re.lastIndex = 0;
+    const match = rule.re.exec(fixed);
+    if (match) {
+      const wrongSnippet = match[0];
+      rule.re.lastIndex = 0;
+      const nextFixed = fixed.replace(rule.re, rule.replace);
+      if (nextFixed !== fixed) {
+        const rightSnippet = wrongSnippet.replace(new RegExp(rule.re.source, 'i'), rule.replace);
+        mistakes.push({
+          type: rule.type,
+          wrong: wrongSnippet,
+          right: rightSnippet,
+          reasonVi: rule.reasonVi,
+        });
+        fixed = nextFixed;
+      }
+    }
+  }
+
+  const lower = fixed.toLowerCase();
+  let nativeUpgrade = suggestedUpgrade || fixed;
+  let whyVi = mistakes.length
+    ? mistakes.length === 1
+      ? mistakes[0].reasonVi
+      : `Cô Emma đã tự động phát hiện & sửa ${mistakes.length} lỗi ngữ pháp tiếng Anh trong câu anh vừa nói!`
+    : 'Cách diễn đạt của anh không sai ngữ pháp! Dưới đây là bản nâng cấp tự nhiên hơn theo văn phong người Mỹ.';
   let keyExpr = '';
 
   if (/\bi am fine\b|\bi'm fine\b/.test(lower)) {
@@ -58,18 +193,21 @@ export function analyzeTeacherCorrectionOffline(userText, suggestedUpgrade = '')
     };
     const m = lower.match(/\bvery (good|nice|happy|big|fast|busy)\b/);
     const replacement = m ? map[m[1]] : 'awesome';
-    nativeUpgrade = suggestedUpgrade || clean.replace(/\bvery (good|nice|happy|big|fast|busy)\b/i, replacement.split(' / ')[0]);
-    whyVi = `Thay cụm "very ${m?.[1]}" bằng "${replacement}" giúp tiếng Anh của anh nghe bản xứ và giàu sức nặng hơn.`;
+    nativeUpgrade = suggestedUpgrade || fixed.replace(/\bvery (good|nice|happy|big|fast|busy)\b/i, replacement.split(' / ')[0]);
+    if (!mistakes.length) {
+      whyVi = `Thay cụm "very ${m?.[1]}" bằng "${replacement}" giúp tiếng Anh của anh nghe bản xứ và giàu sức nặng hơn.`;
+    }
     keyExpr = replacement;
-  } else if (/\bi think\b.*\bso\b|\bbecause\b.*\bso\b/.test(lower)) {
-    nativeUpgrade = suggestedUpgrade || clean.replace(/\bso\b/i, '').replace(/\s+/g, ' ').trim();
-    whyVi = 'Lỗi kinh điển của người Việt: trong tiếng Anh đã dùng "Because" thì KHÔNG dùng thêm "so" ở vế sau!';
-    keyExpr = 'Because A, B (bỏ "so")';
   } else if (/\bi want to\b/.test(lower)) {
-    nativeUpgrade = suggestedUpgrade || clean.replace(/\bi want to\b/i, "I'd love to");
-    whyVi = 'Trong giao tiếp lịch sự kiểu Mỹ, "I\'d love to..." mềm mại và chuyên nghiệp hơn "I want to...".';
+    nativeUpgrade = suggestedUpgrade || fixed.replace(/\bi want to\b/i, "I'd love to");
+    if (!mistakes.length) {
+      whyVi = 'Trong giao tiếp lịch sự kiểu Mỹ, "I\'d love to..." mềm mại và chuyên nghiệp hơn "I want to...".';
+    }
     keyExpr = "I'd love to...";
-  } else if (clean.split(/\s+/).length < 5 && suggestedUpgrade) {
+  } else if (mistakes.length) {
+    nativeUpgrade = fixed;
+    keyExpr = suggestedUpgrade ? suggestedUpgrade.split(/[,.!?—]/)[0].trim() : fixed;
+  } else if (fixed.split(/\s+/).length < 5 && suggestedUpgrade) {
     nativeUpgrade = suggestedUpgrade;
     whyVi = 'Câu anh nói đúng ý nhưng hơi ngắn. Thử mở rộng thêm 1 vế như mẫu bảng trắng để tập giữ hơi nói dài hơn!';
     keyExpr = suggestedUpgrade.split(/[,.!?]/)[0];
@@ -77,13 +215,16 @@ export function analyzeTeacherCorrectionOffline(userText, suggestedUpgrade = '')
     nativeUpgrade = suggestedUpgrade;
     keyExpr = suggestedUpgrade.split(/[,.!?—]/)[0].trim();
   } else {
-    nativeUpgrade = clean;
-    whyVi = 'Câu trả lời rất rõ ràng và tự nhiên! Cứ giữ nhịp tự tin này và nhớ nhấn cao ở từ khóa chính.';
+    nativeUpgrade = fixed;
+    whyVi = 'Không có lỗi ngữ pháp — câu trả lời rất rõ ràng và tự nhiên! Cứ giữ nhịp tự tin này và nhớ nhấn cao ở từ khóa chính.';
     keyExpr = 'Giữ nhịp nhấn trọng âm rõ!';
   }
 
   return {
-    whatYouSaid: clean,
+    whatYouSaid: original,
+    correctedSentence: fixed,
+    hasMistakes: mistakes.length > 0,
+    mistakes,
     nativeUpgrade,
     whyVi,
     keyExpr,
@@ -123,11 +264,15 @@ export async function askLiveAITeacher({
 Current class: ${classTitle}.
 Context: ${roleContext || 'Open 1-on-1 live spoken English conversation.'}
 
+Carefully inspect the student's spoken sentence for grammar, preposition, or Vietnamese-to-English mistakes (e.g. "I very like", "because...so", "discuss about", "in Monday", "he don't", missing articles/prepositions).
+
 Respond STRICTLY as a valid JSON object (no markdown fences) with these exact keys:
 {
   "teacherReplyEn": "Your warm, natural spoken American English response (2-3 short conversational sentences, ending with 1 engaging follow-up question so the student keeps speaking).",
   "teacherReplyVi": "Natural Vietnamese translation of teacherReplyEn.",
-  "nativeUpgrade": "How a confident American native speaker / executive would naturally say what the student just said (1 crisp sentence).",
+  "correctedSentence": "The student's sentence with any grammar or wording mistakes fixed cleanly.",
+  "mistakes": [{"type": "Ngữ pháp / Giới từ / Cách dùng từ", "wrong": "exact wrong phrase", "right": "exact corrected phrase", "reasonVi": "1 concise Vietnamese explanation"}],
+  "nativeUpgrade": "How a confident American executive would naturally say what the student just said (1 crisp sentence).",
   "whyVi": "1-2 short, encouraging Vietnamese sentences explaining what the student did well and why nativeUpgrade sounds more natural.",
   "keyExpr": "1 short golden phrase (3-6 words) from nativeUpgrade to memorize.",
   "nextHints": ["Simple natural reply option", "Executive American reply option"]
@@ -150,7 +295,7 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
           },
         ],
         generationConfig: {
-          temperature: 0.7,
+          temperature: 0.65,
           responseMimeType: 'application/json',
         },
       }),
@@ -163,12 +308,19 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
 
     if (!parsed.teacherReplyEn) throw new Error('Invalid AI payload');
 
+    const aiMistakes = Array.isArray(parsed.mistakes)
+      ? parsed.mistakes.filter((m) => m && m.wrong && m.right)
+      : offlineCorrection.mistakes;
+
     return {
       source: 'gemini',
       teacherReplyEn: parsed.teacherReplyEn,
       teacherReplyVi: parsed.teacherReplyVi || '',
       correction: {
         whatYouSaid: userText,
+        correctedSentence: parsed.correctedSentence || offlineCorrection.correctedSentence,
+        hasMistakes: aiMistakes.length > 0,
+        mistakes: aiMistakes,
         nativeUpgrade: parsed.nativeUpgrade || offlineCorrection.nativeUpgrade,
         whyVi: parsed.whyVi || offlineCorrection.whyVi,
         keyExpr: parsed.keyExpr || offlineCorrection.keyExpr,
@@ -179,7 +331,6 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
       })),
     };
   } catch (_) {
-    // Seamless fallback to smart built-in teacher so the live lesson never breaks
     const offlineReply = generateFreeTalkReply(userText, fallbackTurnIndex);
     return {
       source: 'offline-fallback',

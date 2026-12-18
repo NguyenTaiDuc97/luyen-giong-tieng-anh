@@ -60,15 +60,29 @@ const ui = {
   classSessionWpms: [],
   classSessionTurns: 0,
   // Blind Listening-to-Speaking Trainer state
-  listenPack: 'ev', // ev | work | life | all
+  listenPack: 'ev', // ev | fast | work | life | all
   listenIdx: 0,
   listenRevealLevel: 0, // 0 = blind, 1 = keywords only, 2 = full transcript + linking decode
   listenPickedIntent: null,
   listenListening: false,
   listenInterim: '',
   listenReplyResult: null,
+  listenCorrection: null,
   listenRecordingUrl: null,
   listenFluency: null,
+  // 5-Minute Turbo Speaking Sprint state (3-Speed Shadowing + Blind Clip + Weak-Word Laser Drill)
+  turboStep: 0, // 0 = Speed Shadowing, 1 = Blind Reflex, 2 = Weak-Word Laser Drill
+  turboSeed: 0,
+  turboSpeed: 1.0, // 0.82 | 1.0 | 1.15
+  turboListening: false,
+  turboInterim: '',
+  turboShadowScore: null,
+  turboBlindResult: null,
+  turboBlindCorrection: null,
+  turboWeakIdx: 0,
+  turboWeakCleared: [],
+  turboWeakScore: null,
+  turboRecordingUrl: null,
   // Speaking Reflex Gym state
   reflexPack: 'ev', // ev | work | life | all
   reflexIdx: 0,
@@ -108,6 +122,78 @@ function esc(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+// Reusable Red -> Green English spoken error & naturalness correction card
+function renderEnglishCorrectionBlock(correction, { dark = false, id = '' } = {}) {
+  if (!correction) return '';
+  const hasErr = Boolean(correction.hasMistakes && correction.mistakes?.length);
+  const mistakesHtml = hasErr
+    ? `
+      <div class="en-mistake-list">
+        ${correction.mistakes
+          .map(
+            (m) => `
+          <div class="en-mistake-item">
+            <div class="en-diff-row">
+              <span class="en-error-type">${esc(m.type || 'Sửa lỗi')}</span>
+              <span class="en-wrong-pill">${esc(m.wrong)}</span>
+              <span style="font-weight:700;">→</span>
+              <span class="en-right-pill">${esc(m.right)}</span>
+            </div>
+            <div class="en-mistake-reason">💡 ${esc(m.reasonVi)}</div>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `
+    : '';
+
+  const speakTarget = correction.nativeUpgrade || correction.correctedSentence || correction.whatYouSaid;
+
+  if (dark) {
+    return `
+      <div class="whiteboard-diff" ${id ? `id="${esc(id)}"` : ''}>
+        <div class="wb-said">📝 <strong>Anh vừa nói:</strong> "${esc(correction.whatYouSaid)}"</div>
+        ${
+          hasErr
+            ? `<div style="font-size:13px; font-weight:700; color:#fca5a5;">🔎 Phát hiện ${correction.mistakes.length} lỗi ngữ pháp / cách diễn đạt — Cô Emma sửa ngay:</div>`
+            : `<div style="font-size:13px; font-weight:700; color:#86efac;">✓ Không có lỗi ngữ pháp!</div>`
+        }
+        ${mistakesHtml}
+        <div class="wb-upgrade">
+          ${hasErr ? '✅ Câu chuẩn Mỹ sau khi sửa:' : '✨ Cô Emma nâng cấp chuẩn Mỹ:'} "${esc(speakTarget)}"
+        </div>
+        ${!hasErr && correction.whyVi ? `<div style="font-size:12.5px; color:rgba(255,255,255,0.9);">💡 ${esc(correction.whyVi)}</div>` : ''}
+        ${
+          correction.keyExpr
+            ? `<div style="font-size:12px; color:#ffb49e;">🔑 Cụm vàng: <strong>${esc(correction.keyExpr)}</strong></div>`
+            : ''
+        }
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(speakTarget)}">🔊 Nghe câu Cô sửa</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(speakTarget)}">🐢 Chậm</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="en-correction-card ${hasErr ? 'has-errors' : 'clean'}" ${id ? `id="${esc(id)}"` : ''}>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong style="color:${hasErr ? '#b91c1c' : 'var(--good-700)'}; font-size:13.5px;">
+          ${hasErr ? `✏️ Sửa ${correction.mistakes.length} lỗi ngữ pháp / cách nói:` : '✓ Không có lỗi ngữ pháp — Gợi ý nói chuẩn Mỹ hơn:'}
+        </strong>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px;" data-speak-normal="${esc(speakTarget)}">🔊 Nghe câu đúng</button>
+      </div>
+      ${mistakesHtml}
+      <div style="font-weight:700; font-size:15px; color:var(--navy-900);">
+        ${hasErr ? '✅ Câu đúng: ' : '✨ '}"${esc(speakTarget)}"
+      </div>
+      ${!hasErr && correction.whyVi ? `<span style="font-size:12.5px; color:var(--ink-secondary);">💡 ${esc(correction.whyVi)}</span>` : ''}
+    </div>
+  `;
 }
 
 function showToast(title, body = '') {
@@ -993,19 +1079,14 @@ function renderLiveClassroom() {
       ${
         ui.classLastCorrection
           ? `
-            <div class="whiteboard-diff" id="wb-live-feedback">
-              <div class="wb-said">📝 <strong>Anh vừa nói:</strong> "${esc(ui.classLastCorrection.whatYouSaid)}"</div>
-              <div class="wb-upgrade">✨ Cô Emma gợi ý tự nhiên hơn: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
-              <div style="font-size:12.5px; color:rgba(255,255,255,0.84);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
-              ${
-                ui.classLastFluency?.wpm
-                  ? `<div style="font-size:12px; color:#fde68a;">⏱ Tốc độ nói: <strong>${ui.classLastFluency.wpm} từ/phút</strong> — ${esc(ui.classLastFluency.paceLabel)}</div>`
-                  : ''
-              }
-              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
-                <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">Sang Phần 2: Cô giảng Bảng trắng →</button>
-              </div>
+            ${renderEnglishCorrectionBlock(ui.classLastCorrection, { dark: true, id: 'wb-live-feedback' })}
+            ${
+              ui.classLastFluency?.wpm
+                ? `<div style="font-size:12px; color:#fde68a;">⏱ Tốc độ nói: <strong>${ui.classLastFluency.wpm} từ/phút</strong> — ${esc(ui.classLastFluency.paceLabel)}</div>`
+                : ''
+            }
+            <div style="display:flex; justify-content:flex-end;">
+              <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">Sang Phần 2: Cô giảng Bảng trắng →</button>
             </div>
           `
           : `
@@ -1109,29 +1190,16 @@ function renderLiveClassroom() {
           ? `<div class="whiteboard-diff">⏳ <strong>Cô Emma đang lắng nghe & ghi nhận xét lên bảng trắng...</strong></div>`
           : ui.classLastCorrection
             ? `
-              <div class="whiteboard-diff" id="wb-live-feedback">
-                <div class="wb-said">📝 <strong>Anh vừa nói:</strong> "${esc(ui.classLastCorrection.whatYouSaid)}"</div>
-                <div class="wb-upgrade">✨ Cô Emma sửa thành chuẩn Mỹ: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
-                <div style="font-size:12.5px; color:rgba(255,255,255,0.88);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
-                ${
-                  ui.classLastCorrection.keyExpr
-                    ? `<div style="font-size:12px; color:#ffb49e;">🔑 Cụm vàng: <strong>${esc(ui.classLastCorrection.keyExpr)}</strong></div>`
-                    : ''
-                }
-                ${
-                  ui.classLastFluency?.wpm
-                    ? `<div style="font-size:12px; color:#fde68a;">⏱ Nhịp nói: <strong>${ui.classLastFluency.wpm} từ/phút</strong> (${esc(ui.classLastFluency.paceLabel)})</div>`
-                    : ''
-                }
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                  <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(ui.classLastCorrection.nativeUpgrade)}">🐢 Chậm</button>
-                </div>
-              </div>
+              ${renderEnglishCorrectionBlock(ui.classLastCorrection, { dark: true, id: 'wb-live-feedback' })}
+              ${
+                ui.classLastFluency?.wpm
+                  ? `<div style="font-size:12px; color:#fde68a;">⏱ Nhịp nói: <strong>${ui.classLastFluency.wpm} từ/phút</strong> (${esc(ui.classLastFluency.paceLabel)})</div>`
+                  : ''
+              }
             `
             : `
               <div class="whiteboard-diff">
-                <span>🎙 Hãy bật Micro nói tự nhiên theo ý anh. Ngay sau mỗi câu anh nói, Cô Emma sẽ viết bản <strong>Sửa chuẩn Mỹ</strong> lên đúng ô này!</span>
+                <span>🎙 Hãy bật Micro nói tự nhiên theo ý anh. Ngay sau mỗi câu anh nói, Cô Emma sẽ <strong>tự động soát lỗi ngữ pháp & viết bản Sửa chuẩn Mỹ</strong> lên đúng ô này!</span>
               </div>
             `
       }
@@ -1328,11 +1396,14 @@ function renderBlindListeningView() {
   const curNum = (ui.listenIdx % list.length) + 1;
   const revealedFull = ui.listenRevealLevel >= 2 || Boolean(ui.listenReplyResult);
 
+  const countPack = (p) => LISTENING_DRILLS.filter((d) => d.pack === p).length;
+
   return `
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.listenPack === 'ev' ? 'active' : ''}" data-listen-pack="ev">⚡ Giám đốc & Xe điện (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Họp & Công sở (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">☕ Đời sống & Đối tác (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'ev' ? 'active' : ''}" data-listen-pack="ev">⚡ Giám đốc & EV (${countPack('ev')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'fast' ? 'active' : ''}" data-listen-pack="fast">🇺🇸 Nói lướt Mỹ (${countPack('fast')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Họp & Công sở (${countPack('work')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">☕ Đời sống & VIP (${countPack('life')})</button>
       <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${LISTENING_DRILLS.length})</button>
     </div>
 
@@ -1449,7 +1520,7 @@ function renderBlindListeningView() {
                     ? ui.listenInterim
                       ? `Đang nghe câu trả lời của anh: "${esc(ui.listenInterim)}"`
                       : 'Đang lắng nghe... Trả lời tự nhiên câu anh vừa nghe được!'
-                    : 'Chỉ cần hiểu đại ý là bật Micro đáp lại ngay — sau khi đáp, app sẽ giải mã chỗ người Mỹ nối âm!'
+                    : 'Chỉ cần hiểu đại ý là bật Micro đáp lại ngay — sau khi đáp, app sẽ giải mã chỗ người Mỹ nối âm & sửa lỗi ngữ pháp!'
                 }
               </p>
             </div>
@@ -1499,6 +1570,8 @@ function renderBlindListeningView() {
                 }
               </div>
 
+              ${renderEnglishCorrectionBlock(ui.listenCorrection, { dark: false, id: 'listen-correction-box' })}
+
               <div class="reflex-models-grid">
                 ${drill.modelReplies
                   .map(
@@ -1526,6 +1599,285 @@ function renderBlindListeningView() {
   `;
 }
 
+// ==================== CHẾ ĐỘ HỌC NHANH CẢI TIẾN: TĂNG TỐC 5 PHÚT (3 BƯỚC) ====================
+const TURBO_SHADOW_CHUNKS = [
+  {
+    text: "Let's touch base tomorrow so we're all on the same page.",
+    ipa: '/lets tʌtʃ beɪs təˈmɔːr.oʊ soʊ wɪr ɔːl ɑːn ðə seɪm peɪdʒ/',
+    vi: 'Ngày mai mình cập nhật nhanh để cả nhóm cùng thống nhất một hướng nhé.',
+    tip: 'Nối mượt "touch-base" và "all-on-the-same-page" thành 2 nhịp liền hơi.',
+  },
+  {
+    text: 'Ultra-fast charging is a total game changer for commercial fleets.',
+    ipa: '/ˈʌl.trə fæst ˈtʃɑːr.dʒɪŋ ɪz ə ˈtoʊ.t̬əl ˈɡeɪm ˌtʃeɪn.dʒɚ fɔːr kəˈmɝː.ʃəl fliːts/',
+    vi: 'Sạc siêu nhanh thực sự thay đổi hoàn toàn cuộc chơi cho các đội xe thương mại.',
+    tip: 'Nhấn mạnh "game changer" và bật rõ âm /s/ cuối ở "fleets".',
+  },
+  {
+    text: 'I hear your budget target, and we can unlock a higher discount tier at fifty units.',
+    ipa: '/aɪ hɪr jʊr ˈbʌdʒ.ɪt ˈtɑːr.ɡɪt ænd wiː kæn ʌnˈlɑːk ə ˈhaɪ.ɚ ˈdɪs.kaʊnt tɪr æt ˈfɪf.ti ˈjuː.nɪts/',
+    vi: 'Tôi hiểu mục tiêu ngân sách của anh, và mình có thể mở bậc chiết khấu cao hơn ở mức 50 xe.',
+    tip: 'Đọc liền cụm "unlock-a-higher-discount-tier" không ngắt rời từng chữ.',
+  },
+  {
+    text: 'Let me start with the key takeaway: our regional EV sales jumped thirty percent.',
+    ipa: '/let miː stɑːrt wɪð ðə kiː ˈteɪk.ə.weɪ aʊr ˈriː.dʒən.əl ˌiːˈviː seɪlz dʒʌmpt ˈθɝː.t̬i pɚˈsent/',
+    vi: 'Để tôi bắt đầu bằng điểm mấu chốt: doanh số xe điện khu vực tăng 30%.',
+    tip: 'Nghỉ nửa giây sau "takeaway" rồi nhấn mạnh con số "thirty percent".',
+  },
+  {
+    text: 'We take full ownership of this delay and are sending two loaner vehicles today.',
+    ipa: '/wiː teɪk fʊl ˈoʊ.nɚ.ʃɪp ʌv ðɪs dɪˈleɪ ænd ɑːr ˈsen.dɪŋ tuː ˈloʊ.nɚ ˈviː.ə.kəlz təˈdeɪ/',
+    vi: 'Chúng tôi nhận hoàn toàn trách nhiệm về sự chậm trễ này và sẽ gửi 2 xe thay thế ngay hôm nay.',
+    tip: 'Nuốt âm H trong "vehicles" (/ˈviː.ə.kəlz/) và nhấn "full ownership".',
+  },
+];
+
+const DEFAULT_LASER_WORDS = ['vehicle', 'negotiate', 'schedule', 'warranty', 'sustainable', 'entrepreneur'];
+
+function getTurboSprintBundle() {
+  const shadow = TURBO_SHADOW_CHUNKS[ui.turboSeed % TURBO_SHADOW_CHUNKS.length];
+  const fastDrills = LISTENING_DRILLS.filter((d) => d.pack === 'fast' || d.pack === 'ev');
+  const blindDrill = fastDrills[ui.turboSeed % fastDrills.length] || LISTENING_DRILLS[0];
+  const weakList = storage.getTopWeakWords(6).map((w) => w.word);
+  const laserWords = weakList.length >= 3 ? weakList : DEFAULT_LASER_WORDS;
+  return { shadow, blindDrill, laserWords, isPersonalWeak: weakList.length >= 3 };
+}
+
+function renderTurboSprintView() {
+  const { shadow, blindDrill, laserWords, isPersonalWeak } = getTurboSprintBundle();
+  const activeWeakWord = laserWords[ui.turboWeakIdx % laserWords.length] || laserWords[0];
+  const steps = [
+    { idx: 0, title: 'Phút 1–2 · Shadowing 3 Tốc Độ', sub: '0.82x → 1.0x → 1.15x (Khớp cơ miệng)' },
+    { idx: 1, title: 'Phút 3 · Nghe Ẩn Chữ Nói Lướt', sub: 'Bỏ phụ đề → Bật đáp + Sửa lỗi' },
+    { idx: 2, title: 'Phút 4–5 · Diệt Từ Yếu Laser', sub: isPersonalWeak ? 'Từ chính anh hay đọc sai' : '6 từ Giám đốc EV hay đọc nhầm' },
+  ];
+
+  let stepBody = '';
+
+  if (ui.turboStep === 0) {
+    stepBody = `
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.turboListening,
+            badgeText: `🚀 Shadowing ${ui.turboSpeed.toFixed(2)}x · Nói đuổi theo Cô Emma`,
+          })}
+          <div class="coach-tip-box">
+            <strong>🧠 Tại sao Shadowing 3 tốc độ giúp nói nhanh gấp 3 lần?</strong><br />
+            Khi anh tập đọc đuổi theo tốc độ <strong>1.15x</strong> (nhanh hơn bình thường), cơ miệng tự nối âm mượt và khi gặp người Mỹ nói <strong>1.0x</strong> ngoài đời, tai anh sẽ thấy họ nói rất chậm & dễ hiểu!
+          </div>
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="chip chip-coral">Bước 1 · Nhại đuổi 3 tốc độ</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="turbo-shuffle-btn">🔄 Đổi bộ câu mới</button>
+          </div>
+
+          <div class="clickable-sentence" style="font-size:19px; justify-content:flex-start;">
+            ${renderClickableWords(shadow.text, ui.turboShadowScore || null)}
+          </div>
+          <div style="font-family:var(--font-mono); font-size:12.5px; color:var(--navy-800);">${esc(shadow.ipa)}</div>
+          <div style="font-size:13.5px; color:var(--ink-secondary);">${esc(shadow.vi)}</div>
+          <div style="font-size:12.5px; color:var(--coral-600); font-weight:600;">🎯 ${esc(shadow.tip)}</div>
+
+          <div class="speed-ladder">
+            <button type="button" class="btn ${ui.turboSpeed === 0.82 ? 'btn-primary' : 'btn-secondary'} btn-sm" data-turbo-play-speed="0.82">🐢 1. Chậm 0.82x</button>
+            <button type="button" class="btn ${ui.turboSpeed === 1.0 ? 'btn-primary' : 'btn-secondary'} btn-sm" data-turbo-play-speed="1.0">🔊 2. Mỹ thật 1.0x</button>
+            <button type="button" class="btn ${ui.turboSpeed === 1.15 ? 'btn-coral' : 'btn-secondary'} btn-sm" data-turbo-play-speed="1.15">⚡ 3. Vượt tốc 1.15x</button>
+          </div>
+
+          <div class="mic-stage" style="padding:6px 0;">
+            <button type="button" class="mic-btn-main ${ui.turboListening ? 'listening' : ''}" id="turbo-shadow-mic-btn">
+              ${ui.turboListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <canvas id="turbo-waveform" class="waveform-canvas ${ui.turboListening ? '' : 'hidden'}"></canvas>
+            <p class="mic-hint" id="turbo-mic-status">
+              ${ui.turboListening ? (ui.turboInterim ? `Đang nghe: "${esc(ui.turboInterim)}"` : 'Nói liền một hơi theo đúng nhịp Mỹ vừa nghe!') : 'Nghe 0.82x → 1.0x → 1.15x rồi bấm Micro đọc liền mạch để chấm điểm!'}
+            </p>
+          </div>
+
+          <div class="custom-practice-row">
+            <input type="text" id="turbo-shadow-input" class="text-input" placeholder="Hoặc gõ câu để kiểm tra nhanh..." value="${esc(ui.turboInterim)}" />
+            <button type="button" class="btn btn-coral btn-sm" id="turbo-shadow-submit">Chấm →</button>
+          </div>
+
+          ${
+            ui.turboShadowScore
+              ? `
+                <div class="score-panel" id="turbo-shadow-result">
+                  <div class="score-header">
+                    <div class="score-ring ${ui.turboShadowScore.overall >= 80 ? 'good' : 'fair'}">${ui.turboShadowScore.overall}%</div>
+                    <div style="flex:1;">
+                      <strong style="color:var(--navy-900);">Điểm Shadowing: ${ui.turboShadowScore.overall}%</strong>
+                      <div style="font-size:13px; color:var(--ink-secondary);">Nghe được: "${esc(ui.turboShadowScore.bestTranscript)}"</div>
+                    </div>
+                    <button type="button" class="btn btn-coral btn-sm" data-turbo-step="1">Sang Bước 2: Nghe Ẩn Chữ →</button>
+                  </div>
+                </div>
+              `
+              : `<button type="button" class="btn btn-secondary btn-sm" style="align-self:flex-end;" data-turbo-step="1">Sang Bước 2 →</button>`
+          }
+        </div>
+      </div>
+    `;
+  } else if (ui.turboStep === 1) {
+    stepBody = `
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.turboListening,
+            badgeText: ui.turboBlindResult ? '✓ Đã giải mã & sửa lỗi!' : '🎧 Nghe ẩn chữ cấp tốc (Không phụ đề)',
+          })}
+          <div class="blind-audio-shield">
+            <span class="whiteboard-label" style="color:#ffb49e;">Bước 2 · Nghe 1 câu Mỹ nói lướt (Bỏ chữ) → Bật đáp ngay!</span>
+            ${
+              ui.turboBlindResult
+                ? `
+                  <div class="blind-mask-box" style="background:rgba(255,255,255,0.96); color:var(--ink-primary); border-style:solid;">
+                    <strong style="display:block; color:var(--navy-900);">"${esc(blindDrill.audioText)}"</strong>
+                    <span style="font-size:13px; color:var(--ink-secondary);">${esc(blindDrill.viTranscript)}</span>
+                  </div>
+                `
+                : `
+                  <div class="blind-mask-box">
+                    🔒 <strong>Chữ đang ẩn!</strong> Bấm Nghe tốc độ Mỹ thật (1.0x), bắt ý chính rồi bật Micro trả lời luôn trong 5 giây.
+                  </div>
+                `
+            }
+            <div class="audio-controls-row">
+              <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(blindDrill.audioText)}">🔊 Nghe 1.0x</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(blindDrill.audioText)}">🐢 Chậm 0.74x</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+          <span class="chip chip-navy" style="align-self:flex-start;">${esc(blindDrill.packLabel)} · ${esc(blindDrill.speedLabel)}</span>
+          <strong style="font-size:15px; color:var(--navy-900);">🎙 Bật Micro đáp lại tự nhiên (Cô Emma tự soát lỗi ngữ pháp!)</strong>
+
+          <div class="mic-stage" style="padding:6px 0;">
+            <button type="button" class="mic-btn-main ${ui.turboListening ? 'listening' : ''}" id="turbo-blind-mic-btn">
+              ${ui.turboListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <canvas id="turbo-waveform" class="waveform-canvas ${ui.turboListening ? '' : 'hidden'}"></canvas>
+            <p class="mic-hint">
+              ${ui.turboListening ? (ui.turboInterim ? `Đang nghe: "${esc(ui.turboInterim)}"` : 'Trả lời ngay bằng tiếng Anh!') : 'Bấm Micro hoặc gõ câu trả lời — hệ thống tự mở giải mã nối âm & sửa lỗi!'}
+            </p>
+          </div>
+
+          <div class="custom-practice-row">
+            <input type="text" id="turbo-blind-input" class="text-input" placeholder="Hoặc gõ câu trả lời tiếng Anh..." value="${esc(ui.turboInterim)}" />
+            <button type="button" class="btn btn-coral btn-sm" id="turbo-blind-submit">Đáp →</button>
+          </div>
+
+          ${
+            ui.turboBlindResult
+              ? `
+                <div class="coach-tip-box"><strong>🔗 Giải mã nối âm:</strong> ${esc(blindDrill.linkingDecode)}</div>
+                ${renderEnglishCorrectionBlock(ui.turboBlindCorrection, { dark: false, id: 'turbo-blind-correction' })}
+                <button type="button" class="btn btn-coral btn-sm" style="align-self:flex-end;" data-turbo-step="2">Sang Bước 3: Diệt Từ Yếu →</button>
+              `
+              : `<button type="button" class="btn btn-secondary btn-sm" style="align-self:flex-end;" data-turbo-step="2">Sang Bước 3 →</button>`
+          }
+        </div>
+      </div>
+    `;
+  } else {
+    stepBody = `
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.turboListening,
+            badgeText: `🎯 Diệt từ yếu: "${activeWeakWord}"`,
+          })}
+          <div class="coach-tip-box">
+            <strong>🎯 Phương pháp Diệt điểm yếu có chủ đích (Deliberate Practice):</strong><br />
+            Thay vì học dàn trải 100 từ đã biết, chỉ cần sửa dứt điểm đúng 5–6 từ anh hay phát âm sai (≥85%) là giọng Mỹ của anh nghe khác hẳn ngay!
+          </div>
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <strong style="color:var(--navy-900); font-size:15px;">
+              ${isPersonalWeak ? '🎯 Các từ chính anh cần mài giũa:' : '🎯 6 từ Giám đốc EV người Việt hay đọc sai nhất:'}
+            </strong>
+            <span class="chip chip-good">Đã diệt: ${ui.turboWeakCleared.length} / ${laserWords.length}</span>
+          </div>
+
+          <div class="weak-laser-grid">
+            ${laserWords
+              .map((w, i) => {
+                const cleared = ui.turboWeakCleared.includes(w);
+                const active = i === ui.turboWeakIdx % laserWords.length;
+                return `
+                  <button type="button" class="weak-laser-chip ${cleared ? 'cleared' : active ? 'active' : ''}" data-turbo-weak-idx="${i}">
+                    ${cleared ? '✓ ' : ''}${esc(w)}
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+
+          <div style="text-align:center; padding:14px; background:var(--bg-surface); border-radius:var(--radius-sm); border:1px solid var(--border-hairline);">
+            <div style="font-size:28px; font-weight:800; color:var(--navy-900);">${esc(activeWeakWord)}</div>
+            <div style="display:flex; gap:8px; justify-content:center; margin-top:10px;">
+              <button type="button" class="btn btn-coral btn-sm" data-speak-word="${esc(activeWeakWord)}">🔊 Nghe giọng Mỹ chuẩn</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(activeWeakWord)}">🐢 Nghe chậm</button>
+            </div>
+          </div>
+
+          <div class="mic-stage" style="padding:4px 0;">
+            <button type="button" class="mic-btn-main ${ui.turboListening ? 'listening' : ''}" id="turbo-weak-mic-btn">
+              ${ui.turboListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <p class="mic-hint">Đọc to rõ từ "${esc(activeWeakWord)}" đạt ≥ 85% để diệt xanh từ này!</p>
+          </div>
+
+          ${
+            ui.turboWeakScore
+              ? `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; border-radius:10px; background:${ui.turboWeakScore.overall >= 85 ? 'var(--good-100)' : 'var(--fair-100)'};">
+                  <strong>${ui.turboWeakScore.overall >= 85 ? `🎉 Chuẩn Mỹ (${ui.turboWeakScore.overall}%) — Đã diệt xong "${esc(activeWeakWord)}"!` : `💪 Đạt ${ui.turboWeakScore.overall}% — Nghe lại rồi đọc rõ thêm chút nữa nhé!`}</strong>
+                  <button type="button" class="btn btn-primary btn-sm" id="turbo-next-weak-btn">Từ tiếp →</button>
+                </div>
+              `
+              : ''
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <section class="card" style="display:flex; flex-direction:column; gap:16px;" id="turbo-sprint-view">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <span class="eyebrow" style="margin:0;">Phương pháp Học nhanh Cải tiến · 5 Phút/Ngày Hiệu quả Gấp 3</span>
+          <h2 style="font-size:20px; color:var(--navy-900); margin-top:2px;">🚀 Chuỗi Tăng Tốc 5 Phút (Shadowing + Nghe Ẩn Chữ + Diệt Từ Yếu)</h2>
+        </div>
+        <span class="chip chip-coral">+60 XP / Chuỗi</span>
+      </div>
+
+      <div class="turbo-steps-grid">
+        ${steps
+          .map(
+            (s) => `
+          <button type="button" class="turbo-step-pill ${ui.turboStep === s.idx ? 'active' : ui.turboStep > s.idx ? 'done' : ''}" data-turbo-step="${s.idx}">
+            <strong style="font-size:13.5px; color:var(--navy-900);">${ui.turboStep > s.idx ? '✓ ' : ''}${esc(s.title)}</strong>
+            <span style="font-size:12px; color:var(--ink-secondary);">${esc(s.sub)}</span>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      ${stepBody}
+    </section>
+  `;
+}
+
 function renderConversationView() {
   const st = storage.getState();
   const spokenToday = st.stats.todaySpokenTurns || 0;
@@ -1535,9 +1887,9 @@ function renderConversationView() {
     return `
       <div class="page-header">
         <div>
-          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Luyện Nghe Hiểu & Nói Phản Xạ</span>
+          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Lộ trình 60 ngày · Học nhanh 5 phút</span>
           <h1>Học & Giao tiếp trực tiếp cùng Cô Emma</h1>
-          <p class="page-sub">Vào lớp 1–1 có Cô giảng bảng trắng, hoặc tập <strong>Nghe → Trả lời (Ẩn chữ)</strong> để phá thói quen phụ thuộc đọc phụ đề và bật phản xạ nghe-nói thật.</p>
+          <p class="page-sub">Bấm <strong>🚀 Tăng tốc 5 phút</strong> để học nhanh bằng Shadowing 3 tốc độ + Diệt từ yếu, vào <strong>10 Lớp 1–1</strong> tự động sửa lỗi ngữ pháp, hoặc tập <strong>30 bài Nghe bỏ chữ</strong>.</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <span class="chip chip-coral" style="padding:7px 14px; font-size:13px;">🎙 Hôm nay: ${spokenToday} / ${spokenGoal} câu</span>
@@ -1548,8 +1900,11 @@ function renderConversationView() {
         <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
           🎓 Lớp Online 1–1 (${LIVE_CLASSES.length})
         </button>
+        <button type="button" class="mode-pill ${ui.convSubMode === 'turbo' ? 'active' : ''}" data-conv-mode="turbo">
+          🚀 Tăng tốc 5 phút
+        </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
-          🎧 Nghe → Trả lời (Bỏ chữ)
+          🎧 Nghe → Trả lời (${LISTENING_DRILLS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
           📞 Gọi & Nhập vai (${CONVERSATION_SCENARIOS.length})
@@ -1565,13 +1920,15 @@ function renderConversationView() {
       ${
         ui.convSubMode === 'classroom'
           ? renderLiveClassroom()
-          : ui.convSubMode === 'listening'
-            ? renderBlindListeningView()
-            : ui.convSubMode === 'reflex'
-              ? renderReflexGym()
-              : ui.convSubMode === 'game'
-                ? renderSpeakGame()
-                : `
+          : ui.convSubMode === 'turbo'
+            ? renderTurboSprintView()
+            : ui.convSubMode === 'listening'
+              ? renderBlindListeningView()
+              : ui.convSubMode === 'reflex'
+                ? renderReflexGym()
+                : ui.convSubMode === 'game'
+                  ? renderSpeakGame()
+                  : `
             <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
               ${renderCoachStage({
                 captionEn: "Hey there! Ready to speak English out loud today? Let's jump on a quick voice chat — no pressure, just natural conversation!",
@@ -2798,6 +3155,7 @@ function evaluateListeningReply(spokenText, { recordingUrl = null, durationMs = 
   const evalScore = scoreOpenSpeech(text, drill.modelReplies);
   const fluency = computeFluencyMetrics(text, durationMs);
   ui.listenReplyResult = evalScore;
+  ui.listenCorrection = analyzeTeacherCorrectionOffline(text, drill.modelReplies[0] || '');
   ui.listenRecordingUrl = recordingUrl;
   ui.listenFluency = fluency;
   ui.listenRevealLevel = 2; // Auto-reveal full transcript + linking decoder AFTER user replies!
@@ -2821,6 +3179,7 @@ function goListeningDrill(delta) {
   ui.listenRevealLevel = 0;
   ui.listenPickedIntent = null;
   ui.listenReplyResult = null;
+  ui.listenCorrection = null;
   ui.listenRecordingUrl = null;
   ui.listenFluency = null;
   ui.listenInterim = '';
@@ -2866,6 +3225,145 @@ function switchTab(nextTab) {
 }
 
 function bindViewSpecificHandlers() {
+  // 5-Minute Turbo Speaking Sprint handlers
+  document.getElementById('turbo-shuffle-btn')?.addEventListener('click', () => {
+    speechEngine.stopSpeaking();
+    ui.turboSeed += 1;
+    ui.turboShadowScore = null;
+    ui.turboBlindResult = null;
+    ui.turboBlindCorrection = null;
+    ui.turboInterim = '';
+    renderMain();
+    const { shadow } = getTurboSprintBundle();
+    setTimeout(() => speechEngine.speak(shadow.text, { rate: ui.turboSpeed }), 180);
+  });
+
+  const gradeTurboShadow = (transcript, alternatives = []) => {
+    const { shadow } = getTurboSprintBundle();
+    const res = scorePronunciation(shadow.text, transcript, alternatives);
+    storage.recordWeakWords(res);
+    ui.turboShadowScore = res;
+    ui.turboInterim = '';
+    storage.recordActivity({ xp: 20, minutes: 1.5, spokenTurns: 1, score: res.overall, label: 'Turbo Shadowing' });
+    if (res.overall >= 75) playPassFanfare();
+    renderMain();
+  };
+
+  document.getElementById('turbo-shadow-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('turbo-shadow-input')?.value?.trim();
+    if (val) gradeTurboShadow(val, [val]);
+  });
+
+  document.getElementById('turbo-shadow-mic-btn')?.addEventListener('click', async () => {
+    if (ui.turboListening) {
+      speechEngine.stopListening();
+      ui.turboListening = false;
+      renderMain();
+      return;
+    }
+    ui.turboListening = true;
+    ui.turboInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('turbo-waveform'),
+      onInterim: (txt) => {
+        ui.turboInterim = txt;
+        const stEl = document.getElementById('turbo-mic-status');
+        if (stEl) stEl.textContent = `Đang nghe: "${txt}"`;
+      },
+      onResult: ({ transcript, alternatives }) => {
+        ui.turboListening = false;
+        gradeTurboShadow(transcript, alternatives);
+      },
+      onError: (msg) => {
+        ui.turboListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  const gradeTurboBlind = (transcript) => {
+    const { blindDrill } = getTurboSprintBundle();
+    ui.turboBlindResult = scoreOpenSpeech(transcript, blindDrill.modelReplies);
+    ui.turboBlindCorrection = analyzeTeacherCorrectionOffline(transcript, blindDrill.modelReplies[0] || '');
+    ui.turboInterim = '';
+    storage.recordActivity({ xp: 20, minutes: 1.5, spokenTurns: 1, score: ui.turboBlindResult.overall, label: 'Turbo Blind Reflex' });
+    playPassFanfare();
+    renderMain();
+  };
+
+  document.getElementById('turbo-blind-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('turbo-blind-input')?.value?.trim();
+    if (val) gradeTurboBlind(val);
+  });
+
+  document.getElementById('turbo-blind-mic-btn')?.addEventListener('click', async () => {
+    if (ui.turboListening) {
+      speechEngine.stopListening();
+      ui.turboListening = false;
+      renderMain();
+      return;
+    }
+    ui.turboListening = true;
+    ui.turboInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('turbo-waveform'),
+      onInterim: (txt) => {
+        ui.turboInterim = txt;
+      },
+      onResult: ({ transcript }) => {
+        ui.turboListening = false;
+        gradeTurboBlind(transcript);
+      },
+      onError: (msg) => {
+        ui.turboListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  document.getElementById('turbo-weak-mic-btn')?.addEventListener('click', async () => {
+    if (ui.turboListening) {
+      speechEngine.stopListening();
+      ui.turboListening = false;
+      renderMain();
+      return;
+    }
+    const { laserWords } = getTurboSprintBundle();
+    const targetWord = laserWords[ui.turboWeakIdx % laserWords.length];
+    ui.turboListening = true;
+    renderMain();
+    await speechEngine.startListening({
+      onResult: ({ transcript, alternatives }) => {
+        ui.turboListening = false;
+        const res = scorePronunciation(targetWord, transcript, alternatives);
+        ui.turboWeakScore = res;
+        if (res.overall >= 85 && !ui.turboWeakCleared.includes(targetWord)) {
+          ui.turboWeakCleared.push(targetWord);
+          playPassFanfare();
+        }
+        storage.recordActivity({ xp: 15, minutes: 0.5, spokenTurns: 1, score: res.overall, label: `Laser Word ${targetWord}` });
+        renderMain();
+      },
+      onError: (msg) => {
+        ui.turboListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  document.getElementById('turbo-next-weak-btn')?.addEventListener('click', () => {
+    const { laserWords } = getTurboSprintBundle();
+    ui.turboWeakIdx = (ui.turboWeakIdx + 1) % laserWords.length;
+    ui.turboWeakScore = null;
+    renderMain();
+    speechEngine.speak(laserWords[ui.turboWeakIdx], { rate: 0.9, conversational: false });
+  });
+
   // Blind Listening-to-Speaking Trainer handlers
   document.getElementById('listen-prev-btn')?.addEventListener('click', () => goListeningDrill(-1));
   document.getElementById('listen-next-btn')?.addEventListener('click', () => goListeningDrill(1));
@@ -3492,13 +3990,14 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Speaking Hub sub-modes (Classroom vs Blind Listening vs Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
+  // Speaking Hub sub-modes (Classroom vs Turbo Sprint vs Blind Listening vs Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
   if (target.dataset.convMode) {
     speechEngine.stopSpeaking();
     speechEngine.stopListening();
     ui.convSubMode = target.dataset.convMode;
     ui.reflexListening = false;
     ui.listenListening = false;
+    ui.turboListening = false;
     ui.gameListening = false;
     ui.classListening = false;
     if (ui.convSubMode !== 'classroom') {
@@ -3511,7 +4010,10 @@ document.addEventListener('click', async (e) => {
       ui.gameHearts = 3;
     }
     renderMain();
-    if (ui.convSubMode === 'listening') {
+    if (ui.convSubMode === 'turbo') {
+      const { shadow } = getTurboSprintBundle();
+      if (shadow) setTimeout(() => speechEngine.speak(shadow.text, { rate: ui.turboSpeed }), 220);
+    } else if (ui.convSubMode === 'listening') {
       const list = getActiveListeningList();
       const drill = list[ui.listenIdx % list.length];
       if (drill) setTimeout(() => speechEngine.speak(drill.audioText, { rate: 1.0 }), 220);
@@ -3526,6 +4028,38 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  if (target.dataset.turboStep !== undefined) {
+    speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    ui.turboStep = Number(target.dataset.turboStep);
+    ui.turboListening = false;
+    ui.turboInterim = '';
+    renderMain();
+    const { shadow, blindDrill, laserWords } = getTurboSprintBundle();
+    if (ui.turboStep === 0 && shadow) setTimeout(() => speechEngine.speak(shadow.text, { rate: ui.turboSpeed }), 200);
+    else if (ui.turboStep === 1 && blindDrill) setTimeout(() => speechEngine.speak(blindDrill.audioText, { rate: 1.0 }), 200);
+    else if (ui.turboStep === 2 && laserWords[0]) setTimeout(() => speechEngine.speak(laserWords[ui.turboWeakIdx % laserWords.length], { rate: 0.9, conversational: false }), 200);
+    return;
+  }
+
+  if (target.dataset.turboPlaySpeed) {
+    ui.turboSpeed = Number(target.dataset.turboPlaySpeed) || 1.0;
+    const { shadow } = getTurboSprintBundle();
+    renderMain();
+    if (shadow) speechEngine.speak(shadow.text, { rate: ui.turboSpeed });
+    return;
+  }
+
+  if (target.dataset.turboWeakIdx !== undefined) {
+    ui.turboWeakIdx = Number(target.dataset.turboWeakIdx);
+    ui.turboWeakScore = null;
+    renderMain();
+    const { laserWords } = getTurboSprintBundle();
+    const w = laserWords[ui.turboWeakIdx % laserWords.length];
+    if (w) speechEngine.speak(w, { rate: 0.9, conversational: false });
+    return;
+  }
+
   if (target.dataset.listenPack) {
     speechEngine.stopSpeaking();
     ui.listenPack = target.dataset.listenPack;
@@ -3533,6 +4067,7 @@ document.addEventListener('click', async (e) => {
     ui.listenRevealLevel = 0;
     ui.listenPickedIntent = null;
     ui.listenReplyResult = null;
+    ui.listenCorrection = null;
     ui.listenRecordingUrl = null;
     ui.listenFluency = null;
     ui.listenInterim = '';

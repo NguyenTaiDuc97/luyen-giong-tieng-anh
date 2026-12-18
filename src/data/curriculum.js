@@ -1,5 +1,7 @@
-// USpeak Daily — Lộ trình 28 ngày luyện phát âm chuẩn Mỹ & giao tiếp mỗi ngày
+// USpeak Daily — Lộ trình 60 ngày luyện phát âm chuẩn Mỹ & giao tiếp mỗi ngày (300 từ vựng cốt lõi)
 // Được thiết kế đặc biệt cho người Việt (khắc phục âm cuối, /θ/ /ð/, Flap-T, âm /r/ kiểu Mỹ, nối âm & ngữ điệu)
+
+import { EXPANDED_WEEKS } from './curriculum-expansion.js';
 
 export const PHONEME_DRILLS = [
   {
@@ -1105,6 +1107,7 @@ export const ROADMAP_WEEKS = [
       },
     ],
   },
+  ...EXPANDED_WEEKS,
 ];
 
 // Flatten helper for easy access
