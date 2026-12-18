@@ -17,6 +17,7 @@ import {
 } from './engine/reminders-zh.js';
 import {
   computeMandarinFluency,
+  analyzeAndCorrectMandarin,
   offlineMandarinCorrection,
   askGeminiMandarinTeacher,
 } from './engine/ai-teacher-zh.js';
@@ -59,6 +60,7 @@ const ui = {
   listenListening: false,
   listenInterim: '',
   listenReplyResult: null,
+  listenCorrection: null,
   listenRecordingUrl: null,
   listenFluency: null,
 
@@ -77,6 +79,7 @@ const ui = {
   reflexListening: false,
   reflexInterim: '',
   reflexResult: null,
+  reflexCorrection: null,
   reflexRecordingUrl: null,
 
   // Game Nói chuẩn qua màn
@@ -94,6 +97,7 @@ const ui = {
   studioListening: false,
   studioInterim: '',
   studioScore: null,
+  studioCorrection: null,
   studioRecordingUrl: null,
 
   // Từ vựng SRS
@@ -209,6 +213,115 @@ function renderWordScoreStrip(wordResults = []) {
           <span class="zh-hanzi" style="font-size:18px;">${esc(w.word)}</span>
           <small>${w.score}%</small>
         </button>
+      `
+        )
+        .join('')}
+    </div>
+  `;
+}
+
+// Hiển thị bảng sửa lỗi chính tả chữ Hán / lượng từ / ngữ pháp (Gạch đỏ -> Sửa xanh)
+function renderMandarinCorrectionBlock(correction, { dark = false, id = '' } = {}) {
+  if (!correction) return '';
+  const hasErr = Boolean(correction.hasMistakes && correction.mistakes?.length);
+  const mistakesHtml = hasErr
+    ? `
+      <div class="zh-mistake-list">
+        ${correction.mistakes
+          .map(
+            (m) => `
+          <div class="zh-mistake-item">
+            <div class="zh-diff-row">
+              <span class="zh-error-type">${esc(m.type || 'Sửa lỗi')}</span>
+              <span class="zh-wrong-pill">${esc(m.wrong)}</span>
+              <span style="font-weight:700;">→</span>
+              <span class="zh-right-pill">${esc(m.right)}</span>
+            </div>
+            <div class="zh-mistake-reason">💡 ${esc(m.reasonVi)}</div>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `
+    : '';
+
+  const speakTarget = correction.correctedSentence || correction.nativeUpgrade || correction.whatYouSaid;
+
+  if (dark) {
+    return `
+      <div class="whiteboard-diff" ${id ? `id="${esc(id)}"` : ''}>
+        <div class="wb-said">📝 <strong>Chị vừa nói:</strong> <span class="zh-hanzi">"${esc(correction.whatYouSaid)}"</span></div>
+        ${
+          hasErr
+            ? `<div style="font-size:13px; font-weight:700; color:#fca5a5;">🔎 Phát hiện ${correction.mistakes.length} lỗi chính tả / cách nói — Cô Linh sửa ngay:</div>`
+            : `<div style="font-size:13px; font-weight:700; color:#86efac;">✓ Không có lỗi chính tả hay ngữ pháp!</div>`
+        }
+        ${mistakesHtml}
+        <div class="wb-upgrade zh-hanzi">
+          ${hasErr ? '✅ Câu đúng sau khi sửa:' : '✨ Cách nói chuẩn Trung Quốc hơn:'} "${esc(correction.nativeUpgrade)}"
+        </div>
+        ${correction.nativePinyin ? `<div class="zh-pinyin" style="color:#ffd5c8;">${esc(correction.nativePinyin)}</div>` : ''}
+        ${
+          correction.bonusNative
+            ? `
+              <div style="font-size:12.5px; color:#fde68a;">
+                🌟 Gợi ý nâng cấp khẩu ngữ bản xứ: <strong class="zh-hanzi">"${esc(correction.bonusNative.hanzi)}"</strong>
+              </div>
+            `
+            : ''
+        }
+        ${!hasErr && correction.whyVi ? `<div style="font-size:12.5px; color:rgba(255,255,255,0.9);">💡 ${esc(correction.whyVi)}</div>` : ''}
+        ${
+          correction.keyExpr
+            ? `<div style="font-size:12px; color:#fde68a;">🔑 Ghi nhớ: <strong>${esc(correction.keyExpr)}</strong></div>`
+            : ''
+        }
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(speakTarget)}">🔊 Nghe câu đúng</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(speakTarget)}">🐢 Nghe chậm</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="zh-correction-card ${hasErr ? 'has-errors' : 'clean'}" ${id ? `id="${esc(id)}"` : ''}>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong style="color:${hasErr ? '#b91c1c' : 'var(--good-700)'}; font-size:13.5px;">
+          ${hasErr ? `✏️ Sửa ${correction.mistakes.length} lỗi chính tả / cách nói:` : '✓ Không có lỗi chính tả — Gợi ý nói chuẩn Trung Quốc hơn:'}
+        </strong>
+        <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 10px;" data-speak-normal="${esc(speakTarget)}">🔊 Nghe câu đúng</button>
+      </div>
+      ${mistakesHtml}
+      <div class="zh-hanzi" style="font-weight:700; font-size:15.5px; color:var(--navy-900);">
+        ${hasErr ? '✅ Câu chuẩn: ' : '✨ '}"${esc(correction.nativeUpgrade)}"
+      </div>
+      ${correction.nativePinyin ? `<div class="zh-pinyin">${esc(correction.nativePinyin)}</div>` : ''}
+      ${!hasErr && correction.whyVi ? `<span style="font-size:12.5px; color:var(--ink-secondary);">💡 ${esc(correction.whyVi)}</span>` : ''}
+    </div>
+  `;
+}
+
+// So sánh từng chữ Hán nói sai / thiếu khi luyện đọc câu mẫu
+function renderCharMismatchFixes(wordResults = [], { dark = false } = {}) {
+  const wrongChars = (wordResults || []).filter((w) => w.status !== 'good');
+  if (!wrongChars.length) return '';
+  return `
+    <div class="zh-mistake-list" style="margin-top:6px;">
+      <strong style="font-size:12.5px; color:${dark ? '#fca5a5' : '#b91c1c'};">✏️ Chữ đọc lệch âm / thiếu cần sửa:</strong>
+      ${wrongChars
+        .slice(0, 5)
+        .map(
+          (w) => `
+        <div class="zh-mistake-item">
+          <div class="zh-diff-row">
+            <span class="zh-wrong-pill">${w.spoken ? `Nghe thành: ${esc(w.spoken)}` : 'Đọc thiếu chữ'}</span>
+            <span>→</span>
+            <span class="zh-right-pill">Đúng là: ${esc(w.word)}</span>
+            <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 9px;" data-speak-word="${esc(w.word)}">🔊 Nghe "${esc(w.word)}"</button>
+          </div>
+        </div>
       `
         )
         .join('')}
@@ -337,15 +450,9 @@ function renderLiveClassroom() {
       ${
         ui.classLastCorrection
           ? `
-            <div class="whiteboard-diff" id="wb-live-feedback">
-              <div class="wb-said">📝 <strong>Chị vừa nói:</strong> <span class="zh-hanzi">"${esc(ui.classLastCorrection.whatYouSaid)}"</span></div>
-              <div class="wb-upgrade zh-hanzi">✨ Cô Linh sửa chuẩn Trung Quốc: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
-              ${ui.classLastCorrection.nativePinyin ? `<div class="zh-pinyin" style="color:#ffd5c8;">${esc(ui.classLastCorrection.nativePinyin)}</div>` : ''}
-              <div style="font-size:12.5px; color:rgba(255,255,255,0.88);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
-                <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">Sang Phần 2: Học Bảng trắng →</button>
-              </div>
+            ${renderMandarinCorrectionBlock(ui.classLastCorrection, { dark: true, id: 'wb-live-feedback' })}
+            <div style="display:flex; justify-content:flex-end;">
+              <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">Sang Phần 2: Học Bảng trắng →</button>
             </div>
           `
           : `
@@ -397,6 +504,7 @@ function renderLiveClassroom() {
                 <span class="chip ${ui.classLastScore.overall >= 80 ? 'chip-good' : 'chip-coral'}">${ui.classLastScore.overall}%</span>
               </div>
               <div class="wb-said">Hệ thống nghe được: <span class="zh-hanzi">"${esc(ui.classLastScore.bestTranscript)}"</span></div>
+              ${renderCharMismatchFixes(ui.classLastScore.wordResults, { dark: true })}
               <div style="font-size:12.5px; color:rgba(255,255,255,0.88);">💡 ${esc(ui.classLastScore.tips[0] || '')}</div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
                 ${
@@ -443,30 +551,16 @@ function renderLiveClassroom() {
           ? `<div class="whiteboard-diff">⏳ <strong>Cô Linh đang lắng nghe & ghi nhận xét lên bảng trắng...</strong></div>`
           : ui.classLastCorrection
             ? `
-              <div class="whiteboard-diff" id="wb-live-feedback">
-                <div class="wb-said">📝 <strong>Chị vừa nói:</strong> <span class="zh-hanzi">"${esc(ui.classLastCorrection.whatYouSaid)}"</span></div>
-                <div class="wb-upgrade zh-hanzi">✨ Cô Linh sửa chuẩn Trung Quốc: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
-                ${ui.classLastCorrection.nativePinyin ? `<div class="zh-pinyin" style="color:#ffd5c8;">${esc(ui.classLastCorrection.nativePinyin)}</div>` : ''}
-                <div style="font-size:12.5px; color:rgba(255,255,255,0.9);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
-                ${
-                  ui.classLastCorrection.keyExpr
-                    ? `<div style="font-size:12px; color:#fde68a;">🔑 Cụm khẩu ngữ hay: <strong>${esc(ui.classLastCorrection.keyExpr)}</strong></div>`
-                    : ''
-                }
-                ${
-                  ui.classLastFluency?.cpm
-                    ? `<div style="font-size:12px; color:#fde68a;">⏱ Nhịp nói: <strong>${ui.classLastFluency.cpm} chữ/phút</strong> (${esc(ui.classLastFluency.paceLabel)})</div>`
-                    : ''
-                }
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                  <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
-                  <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(ui.classLastCorrection.nativeUpgrade)}">🐢 Chậm</button>
-                </div>
-              </div>
+              ${renderMandarinCorrectionBlock(ui.classLastCorrection, { dark: true, id: 'wb-live-feedback' })}
+              ${
+                ui.classLastFluency?.cpm
+                  ? `<div style="font-size:12px; color:#fde68a;">⏱ Nhịp nói: <strong>${ui.classLastFluency.cpm} chữ/phút</strong> (${esc(ui.classLastFluency.paceLabel)})</div>`
+                  : ''
+              }
             `
             : `
               <div class="whiteboard-diff">
-                <span>🎙 Hãy bật Micro nói tự nhiên bằng tiếng Trung. Ngay sau mỗi câu chị nói, Cô Linh sẽ viết bản <strong>Sửa chuẩn khẩu ngữ Trung Quốc + Pinyin</strong> lên đúng ô này!</span>
+                <span>🎙 Hãy bật Micro nói tự nhiên bằng tiếng Trung. Ngay sau mỗi câu chị nói, Cô Linh sẽ <strong>tự động soát lỗi chính tả, lượng từ & ngữ pháp</strong> ngay trên ô này!</span>
               </div>
             `
       }
@@ -819,6 +913,7 @@ function goListeningDrill(delta) {
   ui.listenRevealLevel = 0;
   ui.listenPickedIntent = null;
   ui.listenReplyResult = null;
+  ui.listenCorrection = null;
   ui.listenRecordingUrl = null;
   ui.listenFluency = null;
   ui.listenInterim = '';
@@ -839,6 +934,10 @@ function evaluateListeningReply(text, alternatives = null, recordingUrl = null, 
   ui.listenRecordingUrl = recordingUrl;
   ui.listenInterim = '';
   ui.listenRevealLevel = 2;
+  ui.listenCorrection = analyzeAndCorrectMandarin(clean, {
+    hanzi: drill.modelReplies[0].hanzi,
+    pinyin: drill.modelReplies[0].pinyin,
+  });
 
   const alts = alternatives || [{ transcript: clean, confidence: 0.92 }];
   let best = scoreMandarinSpeech(drill.modelReplies[0].hanzi, alts, drill.modelReplies[0].pinyin);
@@ -1036,6 +1135,8 @@ function renderBlindListeningView() {
                 }
               </div>
 
+              ${renderMandarinCorrectionBlock(ui.listenCorrection, { dark: false, id: 'listen-correction-box' })}
+
               <div class="reflex-models-grid">
                 ${drill.modelReplies
                   .map(
@@ -1222,14 +1323,7 @@ function renderActiveScenarioChat() {
               </div>
               ${
                 m.upgrade
-                  ? `
-                    <div class="upgrade-callout">
-                      <strong>✨ Gợi ý nói chuẩn Trung Quốc hơn:</strong>
-                      <div class="zh-hanzi" style="font-weight:700; color:var(--navy-900); margin-top:2px;">"${esc(m.upgrade.nativeUpgrade)}"</div>
-                      ${m.upgrade.nativePinyin ? `<div class="zh-pinyin">${esc(m.upgrade.nativePinyin)}</div>` : ''}
-                      <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(m.upgrade.whyVi)}</span>
-                    </div>
-                  `
+                  ? `<div style="align-self:flex-end; max-width:86%; width:100%;">${renderMandarinCorrectionBlock(m.upgrade, { dark: false })}</div>`
                   : ''
               }
             `;
@@ -1367,6 +1461,7 @@ function renderReflexView() {
                 </div>
                 ${ui.reflexRecordingUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.reflexRecordingUrl)}">▶ Nghe giọng chị</button>` : ''}
               </div>
+              ${renderMandarinCorrectionBlock(ui.reflexCorrection, { dark: false, id: 'reflex-correction-box' })}
               <div class="reflex-models-grid">
                 ${prompt.models
                   .map(
@@ -1473,6 +1568,7 @@ function renderGameView() {
               </div>
             </div>
             ${renderWordScoreStrip(res.scored.wordResults)}
+            ${renderCharMismatchFixes(res.scored.wordResults, { dark: false })}
           `
           : ''
       }
@@ -1711,9 +1807,10 @@ function renderPronunciationView() {
           </div>
 
           <div class="custom-practice-row">
-            <input type="text" id="studio-custom-input" class="text-input zh-hanzi" placeholder="Hoặc nhập câu tiếng Trung bất kỳ chị muốn luyện..." value="${esc(ui.customPhrase)}" />
-            <button type="button" class="btn btn-secondary btn-sm" id="studio-custom-apply">Luyện câu này</button>
+            <input type="text" id="studio-custom-input" class="text-input zh-hanzi" placeholder="Nhập câu tiếng Trung bất kỳ để kiểm tra chính tả & luyện đọc..." value="${esc(ui.customPhrase)}" />
+            <button type="button" class="btn btn-secondary btn-sm" id="studio-custom-apply">Soát lỗi & Luyện</button>
           </div>
+          ${ui.studioCorrection ? renderMandarinCorrectionBlock(ui.studioCorrection, { dark: false, id: 'studio-correction-box' }) : ''}
         </div>
       </div>
 
@@ -1730,6 +1827,7 @@ function renderPronunciationView() {
                 ${ui.studioRecordingUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.studioRecordingUrl)}">▶ Nghe giọng chị</button>` : ''}
               </div>
               ${renderWordScoreStrip(ui.studioScore.wordResults)}
+              ${renderCharMismatchFixes(ui.studioScore.wordResults, { dark: false })}
               <div style="font-size:13.5px; color:var(--ink-secondary);">
                 ${ui.studioScore.tips.map((t) => `<div>💡 ${esc(t)}</div>`).join('')}
               </div>
@@ -2351,6 +2449,7 @@ function bindViewHandlers() {
     const list = getActiveReflexList();
     ui.reflexIdx = (ui.reflexIdx + delta + list.length) % list.length;
     ui.reflexResult = null;
+    ui.reflexCorrection = null;
     ui.reflexRecordingUrl = null;
     ui.reflexInterim = '';
     renderMain();
@@ -2368,6 +2467,7 @@ function bindViewHandlers() {
     const scored = scoreMandarinSpeech(p.models[0].hanzi, alts || [{ transcript: txt, confidence: 0.9 }], p.models[0].pinyin);
     if (String(txt).trim().length >= 3 && scored.overall < 80) scored.overall = Math.min(92, scored.overall + 25);
     ui.reflexResult = scored;
+    ui.reflexCorrection = analyzeAndCorrectMandarin(txt, { hanzi: p.models[0].hanzi, pinyin: p.models[0].pinyin });
     ui.reflexRecordingUrl = recUrl;
     ui.reflexInterim = '';
     zhStorage.addProgress({ xp: 18, minutes: 0.6, score: scored.overall, spokenTurns: 1 });
@@ -2461,7 +2561,9 @@ function bindViewHandlers() {
 
   // Phòng thu 4 thanh điệu
   document.getElementById('studio-custom-apply')?.addEventListener('click', () => {
-    ui.customPhrase = document.getElementById('studio-custom-input')?.value?.trim() || '';
+    const raw = document.getElementById('studio-custom-input')?.value?.trim() || '';
+    ui.studioCorrection = raw ? analyzeAndCorrectMandarin(raw) : null;
+    ui.customPhrase = ui.studioCorrection?.hasMistakes ? ui.studioCorrection.correctedSentence : raw;
     ui.studioScore = null;
     renderMain();
   });
@@ -2488,6 +2590,7 @@ function bindViewHandlers() {
       onResult: (r) => {
         ui.studioListening = false;
         ui.studioScore = scoreMandarinSpeech(targetText, r.alternatives, targetPy);
+        ui.studioCorrection = analyzeAndCorrectMandarin(r.transcript);
         ui.studioRecordingUrl = r.recordingUrl;
         if (ui.studioScore.weakWords.length) zhStorage.recordWeakWords(ui.studioScore.weakWords);
         zhStorage.addProgress({ xp: 15, minutes: 0.7, score: ui.studioScore.overall, spokenTurns: 1 });

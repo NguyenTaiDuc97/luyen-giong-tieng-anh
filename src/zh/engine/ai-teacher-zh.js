@@ -1,4 +1,5 @@
-// HuaSpeak Daily — Gia sư AI Tiếng Trung Giản Thể (Cô Linh · 林老师) & Chấm nhịp nói chữ/phút
+// HuaSpeak Daily — Gia sư AI Tiếng Trung Giản Thể (Cô Linh · 林老师)
+// Tích hợp Bộ Tự động Phát hiện & Sửa lỗi Chính tả chữ Hán, Lượng từ, Ngữ pháp & Khẩu ngữ khi nói
 
 export function computeMandarinFluency(text, durationMs = 0) {
   const chars = Array.from(String(text || '').replace(/[\s，。！？、；：“”‘’（）,.!?;:'"()\-]/g, ''));
@@ -16,7 +17,207 @@ export function computeMandarinFluency(text, durationMs = 0) {
   return { charCount, cpm, paceLabel };
 }
 
-// Bộ sửa câu ngoại tuyến thông minh giúp người mới nói tiếng Trung mềm mại, đúng khẩu ngữ Trung Quốc
+// ==================== BỘ QUY TẮC SỬA LỖI CHÍNH TẢ & LỖI NÓI TIẾNG TRUNG ====================
+// Tập trung đúng các lỗi chính tả đồng âm, lượng từ, trật tự từ & ảnh hưởng tiếng Việt hay gặp nhất
+const MANDARIN_CORRECTION_RULES = [
+  // 1. Lỗi đồng âm / chính tả chữ Hán (khi nói dễ bị nhận nhầm hoặc gõ sai)
+  {
+    type: 'Chính tả chữ Hán',
+    re: /在见/gu,
+    replace: '再见',
+    wrongLabel: '在见',
+    rightLabel: '再见 (zàijiàn)',
+    reasonVi: 'Tạm biệt dùng chữ "再" (lại lần nữa), không dùng "在" (ở tại).',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /卖单/gu,
+    replace: '买单',
+    wrongLabel: '卖单',
+    rightLabel: '买单 (mǎidān)',
+    reasonVi: 'Tính tiền dùng "买 (mǎi - mua, thanh 3)", khác với "卖 (mài - bán, thanh 4)".',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /因该/gu,
+    replace: '应该',
+    wrongLabel: '因该',
+    rightLabel: '应该 (yīnggāi)',
+    reasonVi: 'Từ "nên" viết đúng là "应该", không phải "因该".',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /时后/gu,
+    replace: '时候',
+    wrongLabel: '时后',
+    rightLabel: '时候 (shíhou)',
+    reasonVi: '"Khi / lúc" viết chuẩn là "时候", không phải "时后".',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /便易/gu,
+    replace: '便宜',
+    wrongLabel: '便易',
+    rightLabel: '便宜 (piányi)',
+    reasonVi: '"Rẻ" viết đúng là "便宜", không phải "便易".',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /写写|谢写/gu,
+    replace: '谢谢',
+    wrongLabel: '写写',
+    rightLabel: '谢谢 (xièxie)',
+    reasonVi: 'Cảm ơn là "谢谢 (thanh 4)", chú ý hạ giọng dứt khoát để không bị nhận nhầm thành "写 (viết - thanh 3)".',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /(说|唱|写|做|跑|穿|吃|玩|聊)的(很|太|真|特别|非常|好|快|慢|不错|流利|清楚|自然)/gu,
+    replace: '$1得$2',
+    wrongLabel: 'Động từ + 的',
+    rightLabel: 'Động từ + 得 (de)',
+    reasonVi: 'Sau động từ khen/mô tả mức độ phải dùng "得" (ví dụ: 说得很好, 穿得好看), không dùng "的".',
+  },
+  {
+    type: 'Chính tả chữ Hán',
+    re: /(好看|漂亮|可爱|舒服|新鲜|便宜|温柔|热情)得(衣服|裙子|包|鞋|花|菜|人|朋友|天气|地方)/gu,
+    replace: '$1的$2',
+    wrongLabel: 'Tính từ + 得 + Danh từ',
+    rightLabel: 'Tính từ + 的 + Danh từ',
+    reasonVi: 'Trước danh từ phải dùng trợ từ "的" (ví dụ: 漂亮的衣服), không dùng "得".',
+  },
+
+  // 2. Lỗi ngữ pháp cực phổ biến ở người Việt khi nói tiếng Trung
+  {
+    type: 'Ngữ pháp cốt lõi',
+    re: /不有/gu,
+    replace: '没有',
+    wrongLabel: '不有',
+    rightLabel: '没有 (méiyǒu)',
+    reasonVi: 'Phủ định của "有 (có)" trong tiếng Trung LUÔN dùng "没有", tuyệt đối không nói "不有"!',
+  },
+  {
+    type: 'Số lượng & Lượng từ',
+    re: /二(个|杯|件|张|道|间|位|条|双|套|瓶|块|天|次|本|辆)/gu,
+    replace: '两$1',
+    wrongLabel: '二 + lượng từ',
+    rightLabel: '两 (liǎng) + lượng từ',
+    reasonVi: 'Khi đếm số lượng 2 đi với lượng từ phải nói "两" (两个, 两杯, 两件), không nói "二"!',
+  },
+  {
+    type: 'Lỗi lượng từ',
+    re: /([一两三四五六七八九十几这那每])个(衣服|连衣裙|衬衫|外套|裙子|T恤)/gu,
+    replace: '$1件$2',
+    wrongLabel: '...个 + quần áo',
+    rightLabel: '...件 (jiàn) + quần áo',
+    reasonVi: 'Lượng từ chuẩn cho quần áo là "件 (jiàn)" — ví dụ: 一件衣服, 两件连衣裙.',
+  },
+  {
+    type: 'Lỗi lượng từ',
+    re: /([一两三四五六七八九十几这那每])个(奶茶|咖啡|茶|水|果汁|饮料|冰美式)/gu,
+    replace: '$1杯$2',
+    wrongLabel: '...个 + đồ uống',
+    rightLabel: '...杯 (bēi) + đồ uống',
+    reasonVi: 'Lượng từ chuẩn cho ly/cốc đồ uống là "杯 (bēi)" — ví dụ: 一杯奶茶, 两杯咖啡.',
+  },
+  {
+    type: 'Lỗi lượng từ',
+    re: /([一两三四五六七八九十几这那每])个(菜|招牌菜)/gu,
+    replace: '$1道$2',
+    wrongLabel: '...个 + món ăn',
+    rightLabel: '...道 (dào) + món ăn',
+    reasonVi: 'Gọi món trong nhà hàng dùng lượng từ "道 (dào)" — ví dụ: 这道菜 (món ăn này).',
+  },
+  {
+    type: 'Lỗi lượng từ',
+    re: /([一两三四五六七八九十几这那每])个(照片|合照|房卡|菜单|票)/gu,
+    replace: '$1张$2',
+    wrongLabel: '...个 + ảnh / thẻ',
+    rightLabel: '...张 (zhāng) + ảnh / thẻ',
+    reasonVi: 'Vật mỏng phẳng như ảnh, thẻ phòng, vé dùng lượng từ "张 (zhāng)" — ví dụ: 一张照片, 一张房卡.',
+  },
+  {
+    type: 'Lỗi lượng từ',
+    re: /([一两三四五六七八九十几这那每])个(房间|大床房|双床房)/gu,
+    replace: '$1间$2',
+    wrongLabel: '...个 + phòng',
+    rightLabel: '...间 (jiān) + phòng',
+    reasonVi: 'Đặt phòng khách sạn dùng lượng từ "间 (jiān)" — ví dụ: 一间大床房.',
+  },
+  {
+    type: 'Thừa chữ "是"',
+    re: /(我|你|他|她|今天|这里|这件|这个|天气)是(很|非常|特别|太|有点儿|真|挺)(好|开心|忙|累|漂亮|好看|便宜|贵|冷|热|好吃|舒服|满意|不错|喜欢)/gu,
+    replace: '$1$2$3',
+    wrongLabel: 'Chủ ngữ + 是 + 很 + Tính từ',
+    rightLabel: 'Bỏ chữ "是" thừa',
+    reasonVi: 'Trong tiếng Trung, trước tính từ đã có "很 / 太 / 非常" thì KHÔNG dùng "是" (nói "我很开心", không nói "我是很开心")!',
+  },
+  {
+    type: 'Thừa chữ "吗"',
+    re: /(什么|哪里|哪儿|怎么|多少|几点|谁|几号|什么时候)([^？?。！!]{0,12})吗([？?]?)/gu,
+    replace: '$1$2$3',
+    wrongLabel: 'Từ để hỏi + ... + 吗',
+    rightLabel: 'Bỏ "吗" ở cuối câu',
+    reasonVi: 'Câu đã có từ để hỏi (哪里, 多少, 怎么, 什么, 几点...) thì KHÔNG thêm "吗" ở cuối câu!',
+  },
+  {
+    type: 'Thừa chữ "在"',
+    re: /在(今天|明天|昨天|周末|上午|下午|晚上|星期[一二三四五六日天])/gu,
+    replace: '$1',
+    wrongLabel: '在 + thời gian',
+    rightLabel: 'Bỏ chữ "在" trước thời gian',
+    reasonVi: 'Người Việt hay dịch "vào ngày mai" thành "在明天", nhưng tiếng Trung nói thẳng "明天 / 周末 / 晚上" không cần "在"!',
+  },
+  {
+    type: 'Ngữ pháp "比"',
+    re: /比([^，。！？]{1,6})很(高|大|小|好|快|慢|便宜|贵|漂亮|好吃|方便)/gu,
+    replace: '比$1更$2',
+    wrongLabel: '比 + ... + 很 + Tính từ',
+    rightLabel: '比 + ... + 更 (hoặc bỏ 很)',
+    reasonVi: 'Trong câu so sánh "比", không dùng "很" trước tính từ; hãy dùng "更" (hơn nữa) hoặc nói thẳng tính từ!',
+  },
+  {
+    type: 'Trật tự "过 / 了"',
+    re: /吃过了饭/gu,
+    replace: '吃过饭了',
+    wrongLabel: '吃过了饭',
+    rightLabel: '吃过饭了 (chīguò fàn le)',
+    reasonVi: '"吃饭" là từ ly hợp: "过" đứng sau "吃", còn "了" đặt cuối cụm thành "吃过饭了".',
+  },
+  {
+    type: 'Trật tự câu hỏi',
+    re: /多少钱这个/gu,
+    replace: '请问这个多少钱',
+    wrongLabel: '多少钱这个',
+    rightLabel: '请问这个多少钱 (Qǐngwèn zhège duōshao qián)',
+    reasonVi: 'Tiếng Trung đặt chủ ngữ "这个 (cái này)" lên trước rồi mới hỏi "多少钱", thêm "请问" sẽ rất lịch sự!',
+  },
+  {
+    type: 'Chính tả "哪 / 那"',
+    re: /请问([^？?。！!]{0,10})在那里/gu,
+    replace: '请问$1在哪里',
+    wrongLabel: '在那里 (ở kia)',
+    rightLabel: '在哪里 (zài nǎlǐ - ở đâu?)',
+    reasonVi: 'Câu hỏi "ở đâu" phải dùng "哪 (nǎ - có bộ khẩu 口)", không dùng "那 (nà - ở kia)".',
+  },
+  {
+    type: 'Chính tả "哪 / 那"',
+    re: /去那儿玩|去那里玩/gu,
+    replace: '去哪儿玩',
+    wrongLabel: '去那儿 (đi kia)',
+    rightLabel: '去哪儿 (qù nǎr - đi đâu?)',
+    reasonVi: 'Khi hỏi "đi đâu" dùng "哪儿 (nǎr - thanh 3)", tránh nhầm với "那儿 (nàr - chỗ kia)".',
+  },
+  {
+    type: 'Cách nói tự nhiên',
+    re: /我很喜欢吃/gu,
+    replace: '我特别爱吃',
+    wrongLabel: '我很喜欢吃 (hơi sách vở)',
+    rightLabel: '我特别爱吃 (tự nhiên hơn)',
+    reasonVi: 'Khẩu ngữ Trung Quốc dùng "特别爱吃 (cực kỳ thích ăn)" nghe sống động và bản xứ hơn "很喜欢吃".',
+  },
+];
+
+// Bảng nâng cấp câu tự nhiên (khi câu không sai lỗi chính tả nhưng có thể nói hay hơn chuẩn Bắc Kinh)
 const OFFLINE_ZH_UPGRADES = [
   {
     re: /多少钱/u,
@@ -33,7 +234,7 @@ const OFFLINE_ZH_UPGRADES = [
     keyExpr: '麻烦帮我... (Phiền bạn giúp tôi...)',
   },
   {
-    re: /很好吃|喜欢吃/u,
+    re: /很好吃|喜欢吃|爱吃/u,
     upgrade: '这道菜太好吃了，味道特别正宗！',
     pinyin: 'Zhè dào cài tài hǎochī le, wèidao tèbié zhèngzōng!',
     whyVi: 'Cấu trúc "太...了" + "特别正宗" (cực kỳ chuẩn vị) là cách khen món ăn cực tự nhiên của người Trung.',
@@ -55,8 +256,8 @@ const OFFLINE_ZH_UPGRADES = [
   },
   {
     re: /你好|认识你/u,
-    upgrade: '你好呀！很高兴认识你，我叫小兰，来自越南。',
-    pinyin: 'Nǐ hǎo ya! Hěn gāoxìng rènshi nǐ, wǒ jiào Xiǎolán, láizì Yuènán.',
+    upgrade: '你好呀！很高兴认识你，我来自越南。',
+    pinyin: 'Nǐ hǎo ya! Hěn gāoxìng rènshi nǐ, wǒ láizì Yuènán.',
     whyVi: 'Thêm trợ từ ngữ khí "呀 (ya)" sau "你好" nghe nhẹ nhàng, dễ thương và tự nhiên hơn rất nhiều.',
     keyExpr: '你好呀！很高兴认识你 (Chào bạn nhé! Rất vui được quen bạn)',
   },
@@ -69,48 +270,118 @@ const OFFLINE_ZH_UPGRADES = [
   },
 ];
 
-export function offlineMandarinCorrection(userText, fallbackUpgrade = null) {
-  const clean = String(userText || '').trim();
-  for (const rule of OFFLINE_ZH_UPGRADES) {
-    if (rule.re.test(clean)) {
-      return {
-        whatYouSaid: clean,
-        nativeUpgrade: rule.upgrade,
-        nativePinyin: rule.pinyin,
-        whyVi: rule.whyVi,
-        keyExpr: rule.keyExpr,
-      };
+/**
+ * Phân tích câu nói/gõ tiếng Trung của học viên:
+ * 1) Tìm & sửa trực tiếp từng lỗi chính tả chữ Hán, lượng từ, ngữ pháp ("mistakes[]")
+ * 2) Trả về câu đã sửa lỗi hoàn chỉnh (`correctedSentence`)
+ * 3) Gợi ý phiên bản nâng cấp chuẩn khẩu ngữ Bắc Kinh (`nativeUpgrade`)
+ */
+export function analyzeAndCorrectMandarin(userText, fallbackUpgrade = null) {
+  const original = String(userText || '').trim();
+  let fixed = original;
+  const mistakes = [];
+
+  for (const rule of MANDARIN_CORRECTION_RULES) {
+    rule.re.lastIndex = 0;
+    const match = rule.re.exec(fixed);
+    if (match) {
+      const wrongSnippet = match[0];
+      rule.re.lastIndex = 0;
+      const nextFixed = fixed.replace(rule.re, rule.replace);
+      if (nextFixed !== fixed) {
+        // Lấy đoạn đã thay thế thực tế để hiển thị Đỏ -> Xanh chính xác
+        const rightSnippet = wrongSnippet.replace(new RegExp(rule.re.source, 'u'), rule.replace);
+        mistakes.push({
+          type: rule.type,
+          wrong: wrongSnippet,
+          right: rightSnippet || rule.rightLabel,
+          reasonVi: rule.reasonVi,
+        });
+        fixed = nextFixed;
+      }
     }
+  }
+
+  // Nếu phát hiện lỗi chính tả / ngữ pháp cụ thể -> ưu tiên hiển thị bản đã sửa lỗi ngay lập tức!
+  const hasMistakes = mistakes.length > 0;
+
+  let upgrade = null;
+  for (const r of OFFLINE_ZH_UPGRADES) {
+    if (r.re.test(fixed)) {
+      upgrade = r;
+      break;
+    }
+  }
+
+  if (hasMistakes) {
+    return {
+      whatYouSaid: original,
+      correctedSentence: fixed,
+      hasMistakes: true,
+      mistakes,
+      nativeUpgrade: fixed,
+      nativePinyin: upgrade?.pinyin && fixed === upgrade.upgrade ? upgrade.pinyin : '',
+      whyVi: mistakes.length === 1
+        ? mistakes[0].reasonVi
+        : `Cô Linh đã tự động sửa ${mistakes.length} lỗi chính tả / ngữ pháp trong câu chị vừa nói!`,
+      keyExpr: upgrade?.keyExpr || `Câu đúng: ${fixed}`,
+      bonusNative: upgrade && upgrade.upgrade !== fixed ? { hanzi: upgrade.upgrade, pinyin: upgrade.pinyin } : null,
+    };
+  }
+
+  if (upgrade) {
+    return {
+      whatYouSaid: original,
+      correctedSentence: original,
+      hasMistakes: false,
+      mistakes: [],
+      nativeUpgrade: upgrade.upgrade,
+      nativePinyin: upgrade.pinyin,
+      whyVi: `Không có lỗi chính tả hay ngữ pháp! ${upgrade.whyVi}`,
+      keyExpr: upgrade.keyExpr,
+    };
   }
 
   if (fallbackUpgrade) {
     return {
-      whatYouSaid: clean,
+      whatYouSaid: original,
+      correctedSentence: original,
+      hasMistakes: false,
+      mistakes: [],
       nativeUpgrade: fallbackUpgrade.hanzi,
       nativePinyin: fallbackUpgrade.pinyin,
-      whyVi: fallbackUpgrade.whyVi || 'Cô Linh nâng cấp câu của chị sang khẩu ngữ tự nhiên hay dùng tại Bắc Kinh / Thượng Hải nhé!',
+      whyVi: `Không có lỗi chính tả! ${fallbackUpgrade.whyVi || 'Cô Linh gợi ý cách nói tự nhiên chuẩn Bắc Kinh hơn nhé.'}`,
       keyExpr: fallbackUpgrade.keyExpr || '',
     };
   }
 
   return {
-    whatYouSaid: clean,
-    nativeUpgrade: '说得很不错！你可以试着加上“呢、吧、呀”让语气更自然。',
-    nativePinyin: 'Shuō de hěn búcuò! Nǐ kěyǐ shìzhe jiāshàng "ne, ba, ya" ràng yǔqì gèng zìrán.',
-    whyVi: 'Ý của chị đã rõ ràng rồi! Khi giao tiếp đời thường, thêm trợ từ ngữ khí cuối câu sẽ giúp giọng mềm mại như người bản xứ.',
-    keyExpr: '说得很不错！(Nói rất tốt!)',
+    whatYouSaid: original,
+    correctedSentence: original,
+    hasMistakes: false,
+    mistakes: [],
+    nativeUpgrade: original,
+    nativePinyin: '',
+    whyVi: 'Tuyệt vời! Câu tiếng Trung chị nói không có lỗi chính tả hay ngữ pháp — chị có thể thêm trợ từ “呀、呢、吧” cuối câu để giọng mềm mại hơn nhé.',
+    keyExpr: '发音清晰，表达正确！(Phát âm rõ ràng, diễn đạt chuẩn xác!)',
   };
+}
+
+// Giữ alias tương thích ngược
+export function offlineMandarinCorrection(userText, fallbackUpgrade = null) {
+  return analyzeAndCorrectMandarin(userText, fallbackUpgrade);
 }
 
 export async function askGeminiMandarinTeacher({ apiKey, classContext, history = [], userText }) {
   if (!apiKey) return null;
 
   const systemPrompt = [
-    'Bạn là Cô Linh (林老师), giáo viên dạy tiếng Trung Giản thể (Phổ thông Bắc Kinh) 1-1 cực kỳ ấm áp, kiên nhẫn cho học viên nữ người Việt Nam.',
+    'Bạn là Cô Linh (林老师), giáo viên dạy tiếng Trung Giản thể (Phổ thông Bắc Kinh) 1-1 cực kỳ ấm áp, tỉ mỉ sửa lỗi chính tả chữ Hán, lượng từ và ngữ pháp cho học viên nữ người Việt Nam.',
     'QUY TẮC TUYỆT ĐỐI: Chỉ dùng Tiếng Trung Giản thể (简体中文) + Pinyin có dấu thanh đầy đủ + giải thích bằng Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng bất kỳ từ tiếng Anh nào.',
     `Bối cảnh buổi học: ${classContext}`,
+    'Hãy kiểm tra kỹ câu học viên nói xem có sai chính tả chữ Hán, sai lượng từ (个/件/杯/张/间), dùng nhầm 二/两, thừa 是/吗/在, hay sai trật tự từ không.',
     'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
-    '{"replyZh":"câu Cô Linh đáp lại ngắn gọn tự nhiên 1-2 câu bằng chữ Hán giản thể","replyPinyin":"phiên âm Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt cho replyZh","nativeUpgrade":"phiên bản nâng cấp chuẩn khẩu ngữ Trung Quốc cho câu học viên vừa nói","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"giải thích 1 câu tiếng Việt ngắn gọn vì sao sửa như vậy hay hơn","keyExpr":"1 cụm khẩu ngữ hay nhất kèm nghĩa Việt"}',
+    '{"replyZh":"câu Cô Linh đáp lại ngắn gọn tự nhiên 1-2 câu bằng chữ Hán giản thể","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa sạch lỗi chính tả và ngữ pháp","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"từ hoặc cụm sai","right":"từ hoặc cụm đúng","reasonVi":"giải thích ngắn gọn bằng tiếng Việt"}],"nativeUpgrade":"câu nâng cấp tự nhiên nhất chuẩn khẩu ngữ Trung Quốc","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"nhận xét ngắn gọn bằng tiếng Việt","keyExpr":"1 cụm khẩu ngữ hay nhất kèm nghĩa Việt"}',
   ].join('\n');
 
   const contents = [
@@ -129,7 +400,7 @@ export async function askGeminiMandarinTeacher({ apiKey, classContext, history =
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents,
       generationConfig: {
-        temperature: 0.6,
+        temperature: 0.5,
         responseMimeType: 'application/json',
       },
     }),
@@ -139,15 +410,20 @@ export async function askGeminiMandarinTeacher({ apiKey, classContext, history =
   const data = await res.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
   const parsed = JSON.parse(rawText);
+  const mistakes = Array.isArray(parsed.mistakes) ? parsed.mistakes.filter((m) => m && m.wrong && m.right) : [];
+
   return {
     replyZh: parsed.replyZh || '说得很好！你再多说一句好吗？',
     replyPinyin: parsed.replyPinyin || 'Shuō de hěn hǎo! Nǐ zài duō shuō yí jù hǎo ma?',
     replyVi: parsed.replyVi || 'Chị nói tốt lắm! Chị nói thêm một câu nữa nhé?',
     correction: {
       whatYouSaid: userText,
-      nativeUpgrade: parsed.nativeUpgrade || userText,
+      correctedSentence: parsed.correctedSentence || parsed.nativeUpgrade || userText,
+      hasMistakes: mistakes.length > 0,
+      mistakes,
+      nativeUpgrade: parsed.nativeUpgrade || parsed.correctedSentence || userText,
       nativePinyin: parsed.nativePinyin || '',
-      whyVi: parsed.whyVi || 'Cô đã điều chỉnh lại để câu tự nhiên đúng khẩu ngữ Trung Quốc hơn.',
+      whyVi: parsed.whyVi || 'Cô Linh đã kiểm tra và điều chỉnh câu sang khẩu ngữ Trung Quốc chuẩn hơn.',
       keyExpr: parsed.keyExpr || '',
     },
   };
