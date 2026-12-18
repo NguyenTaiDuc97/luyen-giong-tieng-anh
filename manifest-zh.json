@@ -1,7 +1,7 @@
 {
-  "name": "HuaSpeak Daily — Luyện Giọng & Giao Tiếp Tiếng Trung Giản Thể",
-  "short_name": "HuaSpeak 中文",
-  "description": "Luyện phát âm 4 thanh điệu chuẩn Bắc Kinh, giao tiếp 1–1 cùng Cô Linh (林老师), nghe bỏ chữ và lộ trình 28 ngày Tiếng Trung Giản Thể.",
+  "name": "HuaSpeak HSK 4 — Lộ trình Tiếng Trung Giản Thể HSK 4",
+  "short_name": "HuaSpeak HSK4",
+  "description": "Lộ trình 28 ngày HSK 4 (4A + 4B & HSKK Trung cấp), lớp 1–1 cùng Cô Linh, luyện nghe bỏ chữ giải mã bẫy HSK 4 và tự động sửa lỗi chính tả khi nói.",
   "start_url": "./zh.html",
   "display": "standalone",
   "background_color": "#FBF8F3",

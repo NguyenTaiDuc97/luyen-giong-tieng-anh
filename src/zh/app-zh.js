@@ -53,7 +53,7 @@ const ui = {
   classSessionTurns: 0,
 
   // Luyện nghe → Trả lời (Bỏ chữ)
-  listenPack: 'food',
+  listenPack: 'life',
   listenIdx: 0,
   listenRevealLevel: 0, // 0: ẩn hoàn toàn, 1: 3 từ khóa, 2: mở chữ Hán + Pinyin + giải mã
   listenPickedIntent: null,
@@ -74,7 +74,7 @@ const ui = {
   chatBlindMode: false,
 
   // Phản xạ 5 giây
-  reflexPack: 'daily',
+  reflexPack: 'life',
   reflexIdx: 0,
   reflexListening: false,
   reflexInterim: '',
@@ -965,9 +965,9 @@ function renderBlindListeningView() {
 
   return `
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.listenPack === 'food' ? 'active' : ''}" data-listen-pack="food">🍜 Ăn uống & Mua sắm (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'travel' ? 'active' : ''}" data-listen-pack="travel">✈️ Du lịch & Đời sống (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Công việc & Đối tác (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">🎯 HSK 4 · Đời sống (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 HSK 4 · Công việc (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'trap' ? 'active' : ''}" data-listen-pack="trap">📝 Bẫy đề Nghe HSK 4 (5)</button>
       <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${ZH_LISTENING_DRILLS.length})</button>
     </div>
 
@@ -1393,9 +1393,9 @@ function renderReflexView() {
 
   return `
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.reflexPack === 'daily' ? 'active' : ''}" data-reflex-pack="daily">☕ Đời sống (5)</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'shopping' ? 'active' : ''}" data-reflex-pack="shopping">🛍️ Mua sắm & Ăn uống (5)</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'travel' ? 'active' : ''}" data-reflex-pack="travel">✈️ Du lịch & Công việc (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'life' ? 'active' : ''}" data-reflex-pack="life">🎯 HSK 4A · Đời sống (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'work' ? 'active' : ''}" data-reflex-pack="work">💼 HSK 4 · Công việc (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'exam' ? 'active' : ''}" data-reflex-pack="exam">📝 HSK 4B & HSKK (5)</button>
       <button type="button" class="drill-pill ${ui.reflexPack === 'all' ? 'active' : ''}" data-reflex-pack="all">Tất cả (${ZH_REFLEX_PROMPTS.length})</button>
     </div>
 
@@ -1646,9 +1646,9 @@ function renderConversationView() {
   return `
     <div class="page-header">
       <div>
-        <span class="eyebrow">Gia sư Tiếng Trung Giản Thể 1–1 · Phổ thông Bắc Kinh (普通话)</span>
-        <h1>Học & Giao tiếp Tiếng Trung cùng Cô Linh</h1>
-        <p class="page-sub">Vào lớp 1–1 có Cô Linh giảng bảng trắng kèm Pinyin, hoặc luyện <strong>Nghe → Trả lời (Bỏ chữ)</strong> để bật phản xạ nghe–nói thật tự nhiên.</p>
+        <span class="eyebrow">Lộ trình Tiếng Trung Giản Thể HSK 4 (4A + 4B) · HSKK Trung cấp</span>
+        <h1>Học & Giao tiếp HSK 4 cùng Cô Linh (林老师)</h1>
+        <p class="page-sub">Luyện 1–1 trực tiếp với Cô Linh, <strong>tự động sửa lỗi chính tả & liên từ HSK 4 ngay khi nói</strong>, kết hợp luyện <strong>Nghe → Trả lời (Bỏ chữ)</strong> giải mã bẫy đề thi HSK 4.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button type="button" class="btn btn-secondary btn-sm" id="toggle-global-pinyin-btn">
@@ -1660,19 +1660,19 @@ function renderConversationView() {
 
     <div class="speaking-mode-bar" role="tablist">
       <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
-        🎓 Lớp Online 1–1 (${ZH_LIVE_CLASSES.length})
+        🎓 Lớp HSK 4 (1–1)
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
-        🎧 Nghe → Trả lời (Bỏ chữ)
+        🎧 Nghe HSK 4 (Bỏ chữ)
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
-        📞 Gọi & Nhập vai (${ZH_SCENARIOS.length})
+        📞 Nhập vai HSK 4 (${ZH_SCENARIOS.length})
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
-        ⚡ Phản xạ 5 giây
+        ⚡ Phản xạ HSKK
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
-        🎮 Nói chuẩn qua màn
+        🎮 Game HSK 4
       </button>
     </div>
 
@@ -1680,23 +1680,23 @@ function renderConversationView() {
   `;
 }
 
-// ==================== TAB 2: LỘ TRÌNH 28 NGÀY ====================
+// ==================== TAB 2: LỘ TRÌNH 28 NGÀY CHUẨN HSK 4 ====================
 function renderRoadmapView() {
   const st = zhStorage.getState();
   const completed = st.completedDays || [];
   const weeks = [
-    { num: 1, title: 'Tuần 1 · Nền tảng 4 thanh điệu, Chào hỏi & Ẩm thực', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 1) },
-    { num: 2, title: 'Tuần 2 · Mua sắm, Làm đẹp, Trả giá & Du lịch Trung Quốc', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 2) },
-    { num: 3, title: 'Tuần 3 · Đời sống hàng ngày, Gia đình & Xã giao thanh lịch', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 3) },
-    { num: 4, title: 'Tuần 4 · WeChat, Công việc, Nhập hàng & Giao tiếp tự tin', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 4) },
+    { num: 1, title: 'Tuần 1 (HSK 4A · Bài 1–6) · Tình cảm, Giao tiếp, Phỏng vấn & Tiêu dùng', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 1) },
+    { num: 2, title: 'Tuần 2 (HSK 4A · Bài 7–12) · Công việc, Áp lực, Sức khỏe & Du lịch', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 2) },
+    { num: 3, title: 'Tuần 3 (HSK 4B · Trọng tâm Ngữ pháp) · Cặp liên từ, Câu chữ 把 & Trình bày quan điểm', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 3) },
+    { num: 4, title: 'Tuần 4 (HSK 4B · Bài 16–20 & Ôn thi) · Văn hóa, Xã hội, Đối tác & Chinh phục HSK 4', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 4) },
   ];
 
   return `
     <div class="page-header">
       <div>
-        <span class="eyebrow">Lộ trình 28 ngày Tiếng Trung Giản Thể · 140 từ vựng cốt lõi</span>
-        <h1>Mỗi ngày 15 phút cùng Cô Linh (林老师)</h1>
-        <p class="page-sub">Hoàn thành từng ngày gồm 5 từ vựng chữ Hán + Pinyin chuẩn và 1 bài đọc câu giao tiếp thực tế chấm điểm từng chữ.</p>
+        <span class="eyebrow">Lộ trình 28 ngày chuẩn HSK 4 (4A + 4B) · 140 từ cốt lõi + 28 cấu trúc ngữ pháp</span>
+        <h1>Chinh phục HSK 4 mỗi ngày 15 phút cùng Cô Linh</h1>
+        <p class="page-sub">Mỗi ngày học trọn 5 từ vựng trọng tâm HSK 4, 1 cấu trúc ngữ pháp/liên từ và 1 câu thực chiến chấm điểm từng chữ Hán.</p>
       </div>
       <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${completed.length} / ${ZH_ROADMAP_DAYS.length} ngày</span>
     </div>
@@ -1712,11 +1712,11 @@ function renderRoadmapView() {
               const isDone = completed.includes(d.day);
               return `
                 <button type="button" class="day-card ${isDone ? 'completed' : ''}" data-open-day="${d.day}">
-                  <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                  <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
                     <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">Ngày ${d.day}</span>
-                    <span>${isDone ? '✓' : '→'}</span>
+                    <span class="chip chip-coral zh-hanzi" style="font-size:11px; max-width:140px; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || 'HSK 4')}</span>
                   </div>
-                  <strong style="font-size:14.5px; color:var(--navy-900); margin-top:4px;">${esc(d.title)}</strong>
+                  <strong style="font-size:14px; color:var(--navy-900); margin-top:4px;">${esc(d.title)}</strong>
                   <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
                   <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600); margin-top:auto;">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
                 </button>
@@ -1871,10 +1871,10 @@ function renderVocabView() {
 
     <div class="drill-tabs">
       <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">🔥 Cần ôn hôm nay (${dueCount})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'daily' ? 'active' : ''}" data-vocab-filter="daily">☕ Đời sống</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'shopping' ? 'active' : ''}" data-vocab-filter="shopping">🛍️ Mua sắm & Làm đẹp</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'travel' ? 'active' : ''}" data-vocab-filter="travel">✈️ Du lịch</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'work' ? 'active' : ''}" data-vocab-filter="work">💼 Công việc & Đối tác</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-life' ? 'active' : ''}" data-vocab-filter="hsk4-life">🎯 HSK 4 Đời sống & Du lịch</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-work' ? 'active' : ''}" data-vocab-filter="hsk4-work">💼 HSK 4 Công việc & Đối tác</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-grammar' ? 'active' : ''}" data-vocab-filter="hsk4-grammar">🔗 HSK 4 Liên từ & Ngữ pháp</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-exam' ? 'active' : ''}" data-vocab-filter="hsk4-exam">📝 HSK 4 Ôn thi & Xã hội</button>
       <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${ZH_ALL_VOCAB.length})</button>
     </div>
 

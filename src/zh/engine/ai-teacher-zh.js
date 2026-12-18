@@ -215,6 +215,72 @@ const MANDARIN_CORRECTION_RULES = [
     rightLabel: '我特别爱吃 (tự nhiên hơn)',
     reasonVi: 'Khẩu ngữ Trung Quốc dùng "特别爱吃 (cực kỳ thích ăn)" nghe sống động và bản xứ hơn "很喜欢吃".',
   },
+
+  // 3. Lỗi chính tả & Cặp liên từ ngữ pháp trọng tâm HSK 4
+  {
+    type: 'Chính tả HSK 4',
+    re: /来不急/gu,
+    replace: '来不及',
+    wrongLabel: '来不急',
+    rightLabel: '来不及 (láibují)',
+    reasonVi: 'Không kịp là "来不及" (chữ 及 - kịp), không viết nhầm thành "急" (vội).',
+  },
+  {
+    type: 'Chính tả HSK 4',
+    re: /应为/gu,
+    replace: '因为',
+    wrongLabel: '应为',
+    rightLabel: '因为 (yīnwèi)',
+    reasonVi: '"Bởi vì" viết đúng là "因为", không nhầm sang "应为".',
+  },
+  {
+    type: 'Chính tả HSK 4',
+    re: /既使/gu,
+    replace: '即使',
+    wrongLabel: '既使',
+    rightLabel: '即使 (jíshǐ)',
+    reasonVi: '"Cho dù" viết đúng là "即使" (chữ 即 - jí), tránh nhầm với "既然 (jìrán)".',
+  },
+  {
+    type: 'Liên từ HSK 4',
+    re: /只有([^，。！？]{2,18})[，,]?([^，。！？]{0,6})就/gu,
+    replace: '只有$1，$2才',
+    wrongLabel: '只有...就...',
+    rightLabel: '只有...才... (Chỉ có... mới...)',
+    reasonVi: 'Cặp liên từ chuẩn HSK 4: "只有" LUÔN đi với "才" (còn "只要" mới đi với "就")!',
+  },
+  {
+    type: 'Liên từ HSK 4',
+    re: /只要([^，。！？]{2,18})[，,]?([^，。！？]{0,6})才/gu,
+    replace: '只要$1，$2就',
+    wrongLabel: '只要...才...',
+    rightLabel: '只要...就... (Chỉ cần... thì...)',
+    reasonVi: 'Cặp liên từ chuẩn HSK 4: "只要" đi với "就", không đi với "才"!',
+  },
+  {
+    type: 'Liên từ HSK 4',
+    re: /不仅([^，。！？]{2,18})[，,]?(但是|可是)/gu,
+    replace: '不仅$1，而且',
+    wrongLabel: '不仅...但是...',
+    rightLabel: '不仅...而且... (Không chỉ... mà còn...)',
+    reasonVi: '"不仅" biểu thị tăng tiến nên phải đi cặp với "而且 / 还", không đi với "但是".',
+  },
+  {
+    type: 'Liên từ HSK 4',
+    re: /虽然([^，。！？]{2,18})[，,]?所以/gu,
+    replace: '虽然$1，但是',
+    wrongLabel: '虽然...所以...',
+    rightLabel: '虽然...但是... (Tuy... nhưng...)',
+    reasonVi: '"虽然 (tuy)" đi với "但是 (nhưng)", còn "因为 (vì)" mới đi với "所以 (nên)".',
+  },
+  {
+    type: 'Câu chữ 把 (HSK 4)',
+    re: /把([^，。！？]{1,8})(没|不)(完成|整理|做好|通知|准备|带|放|写|发)/gu,
+    replace: '$2把$1$3',
+    wrongLabel: '把 + ... + 没/不',
+    rightLabel: '没/不 + 把 + ...',
+    reasonVi: 'Quy tắc vàng câu chữ 把 (HSK 4): Phó từ phủ định "没 / 不 / 别" PHẢI đặt TRƯỚC chữ "把"!',
+  },
 ];
 
 // Bảng nâng cấp câu tự nhiên (khi câu không sai lỗi chính tả nhưng có thể nói hay hơn chuẩn Bắc Kinh)
@@ -376,10 +442,10 @@ export async function askGeminiMandarinTeacher({ apiKey, classContext, history =
   if (!apiKey) return null;
 
   const systemPrompt = [
-    'Bạn là Cô Linh (林老师), giáo viên dạy tiếng Trung Giản thể (Phổ thông Bắc Kinh) 1-1 cực kỳ ấm áp, tỉ mỉ sửa lỗi chính tả chữ Hán, lượng từ và ngữ pháp cho học viên nữ người Việt Nam.',
-    'QUY TẮC TUYỆT ĐỐI: Chỉ dùng Tiếng Trung Giản thể (简体中文) + Pinyin có dấu thanh đầy đủ + giải thích bằng Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng bất kỳ từ tiếng Anh nào.',
-    `Bối cảnh buổi học: ${classContext}`,
-    'Hãy kiểm tra kỹ câu học viên nói xem có sai chính tả chữ Hán, sai lượng từ (个/件/杯/张/间), dùng nhầm 二/两, thừa 是/吗/在, hay sai trật tự từ không.',
+    'Bạn là Cô Linh (林老师), giáo viên luyện thi HSK 4 & HSKK Trung cấp 1-1 cực kỳ ấm áp, tỉ mỉ sửa lỗi chính tả chữ Hán, lượng từ và ngữ pháp HSK 4 cho học viên nữ người Việt Nam.',
+    'QUY TẮC TUYỆT ĐỐI: Chỉ dùng Tiếng Trung Giản thể (简体中文) trình độ HSK 4 + Pinyin có dấu thanh đầy đủ + giải thích bằng Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng bất kỳ từ tiếng Anh nào.',
+    `Bối cảnh buổi học HSK 4: ${classContext}`,
+    'Hãy kiểm tra kỹ câu học viên nói xem có sai chính tả chữ Hán (来不及/即使/因为), sai lượng từ, sai cặp liên từ HSK 4 (不仅...而且 / 虽然...但是 / 只有...才 / 只要...就 / 既然...就 / 无论...都), hay đặt sai vị trí 没/别 trong câu chữ 把 không.',
     'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
     '{"replyZh":"câu Cô Linh đáp lại ngắn gọn tự nhiên 1-2 câu bằng chữ Hán giản thể","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa sạch lỗi chính tả và ngữ pháp","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"từ hoặc cụm sai","right":"từ hoặc cụm đúng","reasonVi":"giải thích ngắn gọn bằng tiếng Việt"}],"nativeUpgrade":"câu nâng cấp tự nhiên nhất chuẩn khẩu ngữ Trung Quốc","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"nhận xét ngắn gọn bằng tiếng Việt","keyExpr":"1 cụm khẩu ngữ hay nhất kèm nghĩa Việt"}',
   ].join('\n');
