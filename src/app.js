@@ -6,11 +6,17 @@ import {
   generateFreeTalkReply,
 } from './data/conversations.js';
 import { GAME_ARENAS, GAME_STAGES } from './data/game.js';
+import { LIVE_CLASSES } from './data/live-classes.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
 import { reminderEngine } from './engine/reminders.js';
 import { playFailTone, playPassFanfare, playUnlockClick } from './engine/sfx.js';
+import {
+  analyzeTeacherCorrectionOffline,
+  askLiveAITeacher,
+  computeFluencyMetrics,
+} from './engine/ai-teacher.js';
 
 const ui = {
   tab: 'conversation',
@@ -23,7 +29,7 @@ const ui = {
   studioListening: false,
   studioInterim: '',
   // Conversation & Speaking Reflex state
-  convSubMode: 'scenarios', // scenarios | reflex | game
+  convSubMode: 'classroom', // classroom | scenarios | reflex | game
   activeScenarioId: null,
   chatMessages: [],
   chatTurnIndex: 0,
@@ -31,6 +37,25 @@ const ui = {
   chatListening: false,
   chatInterim: '',
   chatFinished: false,
+  // Live 1-on-1 Online Classroom state
+  activeClassId: null,
+  classPhase: 'warmup', // warmup | teach | roleplay | report
+  classLessonIdx: 0,
+  classRoleTurnIdx: 0,
+  classShowVi: true,
+  classListening: false,
+  classThinking: false,
+  classInterim: '',
+  classTeacherSpeech: '',
+  classTeacherVi: '',
+  classLastScore: null,
+  classLastCorrection: null,
+  classLastFluency: null,
+  classLastRecordingUrl: null,
+  classDialogue: [],
+  classSessionScores: [],
+  classSessionWpms: [],
+  classSessionTurns: 0,
   // Speaking Reflex Gym state
   reflexPack: 'ev', // ev | work | life | all
   reflexIdx: 0,
@@ -831,6 +856,447 @@ function renderSpeakGame() {
   `;
 }
 
+function renderLiveClassroom() {
+  const st = storage.getState();
+  const completed = st.teacher?.completedClasses || [];
+  const weakWords = storage.getTopWeakWords(8);
+  const hasGemini = Boolean((st.profile.geminiApiKey || '').trim());
+
+  // Lobby: choose a live 1-on-1 online class
+  if (!ui.activeClassId) {
+    const nextClass = LIVE_CLASSES.find((c) => !completed.includes(c.id)) || LIVE_CLASSES[0];
+    return `
+      <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
+        ${renderCoachStage({
+          captionEn: "Welcome to our private 1-on-1 online classroom! I'll teach you step by step on the whiteboard, listen to every sentence, and coach you to speak naturally.",
+          captionVi: 'Chào mừng anh vào lớp học trực tuyến 1–1 cùng Cô Emma! Cô sẽ giảng từng mẫu câu trên bảng trắng, nghe từng câu anh nói và sửa trực tiếp ngay tại lớp.',
+          badgeText: hasGemini
+            ? '🧠 Cô Emma · Gia sư AI Trực tuyến (Gemini)'
+            : '🎓 Cô Emma · Giáo viên Mỹ 1–1 Trực tuyến',
+        })}
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+          <div style="font-size:13.5px; color:var(--ink-secondary);">
+            🎓 <strong>Cấu trúc 1 buổi 10 phút giống lớp gia sư thật:</strong> Khởi động → Cô giảng 3 mẫu câu trên Bảng trắng → Đóng vai 1–1 sửa câu trực tiếp → Phiếu nhận xét cuối buổi.
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-coral" data-start-class="${esc(nextClass.id)}" id="join-next-live-class-btn">
+              🎓 Vào lớp ngay: Buổi ${nextClass.number} →
+            </button>
+            <button type="button" class="btn btn-secondary" data-start-class="class-5-free-ai-tutor">
+              🧠 Lớp Gia sư Tự do
+            </button>
+          </div>
+        </div>
+      </section>
+
+      ${
+        weakWords.length
+          ? `
+            <section class="card-subtle" style="display:flex; flex-direction:column; gap:9px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <strong style="font-size:14px; color:var(--navy-900);">🎯 Sổ tay của Cô Emma — Các từ anh hay phát âm lệch (Bấm từng từ để nghe chuẩn Mỹ)</strong>
+                <span style="font-size:12px; color:var(--ink-muted);">Khi anh đọc đạt ≥90%, từ sẽ tự biến mất khỏi sổ lỗi!</span>
+              </div>
+              <div class="weak-words-strip">
+                ${weakWords
+                  .map(
+                    (w) => `
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-word="${esc(w.word)}" title="Bấm nghe phát âm chuẩn Mỹ">
+                    🔊 ${esc(w.word)} <span style="color:var(--poor-600); font-size:11.5px;">(${w.lastScore}%)</span>
+                  </button>
+                `
+                  )
+                  .join('')}
+              </div>
+            </section>
+          `
+          : ''
+      }
+
+      <section class="scenario-grid">
+        ${LIVE_CLASSES.map((cls) => {
+          const isDone = completed.includes(cls.id);
+          return `
+            <button type="button" class="scenario-card ${cls.number <= 3 || cls.isOpenTutor ? 'featured' : ''}" data-start-class="${esc(cls.id)}">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span class="chip ${cls.isOpenTutor ? 'chip-good' : 'chip-coral'}">${esc(cls.badge)}</span>
+                ${isDone ? '<span class="chip chip-good">✓ Đã học</span>' : `<span class="chip chip-muted">⏱ ${esc(cls.duration)}</span>`}
+              </div>
+              <h3 style="font-size:16.5px; color:var(--navy-900);">${esc(cls.title)}</h3>
+              <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(cls.subtitle)}</p>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:700; color:var(--navy-800); padding-top:6px;">
+                <span>${esc(cls.level)}</span>
+                <span style="white-space:nowrap; flex-shrink:0;">Vào lớp học →</span>
+              </div>
+            </button>
+          `;
+        }).join('')}
+      </section>
+    `;
+  }
+
+  // Active 1-on-1 Live Online Classroom
+  const cls = LIVE_CLASSES.find((c) => c.id === ui.activeClassId) || LIVE_CLASSES[0];
+  const handsFree = st.profile.handsFreeCall !== false;
+  const hasAi = Boolean((st.profile.geminiApiKey || '').trim());
+  const phases = [
+    { key: 'warmup', label: '1. Khởi động' },
+    { key: 'teach', label: '2. Bảng trắng' },
+    { key: 'roleplay', label: '3. Đóng vai 1–1' },
+    { key: 'report', label: '4. Nhận xét cuối buổi' },
+  ];
+  const curPhaseIdx = phases.findIndex((p) => p.key === ui.classPhase);
+  const currentLesson = cls.lessons[ui.classLessonIdx % Math.max(1, cls.lessons.length)];
+  const currentRoleTurn = cls.roleplay.turns[ui.classRoleTurnIdx];
+
+  // Build Whiteboard Right Column Content by Phase
+  let whiteboardHtml = '';
+
+  if (ui.classPhase === 'warmup') {
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">🖍 Bảng trắng Trực tuyến · Phần 1/4</span>
+          <h3 style="font-size:17px; color:#fff; margin-top:2px;">${esc(cls.warmup.whiteboardTitle)}</h3>
+        </div>
+        <span class="chip" style="background:rgba(255,255,255,0.14); color:#fff;">Warm-up</span>
+      </div>
+      <p style="font-size:13.5px; color:rgba(255,255,255,0.85);">${esc(cls.warmup.whiteboardNote)}</p>
+
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <span style="font-size:12px; font-weight:700; color:#ffb49e;">Gợi ý câu mở lời (Bấm 🔊 nghe Cô đọc mẫu):</span>
+        ${cls.warmup.starters
+          .map(
+            (s) => `
+          <div class="whiteboard-example" style="flex-direction:row; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px;">
+            <span style="font-size:13.5px; font-weight:600;">"${esc(s)}"</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(s)}">🔊</button>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      ${
+        ui.classLastCorrection
+          ? `
+            <div class="whiteboard-diff" id="wb-live-feedback">
+              <div class="wb-said">📝 <strong>Anh vừa nói:</strong> "${esc(ui.classLastCorrection.whatYouSaid)}"</div>
+              <div class="wb-upgrade">✨ Cô Emma gợi ý tự nhiên hơn: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
+              <div style="font-size:12.5px; color:rgba(255,255,255,0.84);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
+              ${
+                ui.classLastFluency?.wpm
+                  ? `<div style="font-size:12px; color:#fde68a;">⏱ Tốc độ nói: <strong>${ui.classLastFluency.wpm} từ/phút</strong> — ${esc(ui.classLastFluency.paceLabel)}</div>`
+                  : ''
+              }
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
+                <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">Sang Phần 2: Cô giảng Bảng trắng →</button>
+              </div>
+            </div>
+          `
+          : `
+            <button type="button" class="btn btn-secondary btn-sm" id="class-next-step-btn" style="align-self:flex-end; background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.24);">
+              Bỏ qua khởi động → Vào Bảng trắng
+            </button>
+          `
+      }
+    `;
+  } else if (ui.classPhase === 'teach') {
+    const isLastLesson = ui.classLessonIdx >= cls.lessons.length - 1;
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">🖍 Bảng trắng Trực tuyến · Mẫu ${ui.classLessonIdx + 1}/${cls.lessons.length}</span>
+          <h3 style="font-size:16.5px; color:#fff; margin-top:2px;">${esc(currentLesson.title)}</h3>
+        </div>
+      </div>
+
+      <div class="whiteboard-formula">
+        📌 Công thức: ${esc(currentLesson.formula)}
+      </div>
+
+      <p style="font-size:13px; color:rgba(255,255,255,0.85);">💡 ${esc(currentLesson.whyVi)}</p>
+
+      <div class="whiteboard-example">
+        <div class="clickable-sentence" style="font-size:18px; justify-content:flex-start;">
+          ${renderClickableWords(currentLesson.exampleEn, ui.classLastScore || null)}
+        </div>
+        <div style="font-family:var(--font-mono); font-size:12.5px; color:var(--navy-800);">${esc(currentLesson.exampleIpa)}</div>
+        <div style="font-size:13px; color:var(--ink-secondary);">${esc(currentLesson.exampleVi)}</div>
+        <div style="font-size:12px; font-weight:700; color:var(--coral-600);">🎯 Trọng tâm âm Mỹ: ${esc(currentLesson.keyHighlight)}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(currentLesson.exampleEn)}">🔊 Cô đọc mẫu</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(currentLesson.exampleEn)}">🐢 Cô đọc chậm</button>
+        </div>
+      </div>
+
+      ${
+        ui.classLastScore
+          ? `
+            <div class="whiteboard-diff" id="wb-live-feedback">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <strong style="color:${ui.classLastScore.overall >= 75 ? '#86efac' : '#fde68a'}; font-size:15px;">
+                  ${ui.classLastScore.overall >= 75 ? '✓ Rất tốt!' : '🔁 Thử đọc rõ thêm 1 lần nhé!'} Điểm phát âm: ${ui.classLastScore.overall}%
+                </strong>
+                ${
+                  ui.classLastFluency?.wpm
+                    ? `<span style="font-size:12px; color:#fde68a;">⏱ ${ui.classLastFluency.wpm} từ/phút</span>`
+                    : ''
+                }
+              </div>
+              <div class="wb-said">Hệ thống nghe được: "${esc(ui.classLastScore.bestTranscript)}"</div>
+              <div style="font-size:12.5px; color:rgba(255,255,255,0.85);">💡 ${esc(ui.classLastScore.tips[0] || '')}</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                ${
+                  ui.classLastRecordingUrl
+                    ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.classLastRecordingUrl)}">▶ Nghe giọng anh</button>`
+                    : ''
+                }
+                <button type="button" class="btn btn-coral btn-sm" id="class-next-step-btn">
+                  ${isLastLesson ? '🎭 Vào Phần 3: Đóng vai trực tiếp với Cô →' : `Học tiếp Mẫu ${ui.classLessonIdx + 2} →`}
+                </button>
+              </div>
+            </div>
+          `
+          : `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:12.5px; color:#ffb49e;">🎙 Anh bấm Micro bên trái đọc lại mẫu câu này để Cô chấm nhé!</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="class-next-step-btn" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.24);">
+                ${isLastLesson ? 'Sang Đóng vai →' : 'Mẫu tiếp →'}
+              </button>
+            </div>
+          `
+      }
+    `;
+  } else if (ui.classPhase === 'roleplay') {
+    const totalTurns = cls.isOpenTutor ? 'Tự do' : `${Math.min(ui.classRoleTurnIdx + 1, cls.roleplay.turns.length)} / ${cls.roleplay.turns.length}`;
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">🖍 Bảng trắng Sửa lỗi Trực tiếp · Lượt ${totalTurns}</span>
+          <h3 style="font-size:16.5px; color:#fff; margin-top:2px;">${cls.isOpenTutor ? (hasAi ? '🧠 Gia sư AI Gemini Trực tuyến' : '💬 Gia sư Tự do cùng Cô Emma') : '🎭 Thực hành Đóng vai 1–1'}</h3>
+        </div>
+      </div>
+
+      <p style="font-size:13px; color:rgba(255,255,255,0.85);">🎬 ${esc(cls.roleplay.roleDescription)}</p>
+
+      ${
+        currentRoleTurn?.hintVi
+          ? `
+            <div class="whiteboard-formula" style="font-size:13.5px; font-weight:600;">
+              💡 Gợi ý hướng trả lời: ${esc(currentRoleTurn.hintVi)}
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        ui.classThinking
+          ? `<div class="whiteboard-diff">⏳ <strong>Cô Emma đang lắng nghe & ghi nhận xét lên bảng trắng...</strong></div>`
+          : ui.classLastCorrection
+            ? `
+              <div class="whiteboard-diff" id="wb-live-feedback">
+                <div class="wb-said">📝 <strong>Anh vừa nói:</strong> "${esc(ui.classLastCorrection.whatYouSaid)}"</div>
+                <div class="wb-upgrade">✨ Cô Emma sửa thành chuẩn Mỹ: "${esc(ui.classLastCorrection.nativeUpgrade)}"</div>
+                <div style="font-size:12.5px; color:rgba(255,255,255,0.88);">💡 ${esc(ui.classLastCorrection.whyVi)}</div>
+                ${
+                  ui.classLastCorrection.keyExpr
+                    ? `<div style="font-size:12px; color:#ffb49e;">🔑 Cụm vàng: <strong>${esc(ui.classLastCorrection.keyExpr)}</strong></div>`
+                    : ''
+                }
+                ${
+                  ui.classLastFluency?.wpm
+                    ? `<div style="font-size:12px; color:#fde68a;">⏱ Nhịp nói: <strong>${ui.classLastFluency.wpm} từ/phút</strong> (${esc(ui.classLastFluency.paceLabel)})</div>`
+                    : ''
+                }
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.classLastCorrection.nativeUpgrade)}">🔊 Nghe câu Cô sửa</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(ui.classLastCorrection.nativeUpgrade)}">🐢 Chậm</button>
+                </div>
+              </div>
+            `
+            : `
+              <div class="whiteboard-diff">
+                <span>🎙 Hãy bật Micro nói tự nhiên theo ý anh. Ngay sau mỗi câu anh nói, Cô Emma sẽ viết bản <strong>Sửa chuẩn Mỹ</strong> lên đúng ô này!</span>
+              </div>
+            `
+      }
+
+      <div style="display:flex; justify-content:flex-end; margin-top:auto;">
+        <button type="button" class="btn btn-coral btn-sm" id="class-finish-report-btn">
+          📋 Kết thúc buổi & Xem Nhận xét của Cô →
+        </button>
+      </div>
+    `;
+  } else {
+    // Phase 4: Teacher End-of-Class Report Card
+    const avgScore = ui.classSessionScores.length
+      ? Math.round(ui.classSessionScores.reduce((a, b) => a + b, 0) / ui.classSessionScores.length)
+      : 86;
+    const avgWpm = ui.classSessionWpms.length
+      ? Math.round(ui.classSessionWpms.reduce((a, b) => a + b, 0) / ui.classSessionWpms.length)
+      : null;
+    const topWeak = storage.getTopWeakWords(5);
+
+    whiteboardHtml = `
+      <div class="whiteboard-head">
+        <div>
+          <span class="whiteboard-label">📋 Phiếu Nhận xét Cuối buổi học 1–1</span>
+          <h3 style="font-size:18px; color:#86efac; margin-top:2px;">🎉 Xuất sắc! Hoàn thành ${esc(cls.title)}</h3>
+        </div>
+        <span class="chip chip-good">+80 XP</span>
+      </div>
+
+      <div class="score-metrics" style="color:var(--ink-primary);">
+        <div class="metric-box">
+          <span>Điểm giao tiếp</span>
+          <strong>${avgScore}%</strong>
+        </div>
+        <div class="metric-box">
+          <span>Số câu đã nói</span>
+          <strong>${Math.max(1, ui.classSessionTurns)} câu</strong>
+        </div>
+        <div class="metric-box">
+          <span>Nhịp nói TB</span>
+          <strong>${avgWpm ? `${avgWpm} WPM` : 'Tự nhiên'}</strong>
+        </div>
+      </div>
+
+      <div class="whiteboard-diff">
+        <strong style="color:#ffb49e;">💬 Lời nhắn của Cô Emma cho anh:</strong>
+        <p style="font-size:13.5px; color:rgba(255,255,255,0.9);">
+          ${
+            avgScore >= 85
+              ? 'Buổi hôm nay anh phản xạ rất tự tin và ngữ điệu Mỹ rõ ràng! Hãy áp dụng ngay 3 mẫu câu bảng trắng vào cuộc họp hoặc trao đổi công việc tuần này.'
+              : 'Anh đã dám mở miệng nói trọn vẹn cả buổi — đó là bước quan trọng nhất! Ngày mai mình ôn nhẹ 2 phút các từ bên dưới là giọng sẽ mượt hơn rõ rệt.'
+          }
+        </p>
+        ${
+          topWeak.length
+            ? `
+              <div style="margin-top:4px;">
+                <span style="font-size:12px; color:#fde68a; display:block; margin-bottom:6px;">🎯 Bài tập 1 phút: Bấm nghe & đọc lại các từ cần mài giũa:</span>
+                <div class="weak-words-strip">
+                  ${topWeak.map((w) => `<button type="button" class="btn btn-secondary btn-sm" data-speak-word="${esc(w.word)}">🔊 ${esc(w.word)}</button>`).join('')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-coral" id="class-back-lobby-btn">🎓 Chọn buổi học tiếp theo →</button>
+        <button type="button" class="btn btn-secondary" data-start-class="${esc(cls.id)}">↺ Học lại buổi này</button>
+      </div>
+    `;
+  }
+
+  return `
+    <section class="card" style="display:flex; flex-direction:column; gap:16px;">
+      <div class="chat-topbar">
+        <div class="coach-identity">
+          <button type="button" class="btn btn-secondary btn-sm" id="class-leave-btn">← Rời lớp</button>
+          <div>
+            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(cls.title)}</strong>
+            <span style="font-size:12.5px; color:var(--ink-muted);">Lớp 1–1 Trực tuyến cùng Cô Emma ${hasAi ? '· 🧠 Gemini AI Đang bật' : ''}</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="class-toggle-handsfree-btn">
+            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="class-toggle-vi-btn">
+            ${ui.classShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
+          </button>
+        </div>
+      </div>
+
+      <div class="class-phase-bar">
+        ${phases
+          .map(
+            (p, idx) => `
+          <div class="class-phase-step ${idx === curPhaseIdx ? 'active' : idx < curPhaseIdx ? 'done' : ''}">
+            ${idx < curPhaseIdx ? '✓ ' : ''}${p.label}
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.classListening,
+            badgeText: ui.classThinking
+              ? 'Cô Emma đang ghi bảng trắng...'
+              : 'Cô Emma · Đang dạy trực tiếp 1–1',
+          })}
+
+          <div class="teacher-speech-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--coral-600);">💬 Cô Emma nói với anh</span>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-normal="${esc(ui.classTeacherSpeech)}">🔊 Nghe lại</button>
+                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-slow="${esc(ui.classTeacherSpeech)}">🐢 Chậm</button>
+              </div>
+            </div>
+            <div class="teacher-speech-en">"${esc(ui.classTeacherSpeech)}"</div>
+            ${ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
+          </div>
+
+          ${
+            ui.classPhase !== 'report'
+              ? `
+                <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+                  <strong style="font-size:13.5px; color:var(--navy-900);">🎙 Lượt nói của anh với Cô Emma</strong>
+
+                  <div class="mic-stage" style="padding:4px 0;">
+                    <button
+                      type="button"
+                      class="mic-btn-main ${ui.classListening ? 'listening' : ''}"
+                      id="class-mic-btn"
+                      aria-label="${ui.classListening ? 'Dừng nói' : 'Bấm Micro nói trực tiếp với Cô Emma'}"
+                    >
+                      ${ui.classListening ? STOP_SVG : MIC_SVG}
+                    </button>
+                    <canvas id="class-waveform" class="waveform-canvas ${ui.classListening ? '' : 'hidden'}"></canvas>
+                    <p class="mic-hint" id="class-mic-status">
+                      ${
+                        ui.classListening
+                          ? ui.classInterim
+                            ? `Cô đang nghe anh nói: "${esc(ui.classInterim)}"`
+                            : 'Cô Emma đang lắng nghe... Anh cứ nói tự nhiên bằng tiếng Anh!'
+                          : 'Bấm Micro nói trực tiếp — Cô sẽ sửa câu & chấm nhịp nói ngay trên Bảng trắng bên cạnh.'
+                      }
+                    </p>
+                  </div>
+
+                  <div class="custom-practice-row">
+                    <input
+                      type="text"
+                      id="class-text-input"
+                      class="text-input"
+                      placeholder="Hoặc gõ câu tiếng Anh của anh..."
+                      value="${esc(ui.classInterim)}"
+                    />
+                    <button type="button" class="btn btn-coral btn-sm" id="class-text-submit">Gửi Cô →</button>
+                  </div>
+                </div>
+              `
+              : ''
+          }
+        </div>
+
+        <aside class="whiteboard-panel" id="teacher-whiteboard">
+          ${whiteboardHtml}
+        </aside>
+      </div>
+    </section>
+  `;
+}
+
 function renderConversationView() {
   const st = storage.getState();
   const spokenToday = st.stats.todaySpokenTurns || 0;
@@ -840,9 +1306,9 @@ function renderConversationView() {
     return `
       <div class="page-header">
         <div>
-          <span class="eyebrow">Trọng tâm giao tiếp thực chiến · Mục tiêu nói được ngay</span>
-          <h1>Nói tiếng Anh trực tiếp cùng Coach Emma</h1>
-          <p class="page-sub">Đừng sợ sai ngữ pháp — cứ mở Micro nói hết ý, Emma sẽ đối đáp giọng Mỹ rảnh tay và giúp anh nâng cấp thành câu tự nhiên như người bản xứ.</p>
+          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Trọng tâm nói được ngay</span>
+          <h1>Học & Giao tiếp trực tiếp cùng Cô Emma</h1>
+          <p class="page-sub">Vào lớp 1–1 có Cô giảng bảng trắng và sửa từng câu anh nói, hoặc gọi rảnh tay, luyện phản xạ 5 giây và chơi game vượt ải giọng Mỹ.</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <span class="chip chip-coral" style="padding:7px 14px; font-size:13px;">🎙 Hôm nay: ${spokenToday} / ${spokenGoal} câu</span>
@@ -850,23 +1316,28 @@ function renderConversationView() {
       </div>
 
       <div class="speaking-mode-bar" role="tablist">
+        <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
+          🎓 Lớp Online 1–1 (${LIVE_CLASSES.length} buổi)
+        </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
-          📞 Gọi 1–1 & Nhập vai (${CONVERSATION_SCENARIOS.length})
+          📞 Gọi & Nhập vai (${CONVERSATION_SCENARIOS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
-          ⚡ Phản xạ Nói 5 giây (${SPEAKING_REFLEX_PROMPTS.length})
+          ⚡ Phản xạ 5 giây (${SPEAKING_REFLEX_PROMPTS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
-          🎮 Game Vượt ải (Đọc chuẩn mới qua)
+          🎮 Game Vượt ải
         </button>
       </div>
 
       ${
-        ui.convSubMode === 'reflex'
-          ? renderReflexGym()
-          : ui.convSubMode === 'game'
-            ? renderSpeakGame()
-            : `
+        ui.convSubMode === 'classroom'
+          ? renderLiveClassroom()
+          : ui.convSubMode === 'reflex'
+            ? renderReflexGym()
+            : ui.convSubMode === 'game'
+              ? renderSpeakGame()
+              : `
             <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
               ${renderCoachStage({
                 captionEn: "Hey there! Ready to speak English out loud today? Let's jump on a quick voice chat — no pressure, just natural conversation!",
@@ -1379,6 +1850,20 @@ function renderRemindersView() {
           </div>
         </details>
 
+        <details class="card-subtle" style="margin-bottom:16px;">
+          <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">🧠 Tùy chọn nâng cao: Nối AI Gemini thật cho Cô Emma (Miễn phí)</summary>
+          <div style="margin-top:12px;">
+            <p style="font-size:12.5px; color:var(--ink-secondary); margin-bottom:10px;">
+              Nhập Gemini API Key miễn phí từ <strong>Google AI Studio</strong> để Cô Emma hiểu & sửa trực tiếp <em>mọi chủ đề ngoài đời thực</em> không giới hạn trên Bảng trắng! (Key chỉ lưu trên trình duyệt của anh).
+            </p>
+            <div class="form-group">
+              <label for="gemini-api-key-input">Gemini API Key (Tùy chọn)</label>
+              <input type="password" id="gemini-api-key-input" class="text-input" placeholder="AIza..." value="${esc(st.profile.geminiApiKey || '')}" />
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="save-gemini-key-btn">Lưu kết nối Gia sư AI</button>
+          </div>
+        </details>
+
         <div class="form-group">
           <label for="profile-name-input">Tên gọi của anh trong app</label>
           <input type="text" id="profile-name-input" class="text-input" value="${esc(st.profile.name)}" />
@@ -1743,6 +2228,7 @@ function evaluateGameAttempt(spokenText, alternatives = [], recordingUrl = null)
 
   const stageObj = GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || GAME_STAGES[0];
   const scoreObj = scorePronunciation(stageObj.targetText, text, alternatives);
+  storage.recordWeakWords(scoreObj);
   const passed = scoreObj.overall >= stageObj.passScore;
 
   ui.gameInterim = '';
@@ -1780,6 +2266,289 @@ function evaluateGameAttempt(spokenText, alternatives = [], recordingUrl = null)
   renderMain();
 }
 
+// ==================== LIVE 1-ON-1 ONLINE CLASSROOM CONTROLLER ====================
+async function startClassMic() {
+  if (ui.classListening || !ui.activeClassId || ui.classPhase === 'report' || ui.classThinking) return;
+  if (!speechEngine.supportsRecognition()) return;
+
+  ui.classListening = true;
+  ui.classInterim = '';
+  renderMain();
+
+  const canvas = document.getElementById('class-waveform');
+  await speechEngine.startListening({
+    canvas,
+    onInterim: (txt) => {
+      ui.classInterim = txt;
+      const stEl = document.getElementById('class-mic-status');
+      if (stEl) stEl.textContent = `Cô đang nghe anh nói: "${txt}"`;
+      const inp = document.getElementById('class-text-input');
+      if (inp) inp.value = txt;
+    },
+    onResult: ({ transcript, alternatives, recordingUrl, durationMs }) => {
+      if (transcript) {
+        handleLiveClassSpeech(transcript, { alternatives, recordingUrl, durationMs });
+      }
+    },
+    onError: (msg) => showToast('Lưu ý Micro', msg),
+    onEnd: () => {
+      ui.classListening = false;
+      renderMain();
+    },
+  });
+}
+
+function speakTeacherAndAutoListen(textEn, classId, { allowAutoMic = true } = {}) {
+  const profile = storage.getState().profile;
+  if (!profile.autoSpeakCoach || !textEn) return;
+  const shouldAutoMic =
+    allowAutoMic && profile.handsFreeCall !== false && speechEngine.supportsRecognition();
+
+  setTimeout(() => {
+    if (ui.tab !== 'conversation' || ui.activeClassId !== classId || ui.classPhase === 'report') return;
+    speechEngine.speak(textEn, {
+      onEnd: () => {
+        if (
+          shouldAutoMic &&
+          storage.getState().profile.handsFreeCall !== false &&
+          ui.tab === 'conversation' &&
+          ui.activeClassId === classId &&
+          ui.classPhase !== 'report' &&
+          !ui.classListening &&
+          !ui.classThinking
+        ) {
+          setTimeout(() => {
+            if (ui.activeClassId === classId && !ui.classListening && !ui.classThinking && ui.classPhase !== 'report') {
+              startClassMic();
+            }
+          }, 480);
+        }
+      },
+    });
+  }, 240);
+}
+
+function startLiveClass(classId) {
+  const cls = LIVE_CLASSES.find((c) => c.id === classId);
+  if (!cls) return;
+
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
+
+  ui.tab = 'conversation';
+  ui.convSubMode = 'classroom';
+  ui.activeScenarioId = null;
+  ui.activeClassId = cls.id;
+  ui.classPhase = 'warmup';
+  ui.classLessonIdx = 0;
+  ui.classRoleTurnIdx = 0;
+  ui.classListening = false;
+  ui.classThinking = false;
+  ui.classInterim = '';
+  ui.classTeacherSpeech = cls.warmup.teacherEn;
+  ui.classTeacherVi = cls.warmup.teacherVi;
+  ui.classLastScore = null;
+  ui.classLastCorrection = null;
+  ui.classLastFluency = null;
+  ui.classLastRecordingUrl = null;
+  ui.classDialogue = [{ role: 'coach', text: cls.warmup.teacherEn }];
+  ui.classSessionScores = [];
+  ui.classSessionWpms = [];
+  ui.classSessionTurns = 0;
+
+  renderMain();
+  speakTeacherAndAutoListen(cls.warmup.teacherEn, cls.id);
+}
+
+function finishLiveClass() {
+  const cls = LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  if (!cls) return;
+  speechEngine.stopListening();
+  ui.classListening = false;
+  ui.classPhase = 'report';
+  ui.classTeacherSpeech =
+    "Awesome job in class today! You spoke clearly and stepped right out of your comfort zone. See you in our next session!";
+  ui.classTeacherVi =
+    'Hôm nay anh học tuyệt vời lắm! Anh đã nói rõ ràng và bước ra khỏi vùng an toàn. Hẹn gặp anh ở buổi học tiếp theo nhé!';
+  storage.markClassCompleted(cls.id);
+  playPassFanfare();
+  renderMain();
+  setTimeout(() => speechEngine.speak(ui.classTeacherSpeech), 250);
+}
+
+function advanceLiveClass() {
+  const cls = LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  if (!cls) return;
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
+  ui.classListening = false;
+  ui.classLastScore = null;
+  ui.classLastCorrection = null;
+  ui.classLastFluency = null;
+  ui.classLastRecordingUrl = null;
+  ui.classInterim = '';
+
+  if (ui.classPhase === 'warmup') {
+    ui.classPhase = 'teach';
+    ui.classLessonIdx = 0;
+    const lesson = cls.lessons[0];
+    ui.classTeacherSpeech = lesson.teacherIntro;
+    ui.classTeacherVi = `Cô viết Mẫu 1 lên bảng trắng: "${lesson.exampleVi}". Anh nghe Cô đọc mẫu rồi đọc lại to rõ nhé!`;
+    renderMain();
+    speakTeacherAndAutoListen(lesson.teacherIntro, cls.id);
+    return;
+  }
+
+  if (ui.classPhase === 'teach') {
+    if (ui.classLessonIdx + 1 < cls.lessons.length) {
+      ui.classLessonIdx += 1;
+      const lesson = cls.lessons[ui.classLessonIdx];
+      ui.classTeacherSpeech = lesson.teacherIntro;
+      ui.classTeacherVi = `Sang Mẫu ${ui.classLessonIdx + 1} trên bảng trắng: "${lesson.exampleVi}". Anh đọc nhại theo Cô nhé!`;
+      renderMain();
+      speakTeacherAndAutoListen(lesson.teacherIntro, cls.id);
+    } else {
+      ui.classPhase = 'roleplay';
+      ui.classRoleTurnIdx = 0;
+      if (cls.isOpenTutor) {
+        ui.classTeacherSpeech =
+          "Awesome! Now let's talk freely about whatever is on your mind today — your EV projects, a meeting coming up, or your week. Go ahead!";
+        ui.classTeacherVi =
+          'Tuyệt vời! Bây giờ mình trò chuyện tự do về bất kỳ chủ đề nào anh muốn nhé — dự án xe điện, cuộc họp sắp tới hay tuần này của anh. Anh cứ nói tự nhiên!';
+      } else {
+        const firstTurn = cls.roleplay.turns[0];
+        ui.classTeacherSpeech = firstTurn.coach;
+        ui.classTeacherVi = firstTurn.vi;
+      }
+      ui.classDialogue.push({ role: 'coach', text: ui.classTeacherSpeech });
+      renderMain();
+      speakTeacherAndAutoListen(ui.classTeacherSpeech, cls.id);
+    }
+    return;
+  }
+
+  finishLiveClass();
+}
+
+async function handleLiveClassSpeech(rawText, { alternatives = [], recordingUrl = null, durationMs = 0 } = {}) {
+  const text = String(rawText || '').trim();
+  const cls = LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  if (!text || !cls || ui.classPhase === 'report') return;
+
+  const fluency = computeFluencyMetrics(text, durationMs);
+  ui.classLastFluency = fluency;
+  ui.classLastRecordingUrl = recordingUrl;
+  ui.classInterim = '';
+  ui.classSessionTurns += 1;
+  if (fluency.wpm) ui.classSessionWpms.push(fluency.wpm);
+
+  // Phase 1: Warm-up
+  if (ui.classPhase === 'warmup') {
+    const scoreObj = scoreOpenSpeech(text, cls.warmup.starters);
+    const correction = analyzeTeacherCorrectionOffline(text, cls.warmup.starters[0]);
+    ui.classLastScore = scoreObj;
+    ui.classLastCorrection = correction;
+    ui.classSessionScores.push(scoreObj.overall);
+    storage.recordActivity({ xp: 15, minutes: 1, spokenTurns: 1, score: scoreObj.overall, label: `Class Warmup ${cls.id}` });
+    ui.classTeacherSpeech =
+      "Love it! Great warm-up! Take a quick look at my suggestion on the whiteboard, then hit the button when you're ready for our first golden pattern!";
+    ui.classTeacherVi =
+      'Tuyệt lắm! Khởi động rất tự nhiên! Anh xem nhanh gợi ý của Cô trên bảng trắng rồi bấm sang Phần 2 học 3 mẫu câu vàng nhé!';
+    renderMain();
+    speakTeacherAndAutoListen(ui.classTeacherSpeech, cls.id, { allowAutoMic: false });
+    return;
+  }
+
+  // Phase 2: Whiteboard Formula Drill
+  if (ui.classPhase === 'teach') {
+    const lesson = cls.lessons[ui.classLessonIdx % cls.lessons.length];
+    const scoreObj = scorePronunciation(lesson.exampleEn, text, alternatives);
+    storage.recordWeakWords(scoreObj);
+    ui.classLastScore = scoreObj;
+    ui.classSessionScores.push(scoreObj.overall);
+    storage.recordActivity({ xp: 20, minutes: 1, spokenTurns: 1, score: scoreObj.overall, label: `Class Drill ${cls.id}` });
+
+    if (scoreObj.overall >= 75) {
+      playPassFanfare();
+      ui.classTeacherSpeech = `Nice job! That scored ${scoreObj.overall} percent — super clear! Ready for the next step on the whiteboard?`;
+      ui.classTeacherVi = `Rất tốt! Đạt ${scoreObj.overall}% — phát âm rất rõ! Anh sẵn sàng sang bước tiếp theo trên bảng trắng chưa?`;
+    } else {
+      ui.classTeacherSpeech = `Good try! You got ${scoreObj.overall} percent. Check the highlighted words on the whiteboard and try saying it one more time clearly.`;
+      ui.classTeacherVi = `Cố lên anh! Đạt ${scoreObj.overall}%. Anh xem mấy từ tô màu trên bảng trắng rồi đọc lại chậm rõ thêm 1 lần nữa nhé!`;
+    }
+    renderMain();
+    speakTeacherAndAutoListen(ui.classTeacherSpeech, cls.id, { allowAutoMic: false });
+    return;
+  }
+
+  // Phase 3: Guided Live Roleplay OR Open AI Tutor
+  ui.classDialogue.push({ role: 'user', text });
+
+  if (cls.isOpenTutor || (storage.getState().profile.geminiApiKey || '').trim()) {
+    const currentTurn = !cls.isOpenTutor ? cls.roleplay.turns[ui.classRoleTurnIdx] : null;
+    ui.classThinking = true;
+    renderMain();
+
+    const aiRes = await askLiveAITeacher({
+      apiKey: storage.getState().profile.geminiApiKey,
+      userText: text,
+      history: ui.classDialogue,
+      classTitle: cls.title,
+      roleContext: cls.roleplay.roleDescription,
+      fallbackTurnIndex: ui.classRoleTurnIdx,
+      suggestedUpgrade: currentTurn?.targetUpgrade || '',
+    });
+
+    ui.classThinking = false;
+    const scoreObj = scoreOpenSpeech(text, currentTurn ? [currentTurn.targetUpgrade] : []);
+    ui.classLastScore = scoreObj;
+    ui.classLastCorrection = aiRes.correction;
+    ui.classSessionScores.push(scoreObj.overall);
+    storage.recordActivity({ xp: 22, minutes: 1.5, spokenTurns: 1, score: scoreObj.overall, label: `Live Class ${cls.id}` });
+
+    if (!cls.isOpenTutor) {
+      ui.classRoleTurnIdx += 1;
+      if (ui.classRoleTurnIdx >= cls.roleplay.turns.length) {
+        finishLiveClass();
+        return;
+      }
+      const nextScript = cls.roleplay.turns[ui.classRoleTurnIdx];
+      ui.classTeacherSpeech = aiRes.source === 'gemini' ? aiRes.teacherReplyEn : nextScript.coach;
+      ui.classTeacherVi = aiRes.source === 'gemini' ? aiRes.teacherReplyVi : nextScript.vi;
+    } else {
+      ui.classRoleTurnIdx += 1;
+      ui.classTeacherSpeech = aiRes.teacherReplyEn;
+      ui.classTeacherVi = aiRes.teacherReplyVi;
+    }
+
+    ui.classDialogue.push({ role: 'coach', text: ui.classTeacherSpeech });
+    renderMain();
+    speakTeacherAndAutoListen(ui.classTeacherSpeech, cls.id);
+    return;
+  }
+
+  // Structured Offline Roleplay (no Gemini key)
+  const curTurn = cls.roleplay.turns[ui.classRoleTurnIdx];
+  const scoreObj = scoreOpenSpeech(text, curTurn ? [curTurn.targetUpgrade] : []);
+  const correction = analyzeTeacherCorrectionOffline(text, curTurn?.targetUpgrade || '');
+  ui.classLastScore = scoreObj;
+  ui.classLastCorrection = correction;
+  ui.classSessionScores.push(scoreObj.overall);
+  storage.recordActivity({ xp: 20, minutes: 1.5, spokenTurns: 1, score: scoreObj.overall, label: `Live Class ${cls.id}` });
+
+  ui.classRoleTurnIdx += 1;
+  if (ui.classRoleTurnIdx < cls.roleplay.turns.length) {
+    const nextTurn = cls.roleplay.turns[ui.classRoleTurnIdx];
+    ui.classTeacherSpeech = nextTurn.coach;
+    ui.classTeacherVi = nextTurn.vi;
+    ui.classDialogue.push({ role: 'coach', text: nextTurn.coach });
+    renderMain();
+    speakTeacherAndAutoListen(nextTurn.coach, cls.id);
+  } else {
+    finishLiveClass();
+  }
+}
+
 function scrollChatBottom() {
   const box = document.getElementById('chat-messages-box');
   if (box) box.scrollTop = box.scrollHeight;
@@ -1807,6 +2576,7 @@ function switchTab(nextTab) {
   ui.chatListening = false;
   ui.reflexListening = false;
   ui.gameListening = false;
+  ui.classListening = false;
   ui.vocabListening = false;
   ui.tab = nextTab;
   renderMain();
@@ -1814,6 +2584,72 @@ function switchTab(nextTab) {
 }
 
 function bindViewSpecificHandlers() {
+  // Live 1-on-1 Online Classroom handlers
+  document.getElementById('class-leave-btn')?.addEventListener('click', () => {
+    speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    ui.classListening = false;
+    ui.activeClassId = null;
+    renderMain();
+  });
+
+  document.getElementById('class-back-lobby-btn')?.addEventListener('click', () => {
+    speechEngine.stopSpeaking();
+    ui.activeClassId = null;
+    renderMain();
+  });
+
+  document.getElementById('class-toggle-vi-btn')?.addEventListener('click', () => {
+    ui.classShowVi = !ui.classShowVi;
+    renderMain();
+  });
+
+  document.getElementById('class-toggle-handsfree-btn')?.addEventListener('click', () => {
+    const cur = storage.getState().profile.handsFreeCall !== false;
+    storage.updateProfile({ handsFreeCall: !cur });
+    renderMain();
+    showToast(!cur ? '📞 Đã bật Gọi rảnh tay trong lớp!' : 'Đã tắt tự bật Micro trong lớp');
+  });
+
+  document.getElementById('class-next-step-btn')?.addEventListener('click', () => {
+    advanceLiveClass();
+  });
+
+  document.getElementById('class-finish-report-btn')?.addEventListener('click', () => {
+    finishLiveClass();
+  });
+
+  document.getElementById('class-text-submit')?.addEventListener('click', () => {
+    const inp = document.getElementById('class-text-input');
+    if (inp && inp.value.trim()) handleLiveClassSpeech(inp.value.trim());
+  });
+
+  document.getElementById('class-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) {
+      handleLiveClassSpeech(e.target.value.trim());
+    }
+  });
+
+  document.getElementById('class-mic-btn')?.addEventListener('click', async () => {
+    if (ui.classListening) {
+      speechEngine.stopListening();
+      ui.classListening = false;
+      renderMain();
+      return;
+    }
+    await startClassMic();
+  });
+
+  document.getElementById('save-gemini-key-btn')?.addEventListener('click', () => {
+    const geminiApiKey = document.getElementById('gemini-api-key-input')?.value.trim() || '';
+    storage.updateProfile({ geminiApiKey });
+    renderMain();
+    showToast(
+      geminiApiKey ? '🧠 Đã kết nối Gia sư AI Gemini thành công!' : 'Đã xóa Gemini API Key',
+      geminiApiKey ? 'Cô Emma giờ đã có thể trò chuyện & sửa lỗi không giới hạn mọi chủ đề!' : 'Đang dùng bộ Gia sư thông minh tích hợp sẵn.'
+    );
+  });
+
   // Speak-To-Pass Game handlers
   document.getElementById('game-next-stage-btn')?.addEventListener('click', () => {
     playUnlockClick();
@@ -2287,13 +3123,17 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Speaking Hub sub-modes (Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
+  // Speaking Hub sub-modes (Classroom vs Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
   if (target.dataset.convMode) {
     speechEngine.stopSpeaking();
     speechEngine.stopListening();
     ui.convSubMode = target.dataset.convMode;
     ui.reflexListening = false;
     ui.gameListening = false;
+    ui.classListening = false;
+    if (ui.convSubMode !== 'classroom') {
+      ui.activeClassId = null;
+    }
     if (ui.convSubMode === 'game') {
       const unlocked = storage.getState().game?.unlockedStage || 1;
       ui.gameStageNum = Math.min(GAME_STAGES.length, unlocked);
@@ -2309,6 +3149,11 @@ document.addEventListener('click', async (e) => {
       const stObj = GAME_STAGES.find((s) => s.stage === ui.gameStageNum);
       if (stObj) setTimeout(() => speechEngine.speak(stObj.targetText), 240);
     }
+    return;
+  }
+
+  if (target.dataset.startClass) {
+    startLiveClass(target.dataset.startClass);
     return;
   }
 

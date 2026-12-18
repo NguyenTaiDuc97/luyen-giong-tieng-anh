@@ -364,6 +364,7 @@
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .chip-navy {
@@ -1230,6 +1231,164 @@
 @media (max-width: 720px) {
   .reflex-models-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== LIVE 1-ON-1 ONLINE CLASSROOM ==================== */
+.class-phase-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.class-phase-step {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.class-phase-step.active {
+  background: var(--navy-900);
+  border-color: var(--navy-900);
+  color: #ffffff;
+}
+
+.class-phase-step.done {
+  background: var(--good-100);
+  border-color: hsl(152, 46%, 78%);
+  color: var(--good-700);
+}
+
+.classroom-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.classroom-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.teacher-speech-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-left: 3.5px solid var(--coral-500);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: var(--shadow-xs);
+}
+
+.teacher-speech-en {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--navy-900);
+  line-height: 1.45;
+}
+
+.teacher-speech-vi {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.whiteboard-panel {
+  background: linear-gradient(180deg, #132A48 0%, #0E223B 100%);
+  color: #f4f6f9;
+  border-radius: var(--radius-md);
+  padding: 20px;
+  border: 1px solid hsla(214, 48%, 36%, 0.6);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.whiteboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.whiteboard-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #ffb49e;
+}
+
+.whiteboard-formula {
+  background: rgba(255, 255, 255, 0.09);
+  border-left: 3.5px solid #ff8c69;
+  border-radius: 0 10px 10px 0;
+  padding: 12px 14px;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.45;
+}
+
+.whiteboard-example {
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--ink-primary);
+  border-radius: var(--radius-sm);
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.whiteboard-diff {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-sm);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.wb-said {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.wb-upgrade {
+  color: #86efac;
+  font-weight: 700;
+  font-size: 14.5px;
+}
+
+.weak-words-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .classroom-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .class-phase-bar {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 

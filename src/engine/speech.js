@@ -472,12 +472,15 @@ class SpeechEngine {
 
     let finalAlternatives = [];
     let latestInterim = '';
+    let speechStartTs = 0;
 
     rec.onstart = () => {
       this.isListening = true;
+      speechStartTs = performance.now();
     };
 
     rec.onresult = (event) => {
+      if (!speechStartTs) speechStartTs = performance.now();
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
@@ -516,6 +519,7 @@ class SpeechEngine {
 
     rec.onend = () => {
       this.isListening = false;
+      const durationMs = speechStartTs ? Math.max(0, Math.round(performance.now() - speechStartTs)) : 0;
       this._stopMicCapture().then((recordingUrl) => {
         if (finalAlternatives.length) {
           if (onResult) {
@@ -523,6 +527,7 @@ class SpeechEngine {
               transcript: finalAlternatives[0].transcript,
               alternatives: finalAlternatives,
               recordingUrl,
+              durationMs,
             });
           }
         } else if (latestInterim) {
@@ -531,6 +536,7 @@ class SpeechEngine {
               transcript: latestInterim,
               alternatives: [{ transcript: latestInterim, confidence: 0.78 }],
               recordingUrl,
+              durationMs,
             });
           }
         }

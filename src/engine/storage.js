@@ -37,6 +37,7 @@ function defaultState() {
       aiTtsProvider: 'browser',
       aiTtsApiKey: '',
       aiTtsVoice: 'nova',
+      geminiApiKey: '',
       autoSpeakCoach: true,
     },
     stats: {
@@ -75,6 +76,10 @@ function defaultState() {
       stageBestScore: {}, // { "1": 94 }
       bestCombo: 0,
     },
+    teacher: {
+      completedClasses: [],
+      weakWords: {}, // { "vehicle": { count: 2, lastScore: 55 } }
+    },
   };
 }
 
@@ -99,6 +104,7 @@ class StorageManager {
         vocab: { ...base.vocab, ...(parsed.vocab || {}) },
         reminders: { ...base.reminders, ...(parsed.reminders || {}) },
         game: { ...base.game, ...(parsed.game || {}) },
+        teacher: { ...base.teacher, ...(parsed.teacher || {}) },
       };
     } catch (_) {
       return defaultState();
@@ -310,6 +316,43 @@ class StorageManager {
     });
     this.save();
     return { stars, unlockedStage: this.state.game.unlockedStage };
+  }
+
+  recordWeakWords(scoreObj) {
+    if (!scoreObj?.words?.length) return;
+    const map = this.state.teacher.weakWords || {};
+    for (const w of scoreObj.words) {
+      const clean = String(w.normalized || w.display || '')
+        .toLowerCase()
+        .replace(/[^a-z'-]/g, '');
+      if (!clean || clean.length < 3) continue;
+      if (w.score < 72) {
+        const cur = map[clean] || { count: 0, lastScore: w.score };
+        map[clean] = { count: cur.count + 1, lastScore: w.score };
+      } else if (w.score >= 90 && map[clean]) {
+        // Mastered! Reduce weakness count
+        map[clean].count -= 1;
+        if (map[clean].count <= 0) delete map[clean];
+      }
+    }
+    this.state.teacher.weakWords = map;
+    this.save();
+  }
+
+  getTopWeakWords(limit = 8) {
+    const map = this.state.teacher?.weakWords || {};
+    return Object.entries(map)
+      .map(([word, info]) => ({ word, ...info }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit);
+  }
+
+  markClassCompleted(classId) {
+    if (!this.state.teacher.completedClasses.includes(classId)) {
+      this.state.teacher.completedClasses.push(classId);
+    }
+    this.recordActivity({ xp: 80, minutes: 8, label: `Live Class ${classId}` });
+    this.save();
   }
 
   getAverageScore() {
