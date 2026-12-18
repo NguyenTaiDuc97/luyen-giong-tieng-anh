@@ -7,6 +7,7 @@ import {
 } from './data/conversations.js';
 import { GAME_ARENAS, GAME_STAGES } from './data/game.js';
 import { LIVE_CLASSES } from './data/live-classes.js';
+import { LISTENING_DRILLS } from './data/listening-drills.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
@@ -29,11 +30,12 @@ const ui = {
   studioListening: false,
   studioInterim: '',
   // Conversation & Speaking Reflex state
-  convSubMode: 'classroom', // classroom | scenarios | reflex | game
+  convSubMode: 'classroom', // classroom | listening | scenarios | reflex | game
   activeScenarioId: null,
   chatMessages: [],
   chatTurnIndex: 0,
   chatShowVi: false,
+  chatBlindMode: false,
   chatListening: false,
   chatInterim: '',
   chatFinished: false,
@@ -43,6 +45,7 @@ const ui = {
   classLessonIdx: 0,
   classRoleTurnIdx: 0,
   classShowVi: true,
+  classBlindMode: false,
   classListening: false,
   classThinking: false,
   classInterim: '',
@@ -56,6 +59,16 @@ const ui = {
   classSessionScores: [],
   classSessionWpms: [],
   classSessionTurns: 0,
+  // Blind Listening-to-Speaking Trainer state
+  listenPack: 'ev', // ev | work | life | all
+  listenIdx: 0,
+  listenRevealLevel: 0, // 0 = blind, 1 = keywords only, 2 = full transcript + linking decode
+  listenPickedIntent: null,
+  listenListening: false,
+  listenInterim: '',
+  listenReplyResult: null,
+  listenRecordingUrl: null,
+  listenFluency: null,
   // Speaking Reflex Gym state
   reflexPack: 'ev', // ev | work | life | all
   reflexIdx: 0,
@@ -1204,6 +1217,9 @@ function renderLiveClassroom() {
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn ${ui.classBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="class-toggle-blind-btn" title="Làm mờ chữ Cô nói để tập nghe hoàn toàn bằng tai">
+            ${ui.classBlindMode ? '🎧 Luyện tai: ĐANG ẨN CHỮ' : '🎧 Ẩn chữ Cô (Luyện tai)'}
+          </button>
           <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="class-toggle-handsfree-btn">
             ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
           </button>
@@ -1231,7 +1247,9 @@ function renderLiveClassroom() {
             listeningUser: ui.classListening,
             badgeText: ui.classThinking
               ? 'Cô Emma đang ghi bảng trắng...'
-              : 'Cô Emma · Đang dạy trực tiếp 1–1',
+              : ui.classBlindMode
+                ? '🎧 Chế độ Luyện tai · Nghe không nhìn chữ'
+                : 'Cô Emma · Đang dạy trực tiếp 1–1',
           })}
 
           <div class="teacher-speech-box">
@@ -1242,8 +1260,9 @@ function renderLiveClassroom() {
                 <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-slow="${esc(ui.classTeacherSpeech)}">🐢 Chậm</button>
               </div>
             </div>
-            <div class="teacher-speech-en">"${esc(ui.classTeacherSpeech)}"</div>
-            ${ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
+            <div class="teacher-speech-en ${ui.classBlindMode ? 'blind-text-blur' : ''}" id="class-speech-en-box" title="${ui.classBlindMode ? 'Bấm để tạm mở xem chữ' : ''}">"${esc(ui.classTeacherSpeech)}"</div>
+            ${!ui.classBlindMode && ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
+            ${ui.classBlindMode ? `<span style="font-size:11.5px; color:var(--ink-muted);">🎧 Đang ẩn chữ luyện tai — nghe giọng Mỹ để trả lời (hoặc bấm vào dòng mờ để xem chữ).</span>` : ''}
           </div>
 
           ${
@@ -1297,6 +1316,216 @@ function renderLiveClassroom() {
   `;
 }
 
+// ==================== BLIND LISTENING-TO-SPEAKING TRAINER (BỎ NHÌN CHỮ) ====================
+function getActiveListeningList() {
+  if (ui.listenPack === 'all') return LISTENING_DRILLS;
+  return LISTENING_DRILLS.filter((d) => d.pack === ui.listenPack);
+}
+
+function renderBlindListeningView() {
+  const list = getActiveListeningList();
+  const drill = list[ui.listenIdx % list.length] || LISTENING_DRILLS[0];
+  const curNum = (ui.listenIdx % list.length) + 1;
+  const revealedFull = ui.listenRevealLevel >= 2 || Boolean(ui.listenReplyResult);
+
+  return `
+    <div class="drill-tabs">
+      <button type="button" class="drill-pill ${ui.listenPack === 'ev' ? 'active' : ''}" data-listen-pack="ev">⚡ Giám đốc & Xe điện (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Họp & Công sở (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">☕ Đời sống & Đối tác (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${LISTENING_DRILLS.length})</button>
+    </div>
+
+    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span class="chip chip-coral">${esc(drill.packLabel)}</span>
+          <span class="chip chip-navy">Bài luyện tai ${curNum} / ${list.length}</span>
+          <span class="chip chip-muted">${esc(drill.speedLabel)}</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="listen-prev-btn">← Trước</button>
+          <button type="button" class="btn btn-primary btn-sm" id="listen-next-btn">Bài tiếp →</button>
+        </div>
+      </div>
+
+      <div class="classroom-grid">
+        <div class="classroom-left">
+          ${renderCoachStage({
+            listeningUser: ui.listenListening,
+            badgeText: revealedFull
+              ? '✓ Đã mở chữ & giải mã nối âm Mỹ'
+              : '🎧 Đang ẨN CHỮ — Chỉ nghe giọng Mỹ bằng tai!',
+          })}
+
+          <div class="blind-audio-shield">
+            <span class="whiteboard-label" style="color:#ffb49e;">Bước 1 · Nghe không nhìn chữ (Cai thói quen đọc phụ đề)</span>
+
+            ${
+              revealedFull
+                ? `
+                  <div class="blind-mask-box" style="background:rgba(255,255,255,0.96); color:var(--ink-primary); border-style:solid;" id="listen-full-transcript">
+                    <strong style="font-size:16px; display:block; color:var(--navy-900);">"${esc(drill.audioText)}"</strong>
+                    <span style="font-size:13.5px; color:var(--ink-secondary); display:block; margin-top:4px;">${esc(drill.viTranscript)}</span>
+                  </div>
+                `
+                : ui.listenRevealLevel === 1
+                  ? `
+                    <div class="blind-mask-box" id="listen-keywords-box">
+                      <span style="font-size:12.5px; opacity:0.86;">🔑 Chỉ cần bắt 3 từ khóa này là hiểu ý & trả lời được ngay:</span>
+                      <div class="blind-keywords-row">
+                        ${drill.keywords.map((k) => `<span class="blind-keyword-pill">${esc(k)}</span>`).join('')}
+                      </div>
+                    </div>
+                  `
+                  : `
+                    <div class="blind-mask-box" id="listen-blind-mask">
+                      🔒 <strong>Chữ tiếng Anh đang bị khóa ẩn!</strong><br />
+                      Bấm <em>Nghe tốc độ Mỹ thật</em> và thử bắt ý chính bằng tai trước khi nhìn chữ.
+                    </div>
+                  `
+            }
+
+            <div class="audio-controls-row">
+              <button type="button" class="btn btn-coral btn-sm" id="listen-play-native-btn" data-speak-normal="${esc(drill.audioText)}">
+                🔊 Nghe tốc độ Mỹ thật (1.0x)
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(drill.audioText)}">
+                🐢 Nghe chậm tách nối âm (0.74x)
+              </button>
+              ${
+                !revealedFull && ui.listenRevealLevel < 1
+                  ? `<button type="button" class="btn btn-secondary btn-sm" id="listen-show-keywords-btn">🔑 Gợi ý 3 từ khóa</button>`
+                  : ''
+              }
+              ${
+                !revealedFull
+                  ? `<button type="button" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,0.85);" id="listen-reveal-full-btn">👀 Mở chữ gốc</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <div class="card-subtle" style="display:flex; flex-direction:column; gap:10px;">
+            <span class="eyebrow" style="margin:0;">Bước 2 · Kiểm tra nhanh tai anh vừa bắt đúng ý chưa?</span>
+            <strong style="font-size:15px; color:var(--navy-900);">${esc(drill.intentQuestion)}</strong>
+            <div class="intent-options-list">
+              ${drill.intentOptions
+                .map((opt, idx) => {
+                  const picked = ui.listenPickedIntent === idx;
+                  let cls = 'intent-option-btn';
+                  if (ui.listenPickedIntent !== null) {
+                    if (opt.correct) cls += ' correct';
+                    else if (picked) cls += ' wrong';
+                  }
+                  return `
+                    <button type="button" class="${cls}" data-pick-listen-intent="${idx}">
+                      <span>${esc(opt.label)}</span>
+                      ${ui.listenPickedIntent !== null && opt.correct ? '<span>✓ Đúng ý!</span>' : picked && !opt.correct ? '<span>✗ Nghe lại</span>' : ''}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
+            <span class="eyebrow" style="margin:0;">Bước 3 · Bật Micro trả lời lại câu anh vừa nghe!</span>
+            <div class="mic-stage" style="padding:4px 0;">
+              <button
+                type="button"
+                class="mic-btn-main ${ui.listenListening ? 'listening' : ''}"
+                id="listen-mic-btn"
+                aria-label="${ui.listenListening ? 'Dừng nói' : 'Bật Micro trả lời câu vừa nghe'}"
+              >
+                ${ui.listenListening ? STOP_SVG : MIC_SVG}
+              </button>
+              <canvas id="listen-waveform" class="waveform-canvas ${ui.listenListening ? '' : 'hidden'}"></canvas>
+              <p class="mic-hint" id="listen-mic-status">
+                ${
+                  ui.listenListening
+                    ? ui.listenInterim
+                      ? `Đang nghe câu trả lời của anh: "${esc(ui.listenInterim)}"`
+                      : 'Đang lắng nghe... Trả lời tự nhiên câu anh vừa nghe được!'
+                    : 'Chỉ cần hiểu đại ý là bật Micro đáp lại ngay — sau khi đáp, app sẽ giải mã chỗ người Mỹ nối âm!'
+                }
+              </p>
+            </div>
+
+            <div class="custom-practice-row">
+              <input
+                type="text"
+                id="listen-text-input"
+                class="text-input"
+                placeholder="Hoặc gõ câu trả lời tiếng Anh..."
+                value="${esc(ui.listenInterim)}"
+              />
+              <button type="button" class="btn btn-coral btn-sm" id="listen-text-submit">Trả lời →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      ${
+        revealedFull
+          ? `
+            <div class="coach-tip-box" id="listen-linking-decoder">
+              <strong>🔗 Giải mã Nối âm / Nuốt âm kiểu Mỹ (Tại sao nghe nhanh bị lướt?):</strong><br />
+              ${esc(drill.linkingDecode)}
+            </div>
+          `
+          : ''
+      }
+
+      ${
+        ui.listenReplyResult
+          ? `
+            <div class="score-panel" id="listen-reply-feedback">
+              <div class="score-header">
+                <div class="score-ring ${ui.listenReplyResult.overall >= 80 ? 'good' : ui.listenReplyResult.overall >= 60 ? 'fair' : 'poor'}">${ui.listenReplyResult.overall}%</div>
+                <div style="flex:1; min-width:200px;">
+                  <strong style="font-size:16px; color:var(--navy-900); display:block;">🎉 Tuyệt vời! Anh đã nghe & bật trả lời thành công!</strong>
+                  <span style="font-size:13px; color:var(--ink-secondary);">
+                    Anh trả lời: "<strong>${esc(ui.listenReplyResult.bestTranscript)}</strong>"
+                    ${ui.listenFluency?.wpm ? ` · ⏱ <strong>${ui.listenFluency.wpm} từ/phút</strong>` : ''}
+                  </span>
+                </div>
+                ${
+                  ui.listenRecordingUrl
+                    ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.listenRecordingUrl)}">▶ Nghe giọng anh</button>`
+                    : ''
+                }
+              </div>
+
+              <div class="reflex-models-grid">
+                ${drill.modelReplies
+                  .map(
+                    (rep, i) => `
+                  <div class="reflex-model-card ${i === 0 ? 'native' : ''}">
+                    <span class="chip ${i === 0 ? 'chip-good' : 'chip-navy'}" style="align-self:flex-start;">
+                      ${i === 0 ? '★ Cách đáp chuẩn Mỹ #1' : 'Cách đáp tự nhiên #2'}
+                    </span>
+                    <p style="font-size:14.5px; font-weight:600; color:var(--ink-primary);">"${esc(rep)}"</p>
+                    <button type="button" class="btn btn-secondary btn-sm" style="align-self:flex-start;" data-speak-normal="${esc(rep)}">🔊 Nghe mẫu</button>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+
+              <div style="display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-coral" id="listen-next-after-reply-btn">🎧 Sang bài luyện tai tiếp theo →</button>
+              </div>
+            </div>
+          `
+          : ''
+      }
+    </section>
+  `;
+}
+
 function renderConversationView() {
   const st = storage.getState();
   const spokenToday = st.stats.todaySpokenTurns || 0;
@@ -1306,9 +1535,9 @@ function renderConversationView() {
     return `
       <div class="page-header">
         <div>
-          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Trọng tâm nói được ngay</span>
+          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Luyện Nghe Hiểu & Nói Phản Xạ</span>
           <h1>Học & Giao tiếp trực tiếp cùng Cô Emma</h1>
-          <p class="page-sub">Vào lớp 1–1 có Cô giảng bảng trắng và sửa từng câu anh nói, hoặc gọi rảnh tay, luyện phản xạ 5 giây và chơi game vượt ải giọng Mỹ.</p>
+          <p class="page-sub">Vào lớp 1–1 có Cô giảng bảng trắng, hoặc tập <strong>Nghe → Trả lời (Ẩn chữ)</strong> để phá thói quen phụ thuộc đọc phụ đề và bật phản xạ nghe-nói thật.</p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <span class="chip chip-coral" style="padding:7px 14px; font-size:13px;">🎙 Hôm nay: ${spokenToday} / ${spokenGoal} câu</span>
@@ -1317,13 +1546,16 @@ function renderConversationView() {
 
       <div class="speaking-mode-bar" role="tablist">
         <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
-          🎓 Lớp Online 1–1 (${LIVE_CLASSES.length} buổi)
+          🎓 Lớp Online 1–1 (${LIVE_CLASSES.length})
+        </button>
+        <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
+          🎧 Nghe → Trả lời (Bỏ chữ)
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
           📞 Gọi & Nhập vai (${CONVERSATION_SCENARIOS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
-          ⚡ Phản xạ 5 giây (${SPEAKING_REFLEX_PROMPTS.length})
+          ⚡ Phản xạ 5 giây
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
           🎮 Game Vượt ải
@@ -1333,11 +1565,13 @@ function renderConversationView() {
       ${
         ui.convSubMode === 'classroom'
           ? renderLiveClassroom()
-          : ui.convSubMode === 'reflex'
-            ? renderReflexGym()
-            : ui.convSubMode === 'game'
-              ? renderSpeakGame()
-              : `
+          : ui.convSubMode === 'listening'
+            ? renderBlindListeningView()
+            : ui.convSubMode === 'reflex'
+              ? renderReflexGym()
+              : ui.convSubMode === 'game'
+                ? renderSpeakGame()
+                : `
             <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
               ${renderCoachStage({
                 captionEn: "Hey there! Ready to speak English out loud today? Let's jump on a quick voice chat — no pressure, just natural conversation!",
@@ -1392,6 +1626,9 @@ function renderConversationView() {
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn ${ui.chatBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="chat-toggle-blind-btn" title="Ẩn chữ Emma nói để chỉ nghe bằng tai">
+            ${ui.chatBlindMode ? '🎧 Luyện tai: ẨN CHỮ' : '🎧 Ẩn chữ (Luyện tai)'}
+          </button>
           <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="toggle-handsfree-btn" title="Tự bật Micro ngay khi Emma nói xong">
             ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
           </button>
@@ -1403,12 +1640,14 @@ function renderConversationView() {
       </div>
 
       ${renderCoachStage({
-        captionEn: lastCoachMsg?.text || '',
-        captionVi: ui.chatShowVi ? lastCoachMsg?.vi || '' : '',
+        captionEn: ui.chatBlindMode ? '' : lastCoachMsg?.text || '',
+        captionVi: !ui.chatBlindMode && ui.chatShowVi ? lastCoachMsg?.vi || '' : '',
         listeningUser: ui.chatListening,
-        badgeText: handsFree
-          ? 'Gọi rảnh tay 1–1 · Tự bật Mic khi Emma nói xong'
-          : 'Coach Emma · Đang ngồi trò chuyện cùng anh',
+        badgeText: ui.chatBlindMode
+          ? '🎧 Chế độ Luyện tai · Chỉ nghe & trả lời!'
+          : handsFree
+            ? 'Gọi rảnh tay 1–1 · Tự bật Mic khi Emma nói xong'
+            : 'Coach Emma · Đang ngồi trò chuyện cùng anh',
       })}
 
       <div class="chat-messages" id="chat-messages-box">
@@ -1417,8 +1656,8 @@ function renderConversationView() {
             if (m.role === 'coach') {
               return `
                 <div class="chat-bubble coach">
-                  <div class="chat-text-en">${esc(m.text)}</div>
-                  ${ui.chatShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
+                  <div class="chat-text-en ${ui.chatBlindMode ? 'blind-text-blur' : ''}" data-peek-blind="true">${esc(m.text)}</div>
+                  ${!ui.chatBlindMode && ui.chatShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
                   <div class="chat-bubble-actions">
                     <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(m.text)}">🔊 Nghe lại</button>
                     <button type="button" class="btn btn-ghost btn-sm" data-speak-slow="${esc(m.text)}">🐢 Chậm</button>
@@ -2549,6 +2788,48 @@ async function handleLiveClassSpeech(rawText, { alternatives = [], recordingUrl 
   }
 }
 
+function evaluateListeningReply(spokenText, { recordingUrl = null, durationMs = 0 } = {}) {
+  const text = String(spokenText || '').trim();
+  if (!text) return;
+  const list = getActiveListeningList();
+  const drill = list[ui.listenIdx % list.length];
+  if (!drill) return;
+
+  const evalScore = scoreOpenSpeech(text, drill.modelReplies);
+  const fluency = computeFluencyMetrics(text, durationMs);
+  ui.listenReplyResult = evalScore;
+  ui.listenRecordingUrl = recordingUrl;
+  ui.listenFluency = fluency;
+  ui.listenRevealLevel = 2; // Auto-reveal full transcript + linking decoder AFTER user replies!
+  ui.listenInterim = '';
+  storage.recordActivity({
+    xp: 22,
+    minutes: 1,
+    spokenTurns: 1,
+    score: evalScore.overall,
+    label: `Blind Listen ${drill.id}`,
+  });
+  playPassFanfare();
+  renderMain();
+}
+
+function goListeningDrill(delta) {
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
+  const list = getActiveListeningList();
+  ui.listenIdx = (ui.listenIdx + delta + list.length) % list.length;
+  ui.listenRevealLevel = 0;
+  ui.listenPickedIntent = null;
+  ui.listenReplyResult = null;
+  ui.listenRecordingUrl = null;
+  ui.listenFluency = null;
+  ui.listenInterim = '';
+  ui.listenListening = false;
+  renderMain();
+  const next = list[ui.listenIdx];
+  if (next) setTimeout(() => speechEngine.speak(next.audioText, { rate: 1.0 }), 220);
+}
+
 function scrollChatBottom() {
   const box = document.getElementById('chat-messages-box');
   if (box) box.scrollTop = box.scrollHeight;
@@ -2577,6 +2858,7 @@ function switchTab(nextTab) {
   ui.reflexListening = false;
   ui.gameListening = false;
   ui.classListening = false;
+  ui.listenListening = false;
   ui.vocabListening = false;
   ui.tab = nextTab;
   renderMain();
@@ -2584,6 +2866,86 @@ function switchTab(nextTab) {
 }
 
 function bindViewSpecificHandlers() {
+  // Blind Listening-to-Speaking Trainer handlers
+  document.getElementById('listen-prev-btn')?.addEventListener('click', () => goListeningDrill(-1));
+  document.getElementById('listen-next-btn')?.addEventListener('click', () => goListeningDrill(1));
+  document.getElementById('listen-next-after-reply-btn')?.addEventListener('click', () => goListeningDrill(1));
+
+  document.getElementById('listen-show-keywords-btn')?.addEventListener('click', () => {
+    ui.listenRevealLevel = 1;
+    renderMain();
+  });
+
+  document.getElementById('listen-reveal-full-btn')?.addEventListener('click', () => {
+    ui.listenRevealLevel = 2;
+    renderMain();
+  });
+
+  document.getElementById('listen-text-submit')?.addEventListener('click', () => {
+    const inp = document.getElementById('listen-text-input');
+    if (inp && inp.value.trim()) evaluateListeningReply(inp.value.trim());
+  });
+
+  document.getElementById('listen-text-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.value.trim()) {
+      evaluateListeningReply(e.target.value.trim());
+    }
+  });
+
+  document.getElementById('listen-mic-btn')?.addEventListener('click', async () => {
+    if (ui.listenListening) {
+      speechEngine.stopListening();
+      ui.listenListening = false;
+      renderMain();
+      return;
+    }
+    ui.listenListening = true;
+    ui.listenInterim = '';
+    renderMain();
+
+    const canvas = document.getElementById('listen-waveform');
+    await speechEngine.startListening({
+      canvas,
+      onInterim: (txt) => {
+        ui.listenInterim = txt;
+        const stEl = document.getElementById('listen-mic-status');
+        if (stEl) stEl.textContent = `Đang nghe câu trả lời của anh: "${txt}"`;
+      },
+      onResult: ({ transcript, recordingUrl, durationMs }) => {
+        if (transcript) evaluateListeningReply(transcript, { recordingUrl, durationMs });
+      },
+      onError: (msg) => showToast('Lưu ý Micro', msg),
+      onEnd: () => {
+        ui.listenListening = false;
+        renderMain();
+      },
+    });
+  });
+
+  // Blind blur mode toggles in Live Classroom & Active Calls
+  document.getElementById('class-toggle-blind-btn')?.addEventListener('click', () => {
+    ui.classBlindMode = !ui.classBlindMode;
+    renderMain();
+    showToast(
+      ui.classBlindMode ? '🎧 Đã bật chế độ Ẩn chữ Cô!' : 'Đã hiện lại chữ tiếng Anh',
+      ui.classBlindMode ? 'Chỉ dùng tai nghe Cô nói và trả lời nhé (bấm vào dòng mờ nếu cần liếc xem).' : ''
+    );
+  });
+
+  document.getElementById('class-speech-en-box')?.addEventListener('click', (e) => {
+    if (ui.classBlindMode) {
+      e.currentTarget.classList.toggle('blind-text-blur');
+    }
+  });
+
+  document.getElementById('chat-toggle-blind-btn')?.addEventListener('click', () => {
+    ui.chatBlindMode = !ui.chatBlindMode;
+    renderMain();
+    showToast(
+      ui.chatBlindMode ? '🎧 Đã bật chế độ Ẩn chữ luyện tai!' : 'Đã hiện lại chữ trong hội thoại'
+    );
+  });
+
   // Live 1-on-1 Online Classroom handlers
   document.getElementById('class-leave-btn')?.addEventListener('click', () => {
     speechEngine.stopSpeaking();
@@ -3114,6 +3476,13 @@ function bindViewSpecificHandlers() {
 
 // ==================== GLOBAL CLICK DELEGATION ====================
 document.addEventListener('click', async (e) => {
+  // Allow tapping a blurred coach chat bubble to briefly peek at the text
+  const peekTarget = e.target.closest('[data-peek-blind="true"]');
+  if (peekTarget && !e.target.closest('button')) {
+    peekTarget.classList.toggle('blind-text-blur');
+    return;
+  }
+
   const target = e.target.closest('button, [data-tab]');
   if (!target) return;
 
@@ -3123,12 +3492,13 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  // Speaking Hub sub-modes (Classroom vs Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
+  // Speaking Hub sub-modes (Classroom vs Blind Listening vs Call/Scenarios vs Speaking Reflex Gym vs Speak-To-Pass Game)
   if (target.dataset.convMode) {
     speechEngine.stopSpeaking();
     speechEngine.stopListening();
     ui.convSubMode = target.dataset.convMode;
     ui.reflexListening = false;
+    ui.listenListening = false;
     ui.gameListening = false;
     ui.classListening = false;
     if (ui.convSubMode !== 'classroom') {
@@ -3141,7 +3511,11 @@ document.addEventListener('click', async (e) => {
       ui.gameHearts = 3;
     }
     renderMain();
-    if (ui.convSubMode === 'reflex') {
+    if (ui.convSubMode === 'listening') {
+      const list = getActiveListeningList();
+      const drill = list[ui.listenIdx % list.length];
+      if (drill) setTimeout(() => speechEngine.speak(drill.audioText, { rate: 1.0 }), 220);
+    } else if (ui.convSubMode === 'reflex') {
       const list = getActiveReflexList();
       const prompt = list[ui.reflexIdx % list.length];
       if (prompt) setTimeout(() => speechEngine.speak(prompt.coachAsk), 220);
@@ -3149,6 +3523,36 @@ document.addEventListener('click', async (e) => {
       const stObj = GAME_STAGES.find((s) => s.stage === ui.gameStageNum);
       if (stObj) setTimeout(() => speechEngine.speak(stObj.targetText), 240);
     }
+    return;
+  }
+
+  if (target.dataset.listenPack) {
+    speechEngine.stopSpeaking();
+    ui.listenPack = target.dataset.listenPack;
+    ui.listenIdx = 0;
+    ui.listenRevealLevel = 0;
+    ui.listenPickedIntent = null;
+    ui.listenReplyResult = null;
+    ui.listenRecordingUrl = null;
+    ui.listenFluency = null;
+    ui.listenInterim = '';
+    renderMain();
+    const list = getActiveListeningList();
+    if (list[0]) setTimeout(() => speechEngine.speak(list[0].audioText, { rate: 1.0 }), 200);
+    return;
+  }
+
+  if (target.dataset.pickListenIntent !== undefined) {
+    const idx = Number(target.dataset.pickListenIntent);
+    const list = getActiveListeningList();
+    const drill = list[ui.listenIdx % list.length];
+    ui.listenPickedIntent = idx;
+    if (drill?.intentOptions?.[idx]?.correct) {
+      playUnlockClick();
+    } else {
+      playFailTone();
+    }
+    renderMain();
     return;
   }
 
