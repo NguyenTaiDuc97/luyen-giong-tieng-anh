@@ -63,11 +63,19 @@ function defaultState() {
     },
     reminders: {
       enabled: true,
+      morningEnabled: true,
+      eveningEnabled: true,
+      alarmSoundEnabled: true,
       morningTime: '07:30',
       morningLabel: 'Ôn 5 từ vựng & khởi động giọng Mỹ',
       eveningTime: '21:00',
       eveningLabel: 'Luyện phát âm & giao tiếp 10 phút với Coach Emma',
       daysOfWeek: [1, 2, 3, 4, 5, 6, 0], // All 7 days
+      email: '',
+      emailEnabled: true,
+      emailWebhookUrl: '',
+      lastEmailSentAt: null,
+      snoozeUntil: null,
       lastFiredKeys: {}, // { '2026-12-17_morning': true }
     },
     game: {

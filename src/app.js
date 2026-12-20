@@ -11,7 +11,7 @@ import { LISTENING_DRILLS } from './data/listening-drills.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
-import { reminderEngine } from './engine/reminders.js';
+import { reminderEngine, isValidEmail } from './engine/reminders.js';
 import { playFailTone, playPassFanfare, playUnlockClick } from './engine/sfx.js';
 import {
   analyzeTeacherCorrectionOffline,
@@ -21,6 +21,8 @@ import {
 
 const ui = {
   tab: 'conversation',
+  emailSending: false,
+  emailStatus: null, // { type: 'ok' | 'warn' | 'err', text: string }
   // Pronunciation Studio state
   activeDrillId: PHONEME_DRILLS[0].id,
   activePhraseIdx: 0,
@@ -2286,13 +2288,15 @@ function renderVocabView() {
   `;
 }
 
-// ==================== VIEW 5: REMINDERS & US VOICE STUDIO ====================
+// ==================== VIEW 5: REMINDERS, ALARM CLOCK, EMAIL & US VOICE STUDIO ====================
 function renderRemindersView() {
   const st = storage.getState();
   const rem = st.reminders;
   const voices = speechEngine.getUSVoices();
   const activeVoice = speechEngine.getActiveVoice();
   const perm = reminderEngine.getPermissionStatus();
+  const nextAlarm = reminderEngine.getNextAlarmInfo();
+  const gasCode = reminderEngine.generateGoogleAppsScriptCode();
   const dayLabels = [
     { d: 1, label: 'T2' },
     { d: 2, label: 'T3' },
@@ -2303,30 +2307,55 @@ function renderRemindersView() {
     { d: 0, label: 'CN' },
   ];
 
+  const lastSentStr = rem.lastEmailSentAt
+    ? new Date(rem.lastEmailSentAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+    : '';
+
   return `
     <div class="page-header">
       <div>
-        <span class="eyebrow">Thói quen mỗi ngày & Giọng đọc chuẩn Mỹ</span>
-        <h1>Nhắc lịch học & Cài đặt giọng Mỹ</h1>
-        <p class="page-sub">Đặt khung giờ nhắc học từ vựng sáng & giao tiếp tối, xuất lịch sang iPhone/Google Calendar để không bao giờ đứt chuỗi.</p>
+        <span class="eyebrow">Báo thức học mỗi ngày · Gửi thẳng về Email & Giọng Mỹ</span>
+        <h1>Báo thức học, Nhắc qua Email & Giọng Mỹ</h1>
+        <p class="page-sub">Đổ chuông báo thức đúng giờ ngay trên app, tự động gửi Email bài học mỗi ngày và đồng bộ Google Calendar / Gmail để không bao giờ quên học.</p>
       </div>
     </div>
 
     <div class="settings-grid">
       <section class="card">
-        <h2 style="font-size:19px; color:var(--navy-900); margin-bottom:14px;">🔔 Lịch nhắc hẹn mỗi ngày</h2>
+        <h2 style="font-size:19px; color:var(--navy-900); margin-bottom:14px;">⏰ Đồng hồ Báo thức học mỗi ngày</h2>
 
-        <div class="form-group">
-          <label for="rem-morning-time">Khung giờ Sáng (Học từ vựng mới & khởi động giọng)</label>
-          <input type="time" id="rem-morning-time" class="text-input" value="${esc(rem.morningTime)}" />
+        <div class="alarm-countdown-banner" id="alarm-countdown-banner">
+          <div class="alarm-countdown-left">
+            <div class="alarm-countdown-icon" aria-hidden="true">⏰</div>
+            <div>
+              <span class="alarm-countdown-label">${nextAlarm ? `Báo thức tiếp theo · ${esc(nextAlarm.dayLabel)}` : 'Trạng thái báo thức'}</span>
+              <span class="alarm-countdown-title">
+                ${nextAlarm ? `${esc(nextAlarm.timeStr)} — ${esc(nextAlarm.label)}` : 'Chưa bật khung giờ nào'}
+              </span>
+            </div>
+          </div>
+          <span class="alarm-countdown-pill" id="alarm-countdown-text">
+            ${nextAlarm ? `⏳ ${esc(nextAlarm.countdownText)}` : 'Đang tắt'}
+          </span>
         </div>
 
-        <div class="form-group">
-          <label for="rem-evening-time">Khung giờ Tối (Luyện phát âm & giao tiếp 10 phút)</label>
-          <input type="time" id="rem-evening-time" class="text-input" value="${esc(rem.eveningTime)}" />
+        <div class="alarm-slot-row">
+          <label for="rem-morning-enabled">
+            <input type="checkbox" id="rem-morning-enabled" ${rem.morningEnabled !== false ? 'checked' : ''} />
+            <span>☀️ Buổi Sáng (5 từ vựng & khởi động giọng)</span>
+          </label>
+          <input type="time" id="rem-morning-time" class="text-input" value="${esc(rem.morningTime)}" aria-label="Giờ báo thức sáng" />
         </div>
 
-        <div class="form-group">
+        <div class="alarm-slot-row">
+          <label for="rem-evening-enabled">
+            <input type="checkbox" id="rem-evening-enabled" ${rem.eveningEnabled !== false ? 'checked' : ''} />
+            <span>🌙 Buổi Tối (Giao tiếp 1–1 & Tăng tốc 5 phút)</span>
+          </label>
+          <input type="time" id="rem-evening-time" class="text-input" value="${esc(rem.eveningTime)}" aria-label="Giờ báo thức tối" />
+        </div>
+
+        <div class="form-group" style="margin-top:12px;">
           <label>Lặp lại vào các ngày trong tuần</label>
           <div class="days-toggle-row">
             ${dayLabels
@@ -2341,20 +2370,104 @@ function renderRemindersView() {
           </div>
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:10px; margin-top:16px;">
-          <button type="button" class="btn btn-primary" id="save-reminders-btn">Lưu lịch nhắc hằng ngày</button>
-          <button type="button" class="btn btn-coral" id="download-ics-btn">📅 Tải lịch nhắc vào iPhone / Google Calendar (.ics)</button>
+        <label style="display:flex; align-items:center; gap:9px; font-size:13.5px; color:var(--ink-primary); margin:12px 0 14px; cursor:pointer;">
+          <input type="checkbox" id="rem-sound-toggle" ${rem.alarmSoundEnabled !== false ? 'checked' : ''} />
+          <span>🔊 Phát nhạc chuông báo thức khi đến giờ (có nút Báo lại sau 10 phút)</span>
+        </label>
+
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <button type="button" class="btn btn-primary" id="save-reminders-btn">💾 Lưu lịch báo thức & Email</button>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-coral btn-sm" id="test-alarm-ring-btn" style="flex:1;">🔔 Reo thử chuông báo thức ngay</button>
             <button type="button" class="btn btn-secondary btn-sm" id="enable-browser-notif-btn" style="flex:1;">
               ${perm === 'granted' ? '✓ Đã bật thông báo trình duyệt' : 'Bật thông báo trình duyệt'}
             </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="test-notif-btn">Gửi nhắc thử ngay</button>
           </div>
         </div>
 
-        <p style="font-size:12.5px; color:var(--ink-muted); margin-top:12px;">
-          💡 Mẹo: Tải file <strong>.ics</strong> và mở trên điện thoại hoặc Google Calendar sẽ tự động báo chuông hằng ngày ngay cả khi anh đóng trình duyệt!
+        <hr style="border:none; border-top:1px solid var(--border-hairline); margin:20px 0 18px;" />
+
+        <h2 style="font-size:18px; color:var(--navy-900); margin-bottom:10px;">📧 Báo thức gửi thẳng về Email của anh</h2>
+        <p style="font-size:13px; color:var(--ink-secondary); margin-bottom:12px; line-height:1.5;">
+          Nhập Email để nhận thư báo thức kèm <strong>5 từ vựng hôm nay + link vào học ngay</strong>. Có sẵn 3 cách tự động gửi hằng ngày kể cả khi anh tắt máy/đóng trình duyệt!
         </p>
+
+        <div class="form-group">
+          <label for="rem-email-input">Địa chỉ Email nhận báo thức của anh</label>
+          <input
+            type="email"
+            id="rem-email-input"
+            class="text-input"
+            placeholder="vd: ten.cua.anh@gmail.com"
+            value="${esc(rem.email || '')}"
+          />
+        </div>
+
+        <label style="display:flex; align-items:center; gap:9px; font-size:13px; color:var(--ink-primary); margin-bottom:12px; cursor:pointer;">
+          <input type="checkbox" id="rem-email-enabled" ${rem.emailEnabled !== false ? 'checked' : ''} />
+          <span>Tự động gửi Email báo thức mỗi khi chuông trên app reo</span>
+        </label>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-coral" id="send-test-email-btn" style="flex:1;" ${ui.emailSending ? 'disabled' : ''}>
+            ${ui.emailSending ? '⏳ Đang gửi Email...' : '📨 Gửi Email nhắc học thử ngay'}
+          </button>
+        </div>
+
+        ${
+          ui.emailStatus
+            ? `<div class="email-status-box ${esc(ui.emailStatus.type)}" id="email-send-status">${esc(ui.emailStatus.text)}</div>`
+            : lastSentStr
+              ? `<div class="email-status-box ok" id="email-send-status">✓ Lần gửi Email gần nhất: <strong>${esc(lastSentStr)}</strong> tới <strong>${esc(rem.email)}</strong></div>`
+              : `<div class="email-status-box" id="email-send-status">💡 Lần đầu bấm <strong>Gửi Email nhắc học thử ngay</strong>, hộp thư sẽ nhận 1 email xác nhận 1-bấm từ FormSubmit để chống spam — bấm 1 lần là từ sau thư báo thức vào thẳng Inbox!</div>`
+        }
+
+        <div class="card-subtle" style="margin-top:16px; display:flex; flex-direction:column; gap:10px;">
+          <strong style="font-size:13.5px; color:var(--navy-900);">📆 Tự động gửi Mail + Đổ chuông hằng ngày (kể cả khi tắt máy):</strong>
+
+          <div class="gcal-btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="gcal-morning-btn">📆 Google Calendar · Sáng (${esc(rem.morningTime)})</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="gcal-evening-btn">📆 Google Calendar · Tối (${esc(rem.eveningTime)})</button>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="download-ics-btn">📅 Tải file lịch báo thức + Email (.ics) cho iPhone / Google / Outlook</button>
+          <span style="font-size:12px; color:var(--ink-muted);">
+            Mẹo: Trong Google Calendar anh bật thông báo <strong>Email (trước 5 phút)</strong> + <strong>Thông báo điện thoại (đúng giờ)</strong> là Google tự gửi mail & đổ chuông mỗi ngày miễn phí 100%!
+          </span>
+        </div>
+
+        <details class="card-subtle" style="margin-top:12px;">
+          <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">⚡ Tự gửi Email HTML từ chính Gmail của anh (Google Apps Script — 60 giây, miễn phí)</summary>
+          <div style="margin-top:10px; font-size:12.5px; color:var(--ink-secondary); line-height:1.55;">
+            Cách này chạy trực tiếp trong tài khoản Gmail của anh, <strong>không cần mật khẩu ứng dụng</strong>, tự động gửi thư báo thức HTML đẹp lúc <strong>${esc(rem.morningTime)}</strong> & <strong>${esc(rem.eveningTime)}</strong> mỗi ngày kể cả khi tắt điện thoại:<br />
+            1. Lưu email anh ở ô trên → bấm <strong>Copy mã bên dưới</strong>.<br />
+            2. Mở <a href="https://script.google.com" target="_blank" rel="noopener" style="color:var(--coral-600); font-weight:700;">script.google.com</a> → <em>Dự án mới</em> → dán đè code → bấm <strong>Chạy (Run)</strong> hàm <code>setupUSpeakDailyAlarm</code> 1 lần duy nhất!
+            <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="copy-gas-btn">📋 Copy mã Google Apps Script</button>
+              <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">↗ Mở Google Apps Script</a>
+            </div>
+            <pre class="gas-code-pre" id="gas-script-code">${esc(gasCode)}</pre>
+
+            <div class="form-group" style="margin-top:12px; margin-bottom:0;">
+              <label for="rem-webhook-url">Tùy chọn: Dán URL Web App của Apps Script (để nút Gửi thử gửi trực tiếp từ Gmail anh)</label>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="url" id="rem-webhook-url" class="text-input" style="flex:1;" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(rem.emailWebhookUrl || '')}" />
+                <button type="button" class="btn btn-secondary btn-sm" id="save-webhook-btn">Lưu URL</button>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details class="card-subtle" style="margin-top:10px;">
+          <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">🤖 Tự gửi Email HTML bằng GitHub Actions (đã cài sẵn trong Repo)</summary>
+          <div style="margin-top:10px; font-size:12.5px; color:var(--ink-secondary); line-height:1.55;">
+            Em đã cài sẵn workflow <code>.github/workflows/daily-email-reminder.yml</code> tự động lấy <strong>5 từ vựng thật của ngày hôm nay</strong> trong lộ trình 60 ngày để gửi về mail lúc <strong>07:30 sáng</strong> & <strong>21:00 tối (giờ VN)</strong>.<br />
+            Anh chỉ cần thêm 3 Secrets (<code>REMINDER_TO_EMAIL</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> là Gmail App Password) tại:
+            <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <a href="https://github.com/NguyenTaiDuc97/luyen-giong-tieng-anh/settings/secrets/actions" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Mở GitHub Secrets</a>
+              <a href="https://github.com/NguyenTaiDuc97/luyen-giong-tieng-anh/actions/workflows/daily-email-reminder.yml" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">▶ Chạy thử gửi Mail ngay</a>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="card">
@@ -3847,21 +3960,141 @@ function bindViewSpecificHandlers() {
     speechEngine.speak(word);
   });
 
-  // Reminders & Voice Settings handlers
-  document.getElementById('save-reminders-btn')?.addEventListener('click', () => {
+  // Reminders, Alarm Clock & Email Settings handlers
+  const collectReminderForm = () => {
     const morningTime = document.getElementById('rem-morning-time')?.value || '07:30';
     const eveningTime = document.getElementById('rem-evening-time')?.value || '21:00';
-    storage.updateReminders({ morningTime, eveningTime, enabled: true });
-    showToast('Đã lưu lịch nhắc mỗi ngày!', `Sáng ${morningTime} (Từ vựng) · Tối ${eveningTime} (Giao tiếp).`);
+    const morningEnabled = Boolean(document.getElementById('rem-morning-enabled')?.checked ?? true);
+    const eveningEnabled = Boolean(document.getElementById('rem-evening-enabled')?.checked ?? true);
+    const alarmSoundEnabled = Boolean(document.getElementById('rem-sound-toggle')?.checked ?? true);
+    const email = (document.getElementById('rem-email-input')?.value || '').trim();
+    const emailEnabled = Boolean(document.getElementById('rem-email-enabled')?.checked ?? true);
+    const webhookInput = document.getElementById('rem-webhook-url');
+    const patch = {
+      morningTime,
+      eveningTime,
+      morningEnabled,
+      eveningEnabled,
+      alarmSoundEnabled,
+      email,
+      emailEnabled,
+      enabled: morningEnabled || eveningEnabled,
+    };
+    if (webhookInput) patch.emailWebhookUrl = webhookInput.value.trim();
+    return patch;
+  };
+
+  document.getElementById('save-reminders-btn')?.addEventListener('click', () => {
+    const patch = collectReminderForm();
+    if (patch.email && !isValidEmail(patch.email)) {
+      ui.emailStatus = { type: 'err', text: 'Địa chỉ Email chưa đúng định dạng (vd: ten@gmail.com). Anh kiểm tra lại nhé!' };
+      renderMain();
+      return;
+    }
+    storage.updateReminders(patch);
+    ui.emailStatus = patch.email
+      ? { type: 'ok', text: `✓ Đã lưu Email nhận báo thức: ${patch.email}. Anh có thể bấm "Gửi Email nhắc học thử ngay" để kiểm tra hộp thư!` }
+      : null;
+    const mailNote = patch.email ? ` · Email: ${patch.email}` : '';
+    showToast('Đã lưu lịch báo thức & Email!', `Sáng ${patch.morningTime} · Tối ${patch.eveningTime}${mailNote}`);
     renderMain();
   });
 
+  document.getElementById('test-alarm-ring-btn')?.addEventListener('click', () => {
+    const patch = collectReminderForm();
+    storage.updateReminders(patch);
+    reminderEngine.triggerAlarm({
+      slotId: 'test',
+      timeStr: patch.morningTime || '07:30',
+      label: 'Báo thức thử — Đến giờ luyện giọng Mỹ cùng Coach Emma!',
+      isTest: true,
+      autoSendEmail: false,
+    });
+  });
+
+  document.getElementById('send-test-email-btn')?.addEventListener('click', async () => {
+    const patch = collectReminderForm();
+    if (!isValidEmail(patch.email)) {
+      ui.emailStatus = {
+        type: 'err',
+        text: 'Anh vui lòng nhập địa chỉ Email hợp lệ vào ô trên trước khi bấm gửi nhắc học nhé!',
+      };
+      renderMain();
+      document.getElementById('rem-email-input')?.focus();
+      return;
+    }
+    storage.updateReminders(patch);
+    ui.emailSending = true;
+    ui.emailStatus = { type: 'warn', text: `⏳ Đang gửi Email báo thức học tiếng Anh tới ${patch.email}...` };
+    renderMain();
+
+    const result = await reminderEngine.sendEmailReminder({
+      email: patch.email,
+      slotLabel: `Báo thức học hằng ngày (${patch.morningTime} sáng & ${patch.eveningTime} tối)`,
+      timeStr: patch.morningTime,
+      isTest: true,
+    });
+
+    ui.emailSending = false;
+    ui.emailStatus = {
+      type: result.ok ? (result.needsActivation ? 'warn' : 'ok') : 'err',
+      text: result.message,
+    };
+    showToast(result.ok ? 'Đã gửi lệnh báo thức về Email!' : 'Chưa gửi được Email', result.message);
+    renderMain();
+  });
+
+  document.getElementById('gcal-morning-btn')?.addEventListener('click', () => {
+    storage.updateReminders(collectReminderForm());
+    const url = reminderEngine.buildGoogleCalendarUrl('morning');
+    window.open(url, '_blank', 'noopener');
+    showToast('Đang mở Google Calendar (Lịch Sáng)', 'Anh bấm Lưu (Save) và bật thông báo Email + Thông báo để Google tự nhắc mỗi sáng nhé!');
+  });
+
+  document.getElementById('gcal-evening-btn')?.addEventListener('click', () => {
+    storage.updateReminders(collectReminderForm());
+    const url = reminderEngine.buildGoogleCalendarUrl('evening');
+    window.open(url, '_blank', 'noopener');
+    showToast('Đang mở Google Calendar (Lịch Tối)', 'Anh bấm Lưu (Save) để Google Calendar tự gửi Email & reo chuông mỗi tối nhé!');
+  });
+
   document.getElementById('download-ics-btn')?.addEventListener('click', () => {
-    const morningTime = document.getElementById('rem-morning-time')?.value || '07:30';
-    const eveningTime = document.getElementById('rem-evening-time')?.value || '21:00';
-    storage.updateReminders({ morningTime, eveningTime, enabled: true });
+    storage.updateReminders(collectReminderForm());
     reminderEngine.downloadCalendarICS();
-    showToast('Đã tải file lịch .ics!', 'Mở file để thêm nhắc hẹn tự động vào Google Calendar hoặc Apple Calendar.');
+    showToast('Đã tải file lịch báo thức .ics!', 'Mở file để thêm nhắc hẹn chuông + Email tự động vào iPhone, Google Calendar hoặc Outlook.');
+  });
+
+  document.getElementById('copy-gas-btn')?.addEventListener('click', async () => {
+    const patch = collectReminderForm();
+    if (patch.email && isValidEmail(patch.email)) {
+      storage.updateReminders(patch);
+    }
+    const code = reminderEngine.generateGoogleAppsScriptCode();
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('Đã copy mã Google Apps Script!', 'Anh dán vào script.google.com rồi bấm Chạy hàm setupUSpeakDailyAlarm nhé!');
+    } catch (_) {
+      const pre = document.getElementById('gas-script-code');
+      if (pre) {
+        const range = document.createRange();
+        range.selectNodeContents(pre);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      showToast('Đã bôi đen đoạn mã!', 'Anh bấm Ctrl+C / Cmd+C để copy nhé.');
+    }
+  });
+
+  document.getElementById('save-webhook-btn')?.addEventListener('click', () => {
+    const url = (document.getElementById('rem-webhook-url')?.value || '').trim();
+    if (url && !url.startsWith('https://')) {
+      showToast('URL chưa hợp lệ', 'URL Web App của Google Apps Script phải bắt đầu bằng https://');
+      return;
+    }
+    storage.updateReminders({ ...collectReminderForm(), emailWebhookUrl: url });
+    showToast(url ? 'Đã lưu URL Gmail Webhook!' : 'Đã xóa URL Webhook (chuyển về gửi mặc định)');
+    renderMain();
   });
 
   document.getElementById('enable-browser-notif-btn')?.addEventListener('click', async () => {
@@ -3869,18 +4102,11 @@ function bindViewSpecificHandlers() {
     if (perm === 'granted') {
       showToast('Đã bật thông báo trình duyệt!', 'USpeak Daily sẽ nhắc anh đúng khung giờ đã hẹn.');
     } else if (perm === 'unsupported') {
-      showToast('Trình duyệt không hỗ trợ Notification', 'Anh hãy dùng nút "Tải lịch nhắc (.ics)" để nhận báo chuông từ Lịch điện thoại nhé!');
+      showToast('Trình duyệt không hỗ trợ Notification', 'Anh hãy dùng Google Calendar hoặc gửi Email tự động để nhận báo chuông nhé!');
     } else {
-      showToast('Chưa được cấp quyền thông báo', 'Anh có thể bật lại trong cài đặt trang web hoặc dùng file lịch .ics.');
+      showToast('Chưa được cấp quyền thông báo', 'Anh có thể bật lại trong cài đặt trang web hoặc dùng Google Calendar / Email.');
     }
     renderMain();
-  });
-
-  document.getElementById('test-notif-btn')?.addEventListener('click', () => {
-    reminderEngine.sendNotification(
-      'USpeak Daily — Nhắc học tiếng Anh!',
-      'Dành 10 phút ôn 5 từ vựng và nói chuyện giọng Mỹ cùng Coach Emma nhé anh!'
-    );
   });
 
   document.getElementById('us-voice-select')?.addEventListener('change', (e) => {
@@ -4347,6 +4573,43 @@ function syncCoachStages({ speaking, pulse }) {
   });
 }
 
+function openAlarmModal(payload) {
+  const modal = document.getElementById('alarm-modal');
+  if (!modal || !payload) return;
+
+  const badgeEl = document.getElementById('alarm-modal-badge');
+  const timeEl = document.getElementById('alarm-modal-time');
+  const titleEl = document.getElementById('alarm-modal-title');
+  const descEl = document.getElementById('alarm-modal-desc');
+  const metaEl = document.getElementById('alarm-modal-meta');
+  const emailEl = document.getElementById('alarm-modal-email-status');
+
+  if (badgeEl) badgeEl.textContent = payload.isTest ? '🔔 BÁO THỨC THỬ (USPEAK DAILY)' : '⏰ BÁO THỨC HỌC TIẾNG ANH';
+  if (timeEl) timeEl.textContent = payload.timeStr || '07:30';
+  if (titleEl) titleEl.textContent = payload.label || 'Đến giờ luyện giọng Mỹ cùng Coach Emma!';
+  if (descEl) {
+    descEl.textContent = `Chỉ 5 phút Tăng tốc hoặc 10 phút Giao tiếp 1–1 để giữ chuỗi ${payload.streak || 1} ngày liên tiếp!`;
+  }
+  if (metaEl) {
+    metaEl.innerHTML = `📘 Hôm nay: <strong>Ngày ${payload.dayNum || 1}/60 — ${esc(payload.dayTitle || '')}</strong>`;
+  }
+  if (emailEl) {
+    if (payload.emailStatusText) {
+      emailEl.textContent = `📧 ${payload.emailStatusText}`;
+      emailEl.classList.remove('hidden');
+    } else {
+      emailEl.classList.add('hidden');
+    }
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function closeAlarmModal() {
+  const modal = document.getElementById('alarm-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
 function init() {
   const st = storage.getState();
   if (st.profile.preferredVoice) {
@@ -4372,9 +4635,44 @@ function init() {
     if (ui.tab === 'reminders') renderMain();
   });
 
-  reminderEngine.start(({ title, body }) => {
-    showToast(title, body);
+  document.getElementById('alarm-start-study-btn')?.addEventListener('click', () => {
+    reminderEngine.dismissAlarm();
+    closeAlarmModal();
+    ui.convSubMode = 'turbo';
+    switchTab('conversation');
+    showToast('🚀 Đã tắt chuông — Bắt đầu Tăng tốc 5 phút!', 'Chúc anh có buổi luyện giọng Mỹ thật sung sức!');
   });
+
+  document.getElementById('alarm-snooze-btn')?.addEventListener('click', () => {
+    reminderEngine.snoozeAlarm(10);
+    closeAlarmModal();
+    showToast('⏰ Đã hẹn báo lại sau 10 phút!', 'USpeak Daily sẽ reo chuông nhắc lại anh sau 10 phút nữa.');
+    if (ui.tab === 'reminders') renderMain();
+  });
+
+  document.getElementById('alarm-dismiss-btn')?.addEventListener('click', () => {
+    reminderEngine.dismissAlarm();
+    closeAlarmModal();
+    if (ui.tab === 'reminders') renderMain();
+  });
+
+  reminderEngine.start(
+    ({ title, body }) => {
+      showToast(title, body);
+    },
+    (payload) => {
+      openAlarmModal(payload);
+    }
+  );
+
+  // Refresh countdown banner every minute when viewing Reminders tab
+  setInterval(() => {
+    if (ui.tab === 'reminders') {
+      const next = reminderEngine.getNextAlarmInfo();
+      const pill = document.getElementById('alarm-countdown-text');
+      if (pill) pill.textContent = next ? `⏳ ${next.countdownText}` : 'Đang tắt';
+    }
+  }, 60000);
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -4384,3 +4682,4 @@ function init() {
 }
 
 init();
+

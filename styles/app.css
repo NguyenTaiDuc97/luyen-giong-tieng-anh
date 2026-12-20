@@ -2343,3 +2343,252 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== STUDY ALARM & EMAIL REMINDER UI ==================== */
+.alarm-countdown-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #10325e, #1d4d8f);
+  color: #ffffff;
+  margin-bottom: 16px;
+}
+
+.alarm-countdown-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.alarm-countdown-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.alarm-countdown-label {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #ffb49e;
+  font-weight: 700;
+  display: block;
+}
+
+.alarm-countdown-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  display: block;
+}
+
+.alarm-countdown-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(249, 115, 82, 0.22);
+  border: 1px solid rgba(255, 180, 158, 0.45);
+  color: #ffede7;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.alarm-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  margin-bottom: 10px;
+}
+
+.alarm-slot-row label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  margin: 0;
+  font-weight: 600;
+  color: var(--navy-900);
+  font-size: 13.5px;
+}
+
+.alarm-slot-row input[type='time'] {
+  width: 116px;
+  flex-shrink: 0;
+  text-align: center;
+  font-weight: 700;
+}
+
+.email-status-box {
+  margin-top: 10px;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.5;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.email-status-box.ok {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.email-status-box.warn {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+
+.email-status-box.err {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.settings-grid > * {
+  min-width: 0;
+}
+
+.settings-grid .btn {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.gcal-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gcal-btn-row .btn {
+  min-height: 40px;
+}
+
+.gas-code-pre {
+  margin-top: 10px;
+  max-height: 190px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+.alarm-modal-sheet {
+  max-width: 440px;
+  text-align: center;
+  padding: 28px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.alarm-bell-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff1ec, #ffd8cc);
+  border: 2px solid rgba(249, 115, 82, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.alarm-bell-pulse {
+  font-size: 36px;
+  display: inline-block;
+  animation: alarm-ring-shake 0.75s ease-in-out infinite;
+}
+
+@keyframes alarm-ring-shake {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-16deg) scale(1.08); }
+  40% { transform: rotate(16deg) scale(1.08); }
+  60% { transform: rotate(-12deg) scale(1.05); }
+  80% { transform: rotate(12deg) scale(1.05); }
+}
+
+.alarm-clock-big {
+  font-family: var(--font-display);
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--navy-900);
+  line-height: 1.05;
+}
+
+.alarm-modal-sub {
+  font-size: 14px;
+  color: var(--ink-secondary);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.alarm-modal-meta {
+  font-size: 13px;
+  color: var(--navy-800);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  padding: 8px 13px;
+  border-radius: 10px;
+  width: 100%;
+}
+
+.alarm-email-pill {
+  font-size: 12.5px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #166534;
+  border: 1px solid #86efac;
+  width: 100%;
+}
+
+.alarm-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.alarm-modal-sub-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .gcal-btn-row {
+    grid-template-columns: 1fr;
+  }
+}
+

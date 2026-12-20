@@ -69,7 +69,7 @@
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
           </span>
-          <span>Nhắc lịch & Giọng Mỹ</span>
+          <span>Báo thức & Email</span>
         </button>
       </nav>
 
@@ -150,6 +150,28 @@
       </div>
       <div class="lesson-stepper" id="lesson-stepper"></div>
       <div class="modal-body" id="lesson-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Study Alarm Ringing Modal -->
+  <div id="alarm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="alarm-modal-title">
+    <div class="modal-sheet alarm-modal-sheet">
+      <div class="alarm-bell-wrap" aria-hidden="true">
+        <span class="alarm-bell-pulse">⏰</span>
+      </div>
+      <span class="chip chip-coral" id="alarm-modal-badge">BÁO THỨC HỌC TIẾNG ANH</span>
+      <div class="alarm-clock-big" id="alarm-modal-time">07:30</div>
+      <h2 id="alarm-modal-title">Đến giờ luyện giọng Mỹ cùng Coach Emma!</h2>
+      <p class="alarm-modal-sub" id="alarm-modal-desc">Chỉ 5 phút Tăng tốc hoặc 10 phút Giao tiếp 1–1 để giữ chuỗi học hôm nay.</p>
+      <div class="alarm-modal-meta" id="alarm-modal-meta"></div>
+      <div class="alarm-email-pill hidden" id="alarm-modal-email-status"></div>
+      <div class="alarm-modal-actions">
+        <button type="button" class="btn btn-coral" id="alarm-start-study-btn">🚀 Vào học ngay (Tắt chuông)</button>
+        <div class="alarm-modal-sub-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="alarm-snooze-btn">⏰ Báo lại sau 10 phút</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="alarm-dismiss-btn">Tắt chuông</button>
+        </div>
+      </div>
     </div>
   </div>
 

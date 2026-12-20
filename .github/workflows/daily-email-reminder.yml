@@ -1,0 +1,44 @@
+name: Daily English Study Alarm Email
+
+on:
+  schedule:
+    # 07:30 sáng giờ Việt Nam (UTC+7 = 00:30 UTC)
+    - cron: '30 0 * * *'
+    # 21:00 tối giờ Việt Nam (UTC+7 = 14:00 UTC)
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: 'Khung giờ gửi thử (morning hoặc evening)'
+        required: false
+        default: 'morning'
+        type: choice
+        options:
+          - morning
+          - evening
+
+jobs:
+  send-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install nodemailer
+        run: npm install --no-save nodemailer
+
+      - name: Send USpeak Daily study alarm email
+        env:
+          REMINDER_TO_EMAIL: ${{ secrets.REMINDER_TO_EMAIL }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          REMINDER_SLOT: ${{ inputs.slot || '' }}
+          APP_URL: 'https://nguyentaiduc97.github.io/luyen-giong-tieng-anh/'
+        run: node scripts/send-daily-reminder.mjs

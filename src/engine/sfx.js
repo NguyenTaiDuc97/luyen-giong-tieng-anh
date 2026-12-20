@@ -50,3 +50,34 @@ export function playFailTone() {
 export function playUnlockClick() {
   playTone(698.46, 0, 0.1, 'sine', 0.08);
 }
+
+let alarmIntervalId = null;
+
+export function playAlarmChime() {
+  // Crisp, pleasant morning/study alarm arpeggio (E5 -> G#5 -> B5 -> E6, twice)
+  playTone(659.25, 0.0, 0.16, 'triangle', 0.18);
+  playTone(830.61, 0.11, 0.16, 'triangle', 0.18);
+  playTone(987.77, 0.22, 0.18, 'triangle', 0.19);
+  playTone(1318.51, 0.34, 0.3, 'sine', 0.2);
+
+  playTone(659.25, 0.78, 0.16, 'triangle', 0.18);
+  playTone(830.61, 0.89, 0.16, 'triangle', 0.18);
+  playTone(987.77, 1.0, 0.18, 'triangle', 0.19);
+  playTone(1318.51, 1.12, 0.34, 'sine', 0.2);
+}
+
+export function startAlarmLoop() {
+  stopAlarmLoop();
+  playAlarmChime();
+  alarmIntervalId = setInterval(() => {
+    playAlarmChime();
+  }, 2200);
+}
+
+export function stopAlarmLoop() {
+  if (alarmIntervalId) {
+    clearInterval(alarmIntervalId);
+    alarmIntervalId = null;
+  }
+}
+
