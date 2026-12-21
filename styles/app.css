@@ -91,14 +91,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 10px;
+  padding: 4px 9px;
   border-radius: var(--radius-pill);
   background: var(--navy-100);
   color: var(--navy-900);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   text-decoration: none;
   border: 1px solid var(--border-strong);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .nav-list {
@@ -849,39 +851,45 @@
 }
 
 .mic-btn-main {
-  width: 76px;
-  height: 76px;
-  border-radius: 50%;
+  width: 68px;
+  height: 68px;
+  border-radius: 19px;
   border: none;
-  background: var(--coral-500);
+  background: linear-gradient(180deg, #1aa3ff 0%, #0084ff 100%);
   color: #ffffff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 24px hsla(14, 82%, 54%, 0.34);
-  transition: transform 0.2s var(--ease-out), background 0.2s;
+  box-shadow: 0 10px 26px rgba(0, 138, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.18s var(--ease-out), box-shadow 0.2s, background 0.2s;
   position: relative;
+  cursor: pointer;
 }
 
 .mic-btn-main:hover {
-  background: var(--coral-600);
-  transform: scale(1.04);
+  background: linear-gradient(180deg, #2cb0ff 0%, #0077eb 100%);
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 14px 30px rgba(0, 138, 255, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.mic-btn-main:active {
+  transform: scale(0.96);
 }
 
 .mic-btn-main.listening {
-  background: var(--poor-500);
+  background: linear-gradient(180deg, #ff4d6d 0%, #e11d48 100%);
   animation: micPulse 1.4s infinite;
 }
 
 @keyframes micPulse {
   0% {
-    box-shadow: 0 0 0 0 hsla(350, 74%, 52%, 0.45);
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55);
   }
   70% {
-    box-shadow: 0 0 0 20px hsla(350, 74%, 52%, 0);
+    box-shadow: 0 0 0 20px rgba(244, 63, 94, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 hsla(350, 74%, 52%, 0);
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0);
   }
 }
 
@@ -1317,15 +1325,22 @@
 
 .classroom-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   gap: 18px;
   align-items: start;
+}
+
+.classroom-grid > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .classroom-left {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .teacher-speech-box {
@@ -2081,27 +2096,50 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 18px;
+    gap: 6px;
+    padding: 9px 10px;
     background: var(--bg-surface);
     border-bottom: 1px solid var(--border-hairline);
     position: sticky;
     top: 0;
     z-index: 25;
+    max-width: 100%;
+    overflow: hidden;
   }
 
   .mobile-brand {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 6px;
     font-family: var(--font-display);
     font-weight: 800;
-    font-size: 16px;
+    font-size: 13.5px;
     color: var(--navy-900);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .mobile-brand img {
+    width: 26px;
+    height: 26px;
   }
 
   .mobile-meta {
     display: flex;
-    gap: 7px;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .mobile-meta .lang-mobile-pill {
+    padding: 3px 7px;
+    font-size: 11px;
+  }
+
+  .mobile-meta .chip {
+    padding: 3px 7px;
+    font-size: 11px;
+    white-space: nowrap;
   }
 
   .main-content {
@@ -2591,4 +2629,340 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== ELSA-STYLE DARK AMBIENT SPEAKING DOCK ==================== */
+.elsa-speak-card {
+  position: relative;
+  border-radius: 22px;
+  padding: 20px 20px 24px;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 22% 36%, rgba(34, 96, 182, 0.42), transparent 54%),
+    radial-gradient(circle at 78% 22%, rgba(108, 72, 204, 0.3), transparent 48%),
+    radial-gradient(circle at 58% 60%, rgba(44, 134, 160, 0.24), transparent 52%),
+    linear-gradient(180deg, #1b1738 0%, #10142a 48%, #090b1a 100%);
+  border: 1px solid rgba(154, 174, 255, 0.16);
+  box-shadow: 0 18px 40px rgba(8, 12, 34, 0.3);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  overflow: hidden;
+}
+
+.elsa-speak-card.compact {
+  padding: 18px 18px 22px;
+  gap: 14px;
+}
+
+.elsa-speak-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 14px;
+}
+
+.elsa-progress-bars {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.elsa-progress-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background 0.25s ease;
+}
+
+.elsa-progress-seg.done {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.elsa-progress-seg.active {
+  background: #ffffff;
+}
+
+.elsa-prompt-eyebrow {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #b8c2e0;
+  letter-spacing: 0.01em;
+}
+
+.elsa-prompt-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.elsa-prompt-text {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.38;
+  color: #ffffff;
+  letter-spacing: -0.015em;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.elsa-prompt-text.blind-text-blur {
+  filter: blur(7px);
+  user-select: none;
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+
+.elsa-prompt-text.blind-text-blur.peeked {
+  filter: none;
+}
+
+.elsa-prompt-vi {
+  font-size: 13px;
+  color: rgba(214, 224, 255, 0.78);
+  line-height: 1.45;
+}
+
+.elsa-play-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.elsa-play-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #8da8ff 0%, #8176ff 100%);
+  color: #13112c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(129, 118, 255, 0.42);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  flex-shrink: 0;
+}
+
+.elsa-play-btn:hover {
+  transform: scale(1.07);
+  box-shadow: 0 8px 22px rgba(129, 118, 255, 0.56);
+}
+
+.elsa-play-btn svg {
+  width: 17px;
+  height: 17px;
+  margin-left: 2px;
+}
+
+.elsa-slow-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #dbe6ff;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.elsa-slow-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.elsa-stage-middle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+}
+
+.elsa-speak-card.has-prompt .elsa-stage-middle {
+  min-height: 82px;
+}
+
+.elsa-live-transcript {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(125, 185, 255, 0.28);
+  color: #f1f5ff;
+  font-size: 14.5px;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.elsa-hint-box {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(114, 184, 255, 0.26);
+  color: #e8efff;
+  font-size: 13px;
+  line-height: 1.5;
+  animation: fadeUp 0.2s ease;
+}
+
+.elsa-hint-box strong {
+  color: #7dd3fc;
+}
+
+.elsa-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.elsa-dock-label {
+  font-size: 15px;
+  font-weight: 500;
+  color: #e9efff;
+  text-align: center;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.elsa-dock-label.listening {
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.elsa-dock-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: 100%;
+  max-width: 320px;
+  gap: 12px;
+}
+
+.elsa-side-btn {
+  justify-self: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #26a0ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.15s ease, color 0.16s ease;
+}
+
+.elsa-side-btn:hover {
+  background: rgba(38, 160, 255, 0.14);
+  border-color: rgba(38, 160, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.elsa-side-btn.active {
+  background: rgba(38, 160, 255, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+  box-shadow: 0 0 18px rgba(38, 160, 255, 0.28);
+}
+
+.elsa-side-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.elsa-side-placeholder {
+  width: 48px;
+  height: 48px;
+  justify-self: center;
+}
+
+.elsa-kbd-drawer {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  animation: fadeUp 0.18s ease;
+}
+
+.elsa-kbd-drawer.hidden {
+  display: none;
+}
+
+.elsa-kbd-drawer .text-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 10px 13px;
+  font-size: 14px;
+}
+
+.elsa-kbd-drawer .text-input::placeholder {
+  color: rgba(214, 224, 255, 0.55);
+}
+
+.elsa-kbd-drawer .text-input:focus {
+  outline: none;
+  border-color: #38bdf8;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.elsa-kbd-send {
+  background: linear-gradient(180deg, #1aa3ff 0%, #0084ff 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 12px;
+  padding: 0 16px;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.elsa-kbd-send:hover {
+  filter: brightness(1.08);
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 14px;
+  }
+
+  .elsa-speak-card {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 18px 16px 22px;
+    border-radius: 20px;
+  }
+
+  .elsa-speak-card.has-prompt .elsa-stage-middle {
+    min-height: 110px;
+  }
+
+  .elsa-prompt-text {
+    font-size: 18px;
+  }
+}
+
 

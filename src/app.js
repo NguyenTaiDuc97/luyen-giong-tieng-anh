@@ -113,10 +113,184 @@ const ui = {
   lessonRecordingUrl: null,
   lessonListening: false,
   lessonInterim: '',
+  // ELSA-style speaking dock toggles per view key
+  elsaHintOpen: {},
+  elsaKbdOpen: {},
 };
 
 const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`;
+const BULB_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2Z"/></svg>`;
+const KEYBOARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8"/></svg>`;
+const PLAY_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>`;
+
+// Reusable ELSA-inspired dark ambient speaking card & dock
+function renderElsaSpeakDock({
+  dockKey,
+  micBtnId,
+  waveformId = '',
+  statusId = '',
+  listening = false,
+  interim = '',
+  idleLabel = 'Chạm để nói',
+  listeningLabel = 'Đang nghe... Chạm để dừng',
+  promptEyebrow = '',
+  promptText = '',
+  promptVi = '',
+  promptId = '',
+  promptAudio = '',
+  blindBlur = false,
+  blindHint = '',
+  stepsTotal = 0,
+  stepActiveIdx = 0,
+  hintHtml = '',
+  inputId = '',
+  submitId = '',
+  inputPlaceholder = 'Hoặc gõ câu tiếng Anh của anh...',
+  submitLabel = 'Gửi →',
+  compact = false,
+}) {
+  const hintOpen = Boolean(ui.elsaHintOpen[dockKey]);
+  const kbdOpen = Boolean(ui.elsaKbdOpen[dockKey]);
+  const hasPrompt = Boolean(promptText || stepsTotal > 0);
+  const speakTarget = promptAudio || promptText;
+
+  const progressHtml =
+    stepsTotal > 0
+      ? `
+        <div class="elsa-progress-bars" aria-hidden="true">
+          ${Array.from({ length: stepsTotal })
+            .map(
+              (_, i) =>
+                `<span class="elsa-progress-seg ${i < stepActiveIdx ? 'done' : i === stepActiveIdx ? 'active' : ''}"></span>`
+            )
+            .join('')}
+        </div>
+      `
+      : '';
+
+  const topHtml = hasPrompt
+    ? `
+      <div class="elsa-speak-top">
+        ${progressHtml}
+        ${promptEyebrow ? `<div class="elsa-prompt-eyebrow">${esc(promptEyebrow)}</div>` : ''}
+        ${
+          promptText
+            ? `
+              <div class="elsa-prompt-row">
+                <div
+                  class="elsa-prompt-text ${blindBlur ? 'blind-text-blur' : ''}"
+                  ${promptId ? `id="${esc(promptId)}"` : ''}
+                  ${blindBlur ? 'title="Bấm để tạm mở xem chữ"' : ''}
+                >${esc(promptText)}</div>
+                ${
+                  speakTarget
+                    ? `
+                      <div class="elsa-play-group">
+                        <button type="button" class="elsa-play-btn" data-speak-normal="${esc(speakTarget)}" aria-label="Nghe giọng Mỹ chuẩn" title="Nghe giọng Mỹ chuẩn">
+                          ${PLAY_SVG}
+                        </button>
+                        <button type="button" class="elsa-slow-btn" data-speak-slow="${esc(speakTarget)}" aria-label="Nghe chậm" title="Nghe chậm tách âm">
+                          🐢
+                        </button>
+                      </div>
+                    `
+                    : ''
+                }
+              </div>
+            `
+            : ''
+        }
+        ${!blindBlur && promptVi ? `<div class="elsa-prompt-vi">${esc(promptVi)}</div>` : ''}
+        ${blindBlur && blindHint ? `<div class="elsa-prompt-vi" style="font-size:12px;">${esc(blindHint)}</div>` : ''}
+      </div>
+    `
+    : '';
+
+  const liveMiddleHtml = `
+    <div class="elsa-stage-middle">
+      ${waveformId ? `<canvas id="${esc(waveformId)}" class="waveform-canvas ${listening ? '' : 'hidden'}"></canvas>` : ''}
+      ${
+        listening && interim
+          ? `<div class="elsa-live-transcript">"${esc(interim)}"</div>`
+          : ''
+      }
+      ${
+        hintHtml && hintOpen
+          ? `<div class="elsa-hint-box" id="elsa-hint-${esc(dockKey)}">${hintHtml}</div>`
+          : ''
+      }
+    </div>
+  `;
+
+  const leftBtnHtml = hintHtml
+    ? `
+      <button
+        type="button"
+        class="elsa-side-btn ${hintOpen ? 'active' : ''}"
+        data-elsa-toggle-hint="${esc(dockKey)}"
+        aria-label="Xem gợi ý mẫu câu"
+        title="${hintOpen ? 'Ẩn gợi ý' : 'Bấm xem gợi ý câu mẫu'}"
+      >
+        ${BULB_SVG}
+      </button>
+    `
+    : `<span class="elsa-side-placeholder" aria-hidden="true"></span>`;
+
+  const rightBtnHtml = inputId
+    ? `
+      <button
+        type="button"
+        class="elsa-side-btn ${kbdOpen ? 'active' : ''}"
+        data-elsa-toggle-kbd="${esc(dockKey)}"
+        aria-label="Mở khung gõ chữ"
+        title="${kbdOpen ? 'Ẩn khung gõ chữ' : 'Gõ câu tiếng Anh bằng bàn phím'}"
+      >
+        ${KEYBOARD_SVG}
+      </button>
+    `
+    : `<span class="elsa-side-placeholder" aria-hidden="true"></span>`;
+
+  const kbdDrawerHtml = inputId
+    ? `
+      <div class="elsa-kbd-drawer ${kbdOpen ? '' : 'hidden'}" id="elsa-kbd-${esc(dockKey)}">
+        <input
+          type="text"
+          id="${esc(inputId)}"
+          class="text-input"
+          placeholder="${esc(inputPlaceholder)}"
+          value="${esc(interim)}"
+        />
+        <button type="button" class="elsa-kbd-send" id="${esc(submitId)}">${esc(submitLabel)}</button>
+      </div>
+    `
+    : '';
+
+  return `
+    <div class="elsa-speak-card ${compact ? 'compact' : ''} ${hasPrompt ? 'has-prompt' : ''}" data-elsa-dock="${esc(dockKey)}">
+      ${topHtml}
+      ${liveMiddleHtml}
+      <div class="elsa-dock">
+        <p class="elsa-dock-label ${listening ? 'listening' : ''}" ${statusId ? `id="${esc(statusId)}"` : ''}>
+          ${listening ? esc(listeningLabel) : esc(idleLabel)}
+        </p>
+        <div class="elsa-dock-row">
+          ${leftBtnHtml}
+          <button
+            type="button"
+            class="mic-btn-main ${listening ? 'listening' : ''}"
+            id="${esc(micBtnId)}"
+            aria-label="${listening ? 'Dừng nói' : idleLabel}"
+          >
+            ${listening ? STOP_SVG : MIC_SVG}
+          </button>
+          ${rightBtnHtml}
+        </div>
+      </div>
+      ${kbdDrawerHtml}
+    </div>
+  `;
+}
 
 function esc(str) {
   return String(str ?? '')
@@ -676,37 +850,29 @@ function renderReflexGym() {
         </div>
       </div>
 
-      <div class="mic-stage">
-        <button
-          type="button"
-          class="mic-btn-main ${ui.reflexListening ? 'listening' : ''}"
-          id="reflex-mic-btn"
-          aria-label="${ui.reflexListening ? 'Dừng nói' : 'Bật Mic phản xạ trả lời ngay'}"
-        >
-          ${ui.reflexListening ? STOP_SVG : MIC_SVG}
-        </button>
-        <canvas id="reflex-waveform" class="waveform-canvas ${ui.reflexListening ? '' : 'hidden'}"></canvas>
-        <p class="mic-hint" id="reflex-mic-status">
-          ${
-            ui.reflexListening
-              ? ui.reflexInterim
-                ? `Đang nghe anh nói: "${esc(ui.reflexInterim)}"`
-                : 'Đang lắng nghe... Cứ nói tự nhiên hết ý của anh bằng tiếng Anh!'
-              : 'Nhấn nút Micro và bật ra câu trả lời tiếng Anh của anh ngay trong 5 giây.'
-          }
-        </p>
-
-        <div class="custom-practice-row" style="width:100%; max-width:560px;">
-          <input
-            type="text"
-            id="reflex-text-input"
-            class="text-input"
-            placeholder="Hoặc gõ nhanh câu anh định nói để Emma nâng cấp chuẩn Mỹ..."
-            value="${esc(ui.reflexInterim)}"
-          />
-          <button type="button" class="btn btn-secondary btn-sm" id="reflex-text-submit">Kiểm tra →</button>
-        </div>
-      </div>
+      ${renderElsaSpeakDock({
+        dockKey: 'reflex',
+        micBtnId: 'reflex-mic-btn',
+        waveformId: 'reflex-waveform',
+        statusId: 'reflex-mic-status',
+        listening: ui.reflexListening,
+        interim: ui.reflexInterim,
+        idleLabel: 'Chạm để nói',
+        listeningLabel: 'Đang lắng nghe... Chạm để gửi',
+        promptEyebrow: `Phản xạ 5 giây · Tình huống ${currentNum}/${list.length}`,
+        promptText: prompt.coachAsk,
+        promptVi: prompt.situationVi,
+        promptAudio: prompt.coachAsk,
+        stepsTotal: Math.min(list.length, 6),
+        stepActiveIdx: (currentNum - 1) % Math.min(list.length, 6),
+        hintHtml: prompt.modelAnswers?.length
+          ? `<strong>💡 Gợi ý cách đáp chuẩn Mỹ:</strong><br/>"${esc(prompt.modelAnswers[0].text)}"`
+          : '<strong>💡 Mẹo:</strong> Nói ngắn gọn đúng trọng tâm trong 1–2 câu, đừng sợ sai ngữ pháp!',
+        inputId: 'reflex-text-input',
+        submitId: 'reflex-text-submit',
+        inputPlaceholder: 'Gõ nhanh câu anh định nói để Emma nâng cấp...',
+        submitLabel: 'Gửi →',
+      })}
 
       ${
         ui.reflexResult
@@ -879,37 +1045,24 @@ function renderSpeakGame() {
             </div>
           `
           : `
-            <div class="mic-stage">
-              <button
-                type="button"
-                class="mic-btn-main ${ui.gameListening ? 'listening' : ''}"
-                id="game-mic-btn"
-                aria-label="${ui.gameListening ? 'Dừng ghi âm' : 'Nhấn Micro đọc chuẩn để qua cửa'}"
-              >
-                ${ui.gameListening ? STOP_SVG : MIC_SVG}
-              </button>
-              <canvas id="game-waveform" class="waveform-canvas ${ui.gameListening ? '' : 'hidden'}"></canvas>
-              <p class="mic-hint" id="game-mic-status">
-                ${
-                  ui.gameListening
-                    ? ui.gameInterim
-                      ? `Đang nghe anh đọc: "${esc(ui.gameInterim)}"`
-                      : `Đang nghe... Đọc rõ câu trên đạt ≥ ${stageObj.passScore}% để mở khóa cổng!`
-                    : `Nhấn nút Micro và đọc chuẩn câu trên (cần ≥ ${stageObj.passScore}% mới qua cửa ${stageObj.stage}).`
-                }
-              </p>
-
-              <div class="custom-practice-row" style="width:100%; max-width:540px;">
-                <input
-                  type="text"
-                  id="game-text-input"
-                  class="text-input"
-                  placeholder="Hoặc gõ câu để chấm thử (ưu tiên Micro)..."
-                  value="${esc(ui.gameInterim)}"
-                />
-                <button type="button" class="btn btn-secondary btn-sm" id="game-text-submit">Chấm qua ải →</button>
-              </div>
-            </div>
+            ${renderElsaSpeakDock({
+              dockKey: 'game',
+              micBtnId: 'game-mic-btn',
+              waveformId: 'game-waveform',
+              statusId: 'game-mic-status',
+              listening: ui.gameListening,
+              interim: ui.gameInterim,
+              idleLabel: `Chạm để nói (đạt ≥ ${stageObj.passScore}% qua cửa ${stageObj.stage})`,
+              listeningLabel: 'Đang nghe anh đọc... Chạm để chấm',
+              hintHtml: stageObj.tip
+                ? `<strong>💡 Mẹo phát âm qua ải:</strong> ${esc(stageObj.tip)}`
+                : `<strong>💡 Mẹo:</strong> Bấm nghe chậm 0.75x trước rồi đọc nhấn rõ âm cuối.`,
+              inputId: 'game-text-input',
+              submitId: 'game-text-submit',
+              inputPlaceholder: 'Hoặc gõ câu để chấm thử...',
+              submitLabel: 'Chấm →',
+              compact: true,
+            })}
           `
       }
     </section>
@@ -1322,60 +1475,56 @@ function renderLiveClassroom() {
                 : 'Cô Emma · Đang dạy trực tiếp 1–1',
           })}
 
-          <div class="teacher-speech-box">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--coral-600);">💬 Cô Emma nói với anh</span>
-              <div style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-normal="${esc(ui.classTeacherSpeech)}">🔊 Nghe lại</button>
-                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-slow="${esc(ui.classTeacherSpeech)}">🐢 Chậm</button>
-              </div>
-            </div>
-            <div class="teacher-speech-en ${ui.classBlindMode ? 'blind-text-blur' : ''}" id="class-speech-en-box" title="${ui.classBlindMode ? 'Bấm để tạm mở xem chữ' : ''}">"${esc(ui.classTeacherSpeech)}"</div>
-            ${!ui.classBlindMode && ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
-            ${ui.classBlindMode ? `<span style="font-size:11.5px; color:var(--ink-muted);">🎧 Đang ẩn chữ luyện tai — nghe giọng Mỹ để trả lời (hoặc bấm vào dòng mờ để xem chữ).</span>` : ''}
-          </div>
+          ${(() => {
+            const activePattern = cls.patterns?.[ui.classPatternIdx];
+            const activeRp = cls.roleplayTurns?.[ui.classRoleplayIdx];
+            let classHintHtml = '';
+            if (ui.classPhase === 'warmup') {
+              classHintHtml = `<strong>💡 Gợi ý khởi động:</strong> Trả lời tự nhiên 1–2 câu theo ý thật của anh. ${cls.warmup?.sampleAnswer ? `<br/><em>Mẫu tham khảo: "${esc(cls.warmup.sampleAnswer)}"</em>` : ''}`;
+            } else if (ui.classPhase === 'patterns' && activePattern) {
+              classHintHtml = `<strong>💡 Công thức & Mẫu chuẩn Mỹ:</strong><br/>${esc(activePattern.formula)}<br/><em>"${esc(activePattern.nativeSentence)}"</em>`;
+            } else if (ui.classPhase === 'roleplay' && activeRp) {
+              classHintHtml = `<strong>💡 Gợi ý đáp nhanh:</strong><br/>${esc(activeRp.hintVi || '')}${activeRp.sampleAnswer ? `<br/><em>"${esc(activeRp.sampleAnswer)}"</em>` : ''}`;
+            }
 
-          ${
-            ui.classPhase !== 'report'
-              ? `
-                <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
-                  <strong style="font-size:13.5px; color:var(--navy-900);">🎙 Lượt nói của anh với Cô Emma</strong>
-
-                  <div class="mic-stage" style="padding:4px 0;">
-                    <button
-                      type="button"
-                      class="mic-btn-main ${ui.classListening ? 'listening' : ''}"
-                      id="class-mic-btn"
-                      aria-label="${ui.classListening ? 'Dừng nói' : 'Bấm Micro nói trực tiếp với Cô Emma'}"
-                    >
-                      ${ui.classListening ? STOP_SVG : MIC_SVG}
-                    </button>
-                    <canvas id="class-waveform" class="waveform-canvas ${ui.classListening ? '' : 'hidden'}"></canvas>
-                    <p class="mic-hint" id="class-mic-status">
-                      ${
-                        ui.classListening
-                          ? ui.classInterim
-                            ? `Cô đang nghe anh nói: "${esc(ui.classInterim)}"`
-                            : 'Cô Emma đang lắng nghe... Anh cứ nói tự nhiên bằng tiếng Anh!'
-                          : 'Bấm Micro nói trực tiếp — Cô sẽ sửa câu & chấm nhịp nói ngay trên Bảng trắng bên cạnh.'
-                      }
-                    </p>
+            if (ui.classPhase === 'report') {
+              return `
+                <div class="teacher-speech-box">
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                    <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--coral-600);">💬 Cô Emma tổng kết</span>
+                    <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-normal="${esc(ui.classTeacherSpeech)}">🔊 Nghe lại</button>
                   </div>
-
-                  <div class="custom-practice-row">
-                    <input
-                      type="text"
-                      id="class-text-input"
-                      class="text-input"
-                      placeholder="Hoặc gõ câu tiếng Anh của anh..."
-                      value="${esc(ui.classInterim)}"
-                    />
-                    <button type="button" class="btn btn-coral btn-sm" id="class-text-submit">Gửi Cô →</button>
-                  </div>
+                  <div class="teacher-speech-en" id="class-speech-en-box">"${esc(ui.classTeacherSpeech)}"</div>
+                  ${ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
                 </div>
-              `
-              : ''
-          }
+              `;
+            }
+
+            return renderElsaSpeakDock({
+              dockKey: 'liveclass',
+              micBtnId: 'class-mic-btn',
+              waveformId: 'class-waveform',
+              statusId: 'class-mic-status',
+              listening: ui.classListening,
+              interim: ui.classInterim,
+              idleLabel: 'Chạm để nói',
+              listeningLabel: 'Cô Emma đang nghe... Chạm để gửi',
+              promptEyebrow: `Cô Emma · ${phases[curPhaseIdx]?.label || 'Luyện nói 1–1'}`,
+              promptText: ui.classTeacherSpeech,
+              promptVi: ui.classShowVi ? ui.classTeacherVi : '',
+              promptId: 'class-speech-en-box',
+              promptAudio: ui.classTeacherSpeech,
+              blindBlur: ui.classBlindMode,
+              blindHint: '🎧 Đang ẩn chữ luyện tai — bấm nút ▶ để nghe (hoặc chạm vào dòng mờ để xem chữ).',
+              stepsTotal: phases.length,
+              stepActiveIdx: curPhaseIdx,
+              hintHtml: classHintHtml,
+              inputId: 'class-text-input',
+              submitId: 'class-text-submit',
+              inputPlaceholder: 'Hoặc gõ câu tiếng Anh của anh...',
+              submitLabel: 'Gửi Cô →',
+            });
+          })()}
         </div>
 
         <aside class="whiteboard-panel" id="teacher-whiteboard">
@@ -1504,40 +1653,23 @@ function renderBlindListeningView() {
             </div>
           </div>
 
-          <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
-            <span class="eyebrow" style="margin:0;">Bước 3 · Bật Micro trả lời lại câu anh vừa nghe!</span>
-            <div class="mic-stage" style="padding:4px 0;">
-              <button
-                type="button"
-                class="mic-btn-main ${ui.listenListening ? 'listening' : ''}"
-                id="listen-mic-btn"
-                aria-label="${ui.listenListening ? 'Dừng nói' : 'Bật Micro trả lời câu vừa nghe'}"
-              >
-                ${ui.listenListening ? STOP_SVG : MIC_SVG}
-              </button>
-              <canvas id="listen-waveform" class="waveform-canvas ${ui.listenListening ? '' : 'hidden'}"></canvas>
-              <p class="mic-hint" id="listen-mic-status">
-                ${
-                  ui.listenListening
-                    ? ui.listenInterim
-                      ? `Đang nghe câu trả lời của anh: "${esc(ui.listenInterim)}"`
-                      : 'Đang lắng nghe... Trả lời tự nhiên câu anh vừa nghe được!'
-                    : 'Chỉ cần hiểu đại ý là bật Micro đáp lại ngay — sau khi đáp, app sẽ giải mã chỗ người Mỹ nối âm & sửa lỗi ngữ pháp!'
-                }
-              </p>
-            </div>
-
-            <div class="custom-practice-row">
-              <input
-                type="text"
-                id="listen-text-input"
-                class="text-input"
-                placeholder="Hoặc gõ câu trả lời tiếng Anh..."
-                value="${esc(ui.listenInterim)}"
-              />
-              <button type="button" class="btn btn-coral btn-sm" id="listen-text-submit">Trả lời →</button>
-            </div>
-          </div>
+          ${renderElsaSpeakDock({
+            dockKey: 'listening',
+            micBtnId: 'listen-mic-btn',
+            waveformId: 'listen-waveform',
+            statusId: 'listen-mic-status',
+            listening: ui.listenListening,
+            interim: ui.listenInterim,
+            idleLabel: 'Chạm để nói',
+            listeningLabel: 'Đang lắng nghe... Chạm để gửi',
+            promptEyebrow: 'Bước 3 · Bật Micro trả lời câu anh vừa nghe!',
+            hintHtml: `<strong>💡 Gợi ý từ khóa & cách đáp:</strong><br/>Từ khóa: ${drill.keywords.map((k) => `<code>${esc(k)}</code>`).join(' · ')}<br/><em>Mẫu đáp: "${esc(drill.modelReplies?.[0] || '')}"</em>`,
+            inputId: 'listen-text-input',
+            submitId: 'listen-text-submit',
+            inputPlaceholder: 'Hoặc gõ câu trả lời tiếng Anh...',
+            submitLabel: 'Trả lời →',
+            compact: true,
+          })}
         </div>
       </div>
 
@@ -1690,20 +1822,22 @@ function renderTurboSprintView() {
             <button type="button" class="btn ${ui.turboSpeed === 1.15 ? 'btn-coral' : 'btn-secondary'} btn-sm" data-turbo-play-speed="1.15">⚡ 3. Vượt tốc 1.15x</button>
           </div>
 
-          <div class="mic-stage" style="padding:6px 0;">
-            <button type="button" class="mic-btn-main ${ui.turboListening ? 'listening' : ''}" id="turbo-shadow-mic-btn">
-              ${ui.turboListening ? STOP_SVG : MIC_SVG}
-            </button>
-            <canvas id="turbo-waveform" class="waveform-canvas ${ui.turboListening ? '' : 'hidden'}"></canvas>
-            <p class="mic-hint" id="turbo-mic-status">
-              ${ui.turboListening ? (ui.turboInterim ? `Đang nghe: "${esc(ui.turboInterim)}"` : 'Nói liền một hơi theo đúng nhịp Mỹ vừa nghe!') : 'Nghe 0.82x → 1.0x → 1.15x rồi bấm Micro đọc liền mạch để chấm điểm!'}
-            </p>
-          </div>
-
-          <div class="custom-practice-row">
-            <input type="text" id="turbo-shadow-input" class="text-input" placeholder="Hoặc gõ câu để kiểm tra nhanh..." value="${esc(ui.turboInterim)}" />
-            <button type="button" class="btn btn-coral btn-sm" id="turbo-shadow-submit">Chấm →</button>
-          </div>
+          ${renderElsaSpeakDock({
+            dockKey: 'turbo-shadow',
+            micBtnId: 'turbo-shadow-mic-btn',
+            waveformId: 'turbo-waveform',
+            statusId: 'turbo-mic-status',
+            listening: ui.turboListening,
+            interim: ui.turboInterim,
+            idleLabel: 'Chạm để nói',
+            listeningLabel: 'Đang nghe... Nói liền nhịp Mỹ!',
+            hintHtml: `<strong>💡 Mẹo Shadowing:</strong> ${esc(shadow.tip)}<br/><em>${esc(shadow.ipa)}</em>`,
+            inputId: 'turbo-shadow-input',
+            submitId: 'turbo-shadow-submit',
+            inputPlaceholder: 'Hoặc gõ câu để chấm nhanh...',
+            submitLabel: 'Chấm →',
+            compact: true,
+          })}
 
           ${
             ui.turboShadowScore
@@ -1757,22 +1891,23 @@ function renderTurboSprintView() {
 
         <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
           <span class="chip chip-navy" style="align-self:flex-start;">${esc(blindDrill.packLabel)} · ${esc(blindDrill.speedLabel)}</span>
-          <strong style="font-size:15px; color:var(--navy-900);">🎙 Bật Micro đáp lại tự nhiên (Cô Emma tự soát lỗi ngữ pháp!)</strong>
 
-          <div class="mic-stage" style="padding:6px 0;">
-            <button type="button" class="mic-btn-main ${ui.turboListening ? 'listening' : ''}" id="turbo-blind-mic-btn">
-              ${ui.turboListening ? STOP_SVG : MIC_SVG}
-            </button>
-            <canvas id="turbo-waveform" class="waveform-canvas ${ui.turboListening ? '' : 'hidden'}"></canvas>
-            <p class="mic-hint">
-              ${ui.turboListening ? (ui.turboInterim ? `Đang nghe: "${esc(ui.turboInterim)}"` : 'Trả lời ngay bằng tiếng Anh!') : 'Bấm Micro hoặc gõ câu trả lời — hệ thống tự mở giải mã nối âm & sửa lỗi!'}
-            </p>
-          </div>
-
-          <div class="custom-practice-row">
-            <input type="text" id="turbo-blind-input" class="text-input" placeholder="Hoặc gõ câu trả lời tiếng Anh..." value="${esc(ui.turboInterim)}" />
-            <button type="button" class="btn btn-coral btn-sm" id="turbo-blind-submit">Đáp →</button>
-          </div>
+          ${renderElsaSpeakDock({
+            dockKey: 'turbo-blind',
+            micBtnId: 'turbo-blind-mic-btn',
+            waveformId: 'turbo-waveform',
+            listening: ui.turboListening,
+            interim: ui.turboInterim,
+            idleLabel: 'Chạm để nói',
+            listeningLabel: 'Trả lời ngay bằng tiếng Anh!',
+            promptEyebrow: 'Cô Emma tự bắt & sửa lỗi nói ngay lập tức',
+            hintHtml: `<strong>💡 Từ khóa gợi ý:</strong> ${(blindDrill.keywords || []).map((k) => `<code>${esc(k)}</code>`).join(' · ')}<br/><em>Mẫu đáp: "${esc(blindDrill.modelReplies?.[0] || '')}"</em>`,
+            inputId: 'turbo-blind-input',
+            submitId: 'turbo-blind-submit',
+            inputPlaceholder: 'Hoặc gõ câu trả lời tiếng Anh...',
+            submitLabel: 'Đáp →',
+            compact: true,
+          })}
 
           ${
             ui.turboBlindResult
@@ -1822,20 +1957,19 @@ function renderTurboSprintView() {
               .join('')}
           </div>
 
-          <div style="text-align:center; padding:14px; background:var(--bg-surface); border-radius:var(--radius-sm); border:1px solid var(--border-hairline);">
-            <div style="font-size:28px; font-weight:800; color:var(--navy-900);">${esc(activeWeakWord)}</div>
-            <div style="display:flex; gap:8px; justify-content:center; margin-top:10px;">
-              <button type="button" class="btn btn-coral btn-sm" data-speak-word="${esc(activeWeakWord)}">🔊 Nghe giọng Mỹ chuẩn</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(activeWeakWord)}">🐢 Nghe chậm</button>
-            </div>
-          </div>
-
-          <div class="mic-stage" style="padding:4px 0;">
-            <button type="button" class="mic-btn-main ${ui.turboListening ? 'listening' : ''}" id="turbo-weak-mic-btn">
-              ${ui.turboListening ? STOP_SVG : MIC_SVG}
-            </button>
-            <p class="mic-hint">Đọc to rõ từ "${esc(activeWeakWord)}" đạt ≥ 85% để diệt xanh từ này!</p>
-          </div>
+          ${renderElsaSpeakDock({
+            dockKey: 'turbo-weak',
+            micBtnId: 'turbo-weak-mic-btn',
+            listening: ui.turboListening,
+            interim: ui.turboInterim,
+            idleLabel: `Chạm để nói "${activeWeakWord}" (≥ 85%)`,
+            listeningLabel: 'Đang chấm phát âm chuẩn Mỹ...',
+            promptEyebrow: 'Diệt từ yếu Laser · Nghe mẫu rồi bật đọc to rõ',
+            promptText: activeWeakWord,
+            promptAudio: activeWeakWord,
+            hintHtml: `<strong>💡 Mẹo:</strong> Bấm nút ▶ màu tím bên trên nghe rõ trọng âm và âm cuối của <strong>${esc(activeWeakWord)}</strong> rồi đọc dứt khoát!`,
+            compact: true,
+          })}
 
           ${
             ui.turboWeakScore
@@ -2073,22 +2207,25 @@ function renderConversationView() {
             </div>
           `
           : `
-            ${
-              currentHints.length
+            ${renderElsaSpeakDock({
+              dockKey: 'scenario-chat',
+              micBtnId: 'chat-mic-btn',
+              listening: ui.chatListening,
+              interim: ui.chatInterim,
+              idleLabel: 'Chạm để nói',
+              listeningLabel: 'Đang lắng nghe giọng anh... Chạm để gửi',
+              hintHtml: currentHints.length
                 ? `
-                  <div class="hints-panel">
-                    <span style="font-size:12px; font-weight:700; color:var(--ink-muted); text-transform:uppercase; letter-spacing:0.05em;">Gợi ý nếu bí ý (Ưu tiên tự nói theo ý anh, bấm 🔊 nghe mẫu)</span>
+                  <div style="display:flex; flex-direction:column; gap:8px;">
+                    <strong>💡 Gợi ý nếu bí ý (bấm 🔊 nghe mẫu hoặc chọn dùng ngay):</strong>
                     ${currentHints
                       .map(
                         (h) => `
-                      <div class="hint-option">
-                        <div>
-                          <span class="chip chip-navy" style="margin-right:6px;">${esc(h.level)}</span>
-                          <span>${esc(h.text)}</span>
-                        </div>
-                        <div style="display:flex; gap:6px; flex-shrink:0;">
-                          <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(h.text)}" title="Nghe mẫu giọng Mỹ">🔊</button>
-                          <button type="button" class="btn btn-secondary btn-sm" data-use-hint="${esc(h.text)}" title="Thử đáp câu này">Dùng câu này</button>
+                      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:7px 9px; border-radius:10px; background:rgba(255,255,255,0.06);">
+                        <span style="flex:1; min-width:160px;"><strong>[${esc(h.level)}]</strong> ${esc(h.text)}</span>
+                        <div style="display:flex; gap:6px;">
+                          <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(h.text)}" title="Nghe mẫu giọng Mỹ">🔊</button>
+                          <button type="button" class="elsa-kbd-send" style="padding:4px 10px; font-size:12px;" data-use-hint="${esc(h.text)}">Dùng</button>
                         </div>
                       </div>
                     `
@@ -2096,27 +2233,13 @@ function renderConversationView() {
                       .join('')}
                   </div>
                 `
-                : ''
-            }
-
-            <div class="chat-input-bar">
-              <button
-                type="button"
-                class="btn ${ui.chatListening ? 'btn-coral' : 'btn-primary'}"
-                id="chat-mic-btn"
-                style="min-width:165px;"
-              >
-                ${ui.chatListening ? '⏹ Đang nghe anh...' : '🎙 Bấm để nói tiếng Anh'}
-              </button>
-              <input
-                type="text"
-                id="chat-text-input"
-                class="text-input"
-                placeholder="${ui.chatListening ? 'Đang lắng nghe giọng anh... nói xong ngưng 1 giây' : 'Cứ nói trực tiếp bằng Mic (hoặc gõ tiếng Anh)...'}"
-                value="${esc(ui.chatInterim)}"
-              />
-              <button type="button" class="btn btn-coral" id="chat-send-btn">Gửi →</button>
-            </div>
+                : '<strong>💡 Mẹo:</strong> Trả lời tự nhiên bằng 1–2 câu tiếng Anh như nói chuyện thật với đối tác!',
+              inputId: 'chat-text-input',
+              submitId: 'chat-send-btn',
+              inputPlaceholder: 'Hoặc gõ câu tiếng Anh để gửi Emma...',
+              submitLabel: 'Gửi →',
+              compact: true,
+            })}
           `
       }
     </section>
@@ -4213,6 +4336,26 @@ document.addEventListener('click', async (e) => {
   // Navigation tabs
   if (target.dataset.tab) {
     switchTab(target.dataset.tab);
+    return;
+  }
+
+  // ELSA speaking dock: toggle inline hint bulb or keyboard input drawer
+  if (target.dataset.elsaToggleHint) {
+    const key = target.dataset.elsaToggleHint;
+    ui.elsaHintOpen[key] = !ui.elsaHintOpen[key];
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.elsaToggleKbd) {
+    const key = target.dataset.elsaToggleKbd;
+    ui.elsaKbdOpen[key] = !ui.elsaKbdOpen[key];
+    renderMain();
+    if (ui.elsaKbdOpen[key]) {
+      setTimeout(() => {
+        document.querySelector(`#elsa-kbd-${key} input`)?.focus();
+      }, 30);
+    }
     return;
   }
 
