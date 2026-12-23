@@ -2965,4 +2965,398 @@
   }
 }
 
+/* ==================== GÓI 1: LIVE VOICE CALL (CAR MODE), FOCUS MODE & REAL-WORLD AMBIENCE ==================== */
+.voice-call-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background:
+    radial-gradient(circle at 25% 22%, rgba(30, 108, 210, 0.36), transparent 52%),
+    radial-gradient(circle at 80% 18%, rgba(124, 58, 237, 0.3), transparent 46%),
+    linear-gradient(180deg, #161332 0%, #0b0e20 55%, #060814 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  overflow-y: auto;
+  padding: env(safe-area-inset-top, 16px) 16px env(safe-area-inset-bottom, 20px);
+}
+
+.voice-call-overlay.hidden {
+  display: none;
+}
+
+.voice-call-shell {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 12px 4px 16px;
+}
+
+.voice-call-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.voice-call-timer {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+}
+
+.voice-call-topics {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.voice-call-topic-pill {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #dbe6ff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.voice-call-topic-pill.active {
+  background: linear-gradient(135deg, #1aa3ff, #0084ff);
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+.voice-call-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  flex: 1;
+  justify-content: center;
+}
+
+.voice-call-avatar-ring {
+  width: 138px;
+  height: 138px;
+  border-radius: 50%;
+  padding: 5px;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45);
+  transition: transform 0.25s ease;
+}
+
+.voice-call-avatar-ring.speaking {
+  animation: callRingBlue 1.4s infinite;
+}
+
+.voice-call-avatar-ring.listening {
+  background: linear-gradient(135deg, #fb7185, #f97352);
+  animation: micPulse 1.3s infinite;
+}
+
+@keyframes callRingBlue {
+  0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55); }
+  70% { box-shadow: 0 0 0 24px rgba(56, 189, 248, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+}
+
+.voice-call-avatar-ring img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.voice-call-caption {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #ffffff;
+}
+
+.voice-call-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding-top: 8px;
+}
+
+.voice-call-hangup {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+  color: #ffffff;
+  font-size: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 26px rgba(239, 68, 68, 0.45);
+  cursor: pointer;
+}
+
+.ambience-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.ambience-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.ambience-pill.active {
+  background: var(--navy-900);
+  border-color: var(--navy-900);
+  color: #ffffff;
+}
+
+/* Full-Screen Focus Mode (iPhone Native ELSA feel) */
+body.focus-mode .sidebar,
+body.focus-mode .mobile-header,
+body.focus-mode .mobile-nav,
+body.focus-mode .page-header,
+body.focus-mode .drill-tabs {
+  display: none !important;
+}
+
+body.focus-mode .main-wrap {
+  margin-left: 0 !important;
+}
+
+body.focus-mode .main-content {
+  padding: 54px 12px 24px !important;
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.focus-exit-btn {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 80;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(16, 20, 42, 0.9);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(8px);
+}
+
+.focus-exit-btn.hidden {
+  display: none;
+}
+
+/* ==================== GÓI 2: A/B WAVEFORM, PHONEME TRAPS & 5-SKILL RADAR ==================== */
+.ab-compare-card {
+  padding: 15px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #101933 0%, #0b1122 100%);
+  color: #ffffff;
+  border: 1px solid rgba(125, 185, 255, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ab-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.ab-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+
+.ab-canvas {
+  width: 100%;
+  height: 104px;
+  display: block;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.phoneme-trap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.phoneme-trap-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.phoneme-trap-item.fix {
+  border-color: rgba(251, 113, 133, 0.5);
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.skill-radar-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 270px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.skill-radar-svg-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.skill-radar-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skill-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skill-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.skill-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--navy-100);
+  overflow: hidden;
+}
+
+.skill-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0084ff, #38bdf8);
+  transition: width 0.35s ease;
+}
+
+@media (max-width: 720px) {
+  .skill-radar-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==================== GÓI 3: INSTANT 3-MIN MEETING PREP ==================== */
+.meeting-prep-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.meeting-phrase-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.meeting-phrase-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.meeting-script-card {
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  border-left: 3.5px solid #0084ff;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meeting-saved-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.meeting-saved-list .btn,
+.meeting-prep-presets .ambience-pill {
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .speaking-mode-bar {
+    border-radius: 16px;
+    padding: 6px;
+    width: 100%;
+  }
+}
+
+
+
 

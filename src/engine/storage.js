@@ -88,6 +88,14 @@ function defaultState() {
       completedClasses: [],
       weakWords: {}, // { "vehicle": { count: 2, lastScore: 55 } }
     },
+    skills: {
+      pronunciation: [], // recent scores 0..100
+      intonation: [],
+      fluency: [],
+      listening: [],
+      execVocab: [],
+    },
+    meetingPreps: [], // saved 3-min instant meeting prep packs
   };
 }
 
@@ -113,6 +121,8 @@ class StorageManager {
         reminders: { ...base.reminders, ...(parsed.reminders || {}) },
         game: { ...base.game, ...(parsed.game || {}) },
         teacher: { ...base.teacher, ...(parsed.teacher || {}) },
+        skills: { ...base.skills, ...(parsed.skills || {}) },
+        meetingPreps: Array.isArray(parsed.meetingPreps) ? parsed.meetingPreps : [],
       };
     } catch (_) {
       return defaultState();
@@ -369,6 +379,73 @@ class StorageManager {
     const recent = hist.slice(-15);
     return Math.round(recent.reduce((a, b) => a + b.score, 0) / recent.length);
   }
+
+  // ==================== GÓI 2: 5-SKILL ELSA RADAR METRICS ====================
+  recordSkillScore(domain, score) {
+    const valid = ['pronunciation', 'intonation', 'fluency', 'listening', 'execVocab'];
+    if (!valid.includes(domain)) return;
+    const clamped = Math.max(20, Math.min(100, Math.round(Number(score) || 0)));
+    if (!this.state.skills) {
+      this.state.skills = { pronunciation: [], intonation: [], fluency: [], listening: [], execVocab: [] };
+    }
+    const arr = this.state.skills[domain] || [];
+    arr.push(clamped);
+    if (arr.length > 25) arr.splice(0, arr.length - 25);
+    this.state.skills[domain] = arr;
+    this.save();
+  }
+
+  getSkillRadarMetrics() {
+    const sk = this.state.skills || {};
+    const avgOf = (arr, fallback) => {
+      if (!Array.isArray(arr) || !arr.length) return fallback;
+      const recent = arr.slice(-10);
+      return Math.round(recent.reduce((a, b) => a + b, 0) / recent.length);
+    };
+
+    const baseAvg = this.getAverageScore();
+    const allVocab = this.getAllVocab();
+    const masteredCount = allVocab.filter((w) => w.status === 'mastered' || w.status === 'learning').length;
+    const vocabProgressScore = Math.min(98, 48 + Math.round((masteredCount / Math.max(1, allVocab.length)) * 50));
+
+    const pronunciation = avgOf(sk.pronunciation, baseAvg || 64);
+    const intonation = avgOf(sk.intonation, baseAvg ? Math.max(52, baseAvg - 4) : 60);
+    const fluency = avgOf(sk.fluency, baseAvg ? Math.max(54, baseAvg - 2) : 58);
+    const listening = avgOf(sk.listening, 56);
+    const execVocab = avgOf(sk.execVocab, vocabProgressScore);
+
+    const overall = Math.round((pronunciation + intonation + fluency + listening + execVocab) / 5);
+    return {
+      overall,
+      axes: [
+        { key: 'pronunciation', label: 'Phát âm Mỹ', short: 'Phát âm', score: pronunciation },
+        { key: 'intonation', label: 'Ngữ điệu & Trọng âm', short: 'Ngữ điệu', score: intonation },
+        { key: 'fluency', label: 'Độ trôi chảy', short: 'Trôi chảy', score: fluency },
+        { key: 'listening', label: 'Phản xạ Nghe', short: 'Nghe ẩn chữ', score: listening },
+        { key: 'execVocab', label: 'Vốn từ Giám đốc', short: 'Từ vựng EV', score: execVocab },
+      ],
+    };
+  }
+
+  // ==================== GÓI 3: SAVED 3-MIN MEETING PREPS ====================
+  saveMeetingPrep(prep) {
+    if (!prep || !prep.id) return;
+    const list = Array.isArray(this.state.meetingPreps) ? [...this.state.meetingPreps] : [];
+    const filtered = list.filter((p) => p.id !== prep.id);
+    filtered.unshift({ ...prep, savedAt: new Date().toISOString() });
+    this.state.meetingPreps = filtered.slice(0, 10);
+    this.save();
+  }
+
+  getMeetingPreps() {
+    return Array.isArray(this.state.meetingPreps) ? this.state.meetingPreps : [];
+  }
+
+  deleteMeetingPrep(id) {
+    this.state.meetingPreps = (this.state.meetingPreps || []).filter((p) => p.id !== id);
+    this.save();
+  }
 }
 
 export const storage = new StorageManager();
+

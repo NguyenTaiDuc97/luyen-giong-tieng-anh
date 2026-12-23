@@ -341,3 +341,182 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
     };
   }
 }
+
+// ==================== GÓI 2: PHÂN TÍCH GIỌNG THẬT (GEMINI AUDIO) + SOI LỖI ÂM VỊ & TRỌNG ÂM ====================
+const PHONEME_STRESS_TRAPS = {
+  vehicle: { stress: 'VE-hi-cle', sound: 'Âm câm "h"', tip: 'Chữ "h" hoàn toàn câm — đọc /ˈviː.ə.kəl/, nhấn mạnh âm 1 "VEE"!' },
+  negotiate: { stress: 'ne-GO-ti-ate', sound: '/ʃ/ & trọng âm 2', tip: 'Nhấn mạnh âm 2 "GO", đuôi đọc /ʃi.eɪt/ ("nơ-GÔU-si-ây-t")!' },
+  schedule: { stress: 'SCHE-dule', sound: '/sk/ kiểu Mỹ', tip: 'Giọng Mỹ đọc /ˈskedʒ.uːl/ ("SKE-dùl"), không đọc "sê-điu"!' },
+  warranty: { stress: 'WAR-ran-ty', sound: '/ɔːr/ & Flap T', tip: 'Uốn lưỡi chữ R Mỹ và bật nhẹ âm cuối /ti/ ("WÓR-rần-ty")!' },
+  infrastructure: { stress: 'IN-fra-struc-ture', sound: 'Trọng âm 1 + /tʃər/', tip: 'Nhấn âm 1 "IN", đuôi "-ture" đọc gọn /tʃər/ ("chờr")!' },
+  sustainable: { stress: 'sus-TAIN-a-ble', sound: 'Trọng âm 2', tip: 'Nhấn rõ âm 2 "TAIN" (/eɪ/), không đọc ngang bằng!' },
+  entrepreneur: { stress: 'en-tre-pre-NEUR', sound: 'Trọng âm cuối', tip: 'Nhấn mạnh âm cuối "NEUR" (/nɜːr/), uốn lưỡi chữ R chuẩn Mỹ!' },
+  electric: { stress: 'e-LEC-tric', sound: 'Trọng âm 2 + /k/', tip: 'Nhấn mạnh "LEC" và bật rõ âm /k/ cuối từ!' },
+  reliable: { stress: 're-LI-a-ble', sound: '/r/ & trọng âm 2', tip: 'Môi hơi tròn khi mở chữ R Mỹ, nhấn cao ở "LI" (/laɪ/)!' },
+  develop: { stress: 'de-VEL-op', sound: 'Trọng âm 2', tip: 'Nhấn âm 2 "VEL", KHÔNG nhấn "DE"! Đọc /dɪˈvel.əp/.' },
+  battery: { stress: 'BAT-ter-y', sound: 'Flap T kiểu Mỹ', tip: 'Giọng Mỹ nối nhanh thành 2.5 âm "BÁ-đờ-ri" (T kẹp nguyên âm biến thành D nhẹ).' },
+  charging: { stress: 'CHAR-ging', sound: '/tʃ/ + /r/', tip: 'Bật hơi mạnh âm "CH" và uốn lưỡi R ở giữa: /ˈtʃɑːr.dʒɪŋ/.' },
+  strategy: { stress: 'STRA-te-gy', sound: 'Cụm /str/ + Flap T', tip: 'Đọc liền cụm "str", nhấn âm 1 "STRÁ-đờ-ji"!' },
+  budget: { stress: 'BUD-get', sound: '/ʌ/ & /dʒ/', tip: 'Nhấn âm 1 "BẤT", bật rõ âm /t/ cuối nhẹ.' },
+  delivery: { stress: 'de-LIV-er-y', sound: 'Trọng âm 2', tip: 'Nhấn cao ở "LIV", không đọc đều "đê-li-vơ-ri"!' },
+  revenue: { stress: 'REV-e-nue', sound: 'Trọng âm 1 + /v/', tip: 'Răng trên chạm môi dưới cho âm /v/, nhấn âm 1 "RÉV"!' },
+  partner: { stress: 'PART-ner', sound: 'Âm R Mỹ', tip: 'Uốn lưỡi sâu chữ R ở "PART", giữ rõ nhịp 2 âm tiết!' },
+  thousand: { stress: 'THOU-sand', sound: '/θ/ đặt lưỡi', tip: 'Đặt đầu lưỡi giữa 2 hàm răng thổi hơi ra cho âm "TH", không đọc thành "th" Việt!' },
+  think: { stress: 'THINK', sound: '/θ/ & âm cuối /k/', tip: 'Đặt lưỡi giữa hai răng thổi hơi nhẹ, bật gọn chữ /k/ cuối!' },
+  through: { stress: 'THROUGH', sound: '/θr/', tip: 'Thổi hơi "TH" rồi cuộn lưỡi ngay vào chữ R: /θruː/!' },
+};
+
+export function analyzePhonemesOffline(targetText, wordScores = [], overall = 82) {
+  const words = String(targetText || '')
+    .replace(/[^a-zA-Z0-9'\s-]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const issues = [];
+  const seen = new Set();
+
+  for (const raw of words) {
+    const clean = raw.toLowerCase().replace(/[^a-z]/g, '');
+    if (!clean || seen.has(clean)) continue;
+    const scoreItem = wordScores.find((w) => (w.normalized || '').toLowerCase() === clean);
+    const wordScore = scoreItem ? scoreItem.score : overall;
+
+    if (PHONEME_STRESS_TRAPS[clean] && (wordScore < 92 || issues.length < 2)) {
+      seen.add(clean);
+      const t = PHONEME_STRESS_TRAPS[clean];
+      issues.push({
+        word: raw,
+        stress: t.stress,
+        sound: t.sound,
+        severity: wordScore < 72 ? 'fix' : 'tip',
+        mouthTipVi: t.tip,
+      });
+    } else if (/th/i.test(clean) && wordScore < 85 && issues.length < 4) {
+      seen.add(clean);
+      issues.push({
+        word: raw,
+        stress: raw.toUpperCase(),
+        sound: 'Âm /θ/ hoặc /ð/',
+        severity: 'fix',
+        mouthTipVi: 'Đặt nhẹ đầu lưỡi giữa 2 hàm răng rồi thổi hơi ra — tránh đọc thành "t/d/s" tiếng Việt!',
+      });
+    } else if (/(ed|ts|ks|ps|st|nd|ld)$/.test(clean) && clean.length >= 4 && wordScore < 86 && issues.length < 4) {
+      seen.add(clean);
+      issues.push({
+        word: raw,
+        stress: raw,
+        sound: `Âm cuối -${clean.slice(-2)}`,
+        severity: 'fix',
+        mouthTipVi: `Giữ hơi bật nhẹ đuôi "-${clean.slice(-2)}" ở cuối từ "${raw}" — người Mỹ dựa vào âm cuối để phân biệt thì & số nhiều!`,
+      });
+    }
+  }
+
+  const base = Math.max(48, Math.min(98, Number(overall) || 80));
+  return {
+    source: 'offline-phoneme',
+    overall: base,
+    pronunciation: base,
+    intonation: Math.max(55, Math.min(97, base - 3)),
+    stress: Math.max(54, Math.min(98, base - (issues.filter((i) => i.severity === 'fix').length * 4))),
+    endingSounds: Math.max(52, Math.min(98, base - 2)),
+    fluency: Math.max(58, Math.min(98, base + 2)),
+    phonemeIssues: issues.slice(0, 4),
+    coachingVi:
+      issues.length > 0
+        ? `Tập trung sửa ${issues.length} điểm vàng bên dưới (đặc biệt trọng âm & âm cuối), rồi bấm nút So sánh A/B để nghe giọng Mỹ ↔ giọng anh liền nhau nhé!`
+        : 'Khẩu hình và độ rõ từng từ rất tốt! Thử bật nút So sánh A/B để kiểm tra xem ngữ điệu lên–xuống đã mềm như người Mỹ chưa nhé.',
+  };
+}
+
+// Send REAL recorded audio (base64) directly to Gemini Multimodal when API key is configured; otherwise run offline phoneme & stress engine
+export async function analyzeVoiceAudioWithAI({
+  base64Audio = null,
+  mimeType = 'audio/webm',
+  targetText = '',
+  transcript = '',
+  wordScores = [],
+  overall = 80,
+  geminiApiKey = '',
+} = {}) {
+  const offline = analyzePhonemesOffline(targetText, wordScores, overall);
+
+  if (!geminiApiKey || !geminiApiKey.trim() || !base64Audio) {
+    return offline;
+  }
+
+  const prompt = `You are an elite American English accent coach (better than ELSA Speak) evaluating a Vietnamese business executive's REAL voice recording.
+Target American English sentence: "${targetText}"
+Browser speech-to-text hint: "${transcript}"
+
+Listen carefully to the attached audio recording and evaluate REAL pronunciation, word stress, ending consonants (/s/, /z/, /t/, /d/, /k/), American flap-T / R-coloring, and natural sentence intonation.
+Respond strictly in valid JSON (no markdown fences):
+{
+  "overall": 0-100,
+  "pronunciation": 0-100,
+  "intonation": 0-100,
+  "stress": 0-100,
+  "endingSounds": 0-100,
+  "fluency": 0-100,
+  "phonemeIssues": [
+    { "word": "exact word", "stress": "CAP-stress-form", "sound": "e.g. /θ/ or ending -s", "severity": "fix", "mouthTipVi": "Clear, practical Vietnamese mouth/tongue coaching tip" }
+  ],
+  "coachingVi": "1-2 encouraging sentences in Vietnamese addressing 'anh' praising what sounded natural and giving 1 highest-impact American accent fix."
+}`;
+
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+      geminiApiKey.trim()
+    )}`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: mimeType || 'audio/webm',
+                  data: base64Audio,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.35,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+
+    if (!res.ok) throw new Error(`Gemini Audio HTTP ${res.status}`);
+    const data = await res.json();
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
+
+    const clamp = (v, fb) => (typeof v === 'number' && !Number.isNaN(v) ? Math.max(0, Math.min(100, Math.round(v))) : fb);
+
+    return {
+      source: 'gemini-audio',
+      overall: clamp(parsed.overall, offline.overall),
+      pronunciation: clamp(parsed.pronunciation, offline.pronunciation),
+      intonation: clamp(parsed.intonation, offline.intonation),
+      stress: clamp(parsed.stress, offline.stress),
+      endingSounds: clamp(parsed.endingSounds, offline.endingSounds),
+      fluency: clamp(parsed.fluency, offline.fluency),
+      phonemeIssues:
+        Array.isArray(parsed.phonemeIssues) && parsed.phonemeIssues.length
+          ? parsed.phonemeIssues.slice(0, 4)
+          : offline.phonemeIssues,
+      coachingVi: parsed.coachingVi || offline.coachingVi,
+    };
+  } catch (_) {
+    return offline;
+  }
+}
+

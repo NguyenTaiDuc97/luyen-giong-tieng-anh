@@ -331,7 +331,7 @@ class SpeechEngine {
     });
   }
 
-  async speak(text, { rate = null, pitch = null, conversational = true, onStart, onEnd, onError } = {}) {
+  async speak(text, { rate = null, pitch = null, conversational = true, voiceOffset = 0, onStart, onEnd, onError } = {}) {
     const rawText = String(text || '').trim();
     if (!rawText) return;
 
@@ -342,7 +342,7 @@ class SpeechEngine {
     const spokenText = conversational && effectiveRate >= 0.82 ? humanizeAmericanText(rawText) : rawText;
 
     // Tier 1: Optional Studio AI Neural TTS (OpenAI)
-    if (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey) {
+    if (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey && !voiceOffset) {
       const aiUrl = await this._fetchOpenAITTS(spokenText, effectiveRate);
       if (aiUrl && sessionId === this.speakSessionId) {
         const played = await this._playAudioUrl(aiUrl, {
@@ -358,7 +358,7 @@ class SpeechEngine {
 
     // Tier 2: Genuine Native US Human Audio for single vocabulary words
     const isSingleWord = /^[a-zA-Z'-]+$/.test(rawText);
-    if (this.useNativeWordAudio && isSingleWord) {
+    if (this.useNativeWordAudio && isSingleWord && !voiceOffset) {
       const nativeUrl = await this._fetchNativeUSWordAudio(rawText);
       if (nativeUrl && sessionId === this.speakSessionId) {
         const played = await this._playAudioUrl(nativeUrl, {
@@ -381,7 +381,11 @@ class SpeechEngine {
     if (sessionId !== this.speakSessionId) return;
 
     const clauses = splitIntoClauses(spokenText);
-    const voice = this.getActiveVoice();
+    const allUS = this.getUSVoices();
+    const voice =
+      voiceOffset > 0 && allUS.length > 1
+        ? allUS[voiceOffset % allUS.length]
+        : this.getActiveVoice();
     let started = false;
 
     const speakClause = (index) => {
@@ -399,7 +403,7 @@ class SpeechEngine {
       utter.rate = effectiveRate;
       // Subtle expressive pitch lift on questions
       const isQuestion = clause.endsWith('?');
-      utter.pitch = Math.min(1.2, effectivePitch + (isQuestion ? 0.04 : 0));
+      utter.pitch = Math.min(1.2, Math.max(0.82, effectivePitch + (isQuestion ? 0.04 : 0)));
       if (voice) utter.voice = voice;
 
       utter.onstart = () => {
@@ -668,9 +672,11 @@ class SpeechEngine {
           if (this.recordedChunks.length) {
             if (this.lastRecordingUrl) URL.revokeObjectURL(this.lastRecordingUrl);
             const blob = new Blob(this.recordedChunks, { type: mr.mimeType || 'audio/webm' });
+            this.lastRecordingBlob = blob;
             this.lastRecordingUrl = URL.createObjectURL(blob);
             resolve(this.lastRecordingUrl);
           } else {
+            this.lastRecordingBlob = null;
             resolve(null);
           }
         };
@@ -687,13 +693,69 @@ class SpeechEngine {
     });
   }
 
-  playUserRecording(url) {
+  getLastRecordingBlob() {
+    return this.lastRecordingBlob || null;
+  }
+
+  async getLastRecordingBase64() {
+    const blob = this.lastRecordingBlob;
+    if (!blob || blob.size === 0 || blob.size > 6 * 1024 * 1024) return null;
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || '');
+        const idx = res.indexOf(',');
+        if (idx === -1) return resolve(null);
+        const rawMime = (blob.type || 'audio/webm').split(';')[0];
+        resolve({ base64: res.slice(idx + 1), mimeType: rawMime });
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  playUserRecording(url, { onEnd } = {}) {
     const src = url || this.lastRecordingUrl;
-    if (!src) return null;
+    if (!src) {
+      if (onEnd) onEnd();
+      return null;
+    }
     const audio = new Audio(src);
-    audio.play().catch(() => {});
+    audio.onended = () => {
+      if (onEnd) onEnd();
+    };
+    audio.onerror = () => {
+      if (onEnd) onEnd();
+    };
+    audio.play().catch(() => {
+      if (onEnd) onEnd();
+    });
     return audio;
+  }
+
+  // Side-by-side A/B playback: plays American Native model first, pauses 320ms, then replays user's recording
+  playABCompare(targetText, recordingUrl, { onPhase } = {}) {
+    const src = recordingUrl || this.lastRecordingUrl;
+    if (onPhase) onPhase('native');
+    this.speak(targetText, {
+      rate: 0.94,
+      onEnd: () => {
+        if (!src) {
+          if (onPhase) onPhase('done');
+          return;
+        }
+        setTimeout(() => {
+          if (onPhase) onPhase('user');
+          this.playUserRecording(src, {
+            onEnd: () => {
+              if (onPhase) onPhase('done');
+            },
+          });
+        }, 320);
+      },
+    });
   }
 }
 
 export const speechEngine = new SpeechEngine();
+
