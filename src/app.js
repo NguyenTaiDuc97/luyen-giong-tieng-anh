@@ -150,6 +150,12 @@ const ui = {
   // ELSA-style speaking dock toggles per view key
   elsaHintOpen: {},
   elsaKbdOpen: {},
+  // Streamlined UX navigation, filters & collapsible panels
+  roadmapWeek: null, // null = auto active week, or week number 1..13, or 'all'
+  radarExpanded: false,
+  classFilter: 'all', // all | ev | biz | life
+  scenarioFilter: 'all', // all | ev | biz | life
+  vocabAddOpen: false,
 };
 
 const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
@@ -373,50 +379,64 @@ function renderSkillRadarCard() {
     .join('');
 
   return `
-    <section class="card" id="skill-radar-section">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-        <div>
-          <span class="eyebrow" style="margin:0;">Bản đồ 5 chỉ số kỹ năng · Theo dõi chuẩn ELSA Score</span>
-          <h2 style="font-size:19px; color:var(--navy-900); margin-top:2px;">📊 Điểm tổng hợp giọng Mỹ & Giao tiếp của anh</h2>
+    <section class="card radar-card-shell" id="skill-radar-section">
+      <div class="radar-summary-bar">
+        <div class="radar-summary-main">
+          <span class="chip chip-coral" id="radar-overall-chip">📊 ELSA Score: ${radar.overall}%</span>
+          <div class="radar-mini-pills">
+            ${radar.axes
+              .map(
+                (ax) => `<span class="radar-mini-pill">${esc(ax.short)} <strong>${ax.score}%</strong></span>`
+              )
+              .join('')}
+          </div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span class="chip chip-coral" id="radar-overall-chip">ELSA Score: ${radar.overall}%</span>
-          <button type="button" class="btn btn-secondary btn-sm" id="radar-backup-btn">💾 Sao lưu tiến độ</button>
+        <div class="radar-summary-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="radar-backup-btn">💾 Sao lưu</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="toggle-radar-btn" aria-expanded="${ui.radarExpanded ? 'true' : 'false'}">
+            ${ui.radarExpanded ? 'Thu gọn ▲' : 'Biểu đồ ▼'}
+          </button>
         </div>
       </div>
 
-      <div class="skill-radar-card">
-        <div class="skill-radar-svg-wrap">
-          <svg viewBox="0 0 290 245" width="276" height="234" style="max-width:100%; height:auto;" role="img" aria-label="Biểu đồ Radar 5 kỹ năng tiếng Anh">
-            ${gridRings}
-            ${spokes}
-            <polygon points="${dataPts}" fill="rgba(0,132,255,0.22)" stroke="#0084ff" stroke-width="2.2" />
-            ${dataDots}
-            ${axisLabels}
-          </svg>
-        </div>
-
-        <div class="skill-radar-bars">
-          ${radar.axes
-            .map(
-              (ax) => `
-            <div class="skill-bar-row">
-              <div class="skill-bar-head">
-                <span>${esc(ax.label)}</span>
-                <span style="color:#0077eb;">${ax.score}%</span>
+      ${
+        ui.radarExpanded
+          ? `
+            <div class="skill-radar-card" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border-hairline);">
+              <div class="skill-radar-svg-wrap">
+                <svg viewBox="0 0 290 245" width="276" height="234" style="max-width:100%; height:auto;" role="img" aria-label="Biểu đồ Radar 5 kỹ năng tiếng Anh">
+                  ${gridRings}
+                  ${spokes}
+                  <polygon points="${dataPts}" fill="rgba(0,132,255,0.22)" stroke="#0084ff" stroke-width="2.2" />
+                  ${dataDots}
+                  ${axisLabels}
+                </svg>
               </div>
-              <div class="skill-bar-track">
-                <div class="skill-bar-fill" style="width:${ax.score}%;"></div>
+
+              <div class="skill-radar-bars">
+                ${radar.axes
+                  .map(
+                    (ax) => `
+                  <div class="skill-bar-row">
+                    <div class="skill-bar-head">
+                      <span>${esc(ax.label)}</span>
+                      <span style="color:#0077eb;">${ax.score}%</span>
+                    </div>
+                    <div class="skill-bar-track">
+                      <div class="skill-bar-fill" style="width:${ax.score}%;"></div>
+                    </div>
+                  </div>
+                `
+                  )
+                  .join('')}
+                <p style="font-size:12.5px; color:var(--ink-muted); margin-top:4px;">
+                  💡 Tự cập nhật sau mỗi bài Phát âm, Nghe ẩn chữ, Lớp 1–1, Gọi rảnh tay và Ôn từ vựng.
+                </p>
               </div>
             </div>
           `
-            )
-            .join('')}
-          <p style="font-size:12.5px; color:var(--ink-muted); margin-top:4px;">
-            💡 Chỉ số tự động cập nhật mỗi khi anh luyện Phát âm, Nghe ẩn chữ, Lớp 1–1, Gọi rảnh tay và Ôn từ vựng EV.
-          </p>
-        </div>
-      </div>
+          : ''
+      }
     </section>
   `;
 }
@@ -956,16 +976,42 @@ function renderRoadmapView() {
   const dueVocabCount = storage.getAllVocab().filter((w) => w.isDue).length;
   const completedCount = st.roadmap.completedDays.length;
 
+  const activeWeekObj =
+    ROADMAP_WEEKS.find((w) => w.days.some((d) => d.day === currentDayNum)) || ROADMAP_WEEKS[0];
+  const selectedWeek = ui.roadmapWeek ?? activeWeekObj.week;
+  const visibleWeeks =
+    selectedWeek === 'all'
+      ? ROADMAP_WEEKS
+      : ROADMAP_WEEKS.filter((w) => w.week === Number(selectedWeek));
+
+  const shortWeekLabel = (w) => {
+    const map = {
+      1: 'Nền tảng',
+      2: 'Âm khó',
+      3: 'Công sở',
+      4: 'Tự tin Mỹ',
+      5: 'EV & Pin',
+      6: 'Đại lý & VIP',
+      7: 'Đàm phán',
+      8: 'Lãnh đạo EV',
+      9: 'Mỹ đời sống',
+      10: 'Tài chính CFO',
+      11: 'Tuyển & KPI',
+      12: 'AI & Pin mới',
+      13: 'Mỹ Đỉnh cao',
+    };
+    return map[w.week] || `Tuần ${w.week}`;
+  };
+
   return `
-    <div class="page-header">
+    <div class="page-header compact-header">
       <div>
-        <span class="eyebrow">Lộ trình cá nhân hóa ${ALL_DAYS.length} ngày (Gồm Chuyên đề Quản lý & Xe điện)</span>
-        <h1>Chào ${esc(st.profile.name)}, luyện giọng Mỹ hôm nay nhé!</h1>
-        <p class="page-sub">Mỗi ngày 10–15 phút gồm Từ vựng chuẩn IPA, Shadowing giọng Mỹ và Hội thoại phản xạ thực chiến.</p>
+        <span class="eyebrow">Lộ trình ${ALL_DAYS.length} ngày · 13 tuần</span>
+        <h1>Chào ${esc(st.profile.name)}, luyện giọng Mỹ nhé!</h1>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="btn btn-coral btn-sm" data-open-day="29" id="quick-ev-exec-btn">⚡ Học ngay Chuyên đề Giám đốc & Xe điện</button>
-        <button class="btn btn-secondary btn-sm" id="quick-remind-btn">🔔 Lịch nhắc: ${esc(st.reminders.morningTime)} & ${esc(st.reminders.eveningTime)}</button>
+      <div class="header-actions-row">
+        <button class="btn btn-coral btn-sm" data-open-day="29" id="quick-ev-exec-btn">⚡ Chuyên đề EV</button>
+        <button class="btn btn-secondary btn-sm" id="quick-remind-btn">🔔 ${esc(st.reminders.morningTime)}</button>
       </div>
     </div>
 
@@ -981,14 +1027,14 @@ function renderRoadmapView() {
         </div>
         <div class="hero-actions">
           <button class="btn btn-coral btn-lg" data-open-day="${todayLesson.day}" id="start-today-lesson-btn">
-            Bắt đầu bài Ngày ${todayLesson.day} ngay →
+            Học Ngày ${todayLesson.day} ngay →
           </button>
           <button class="btn btn-secondary btn-lg" id="hero-open-chat-btn" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.28);">
-            📹 Gọi nói chuyện với Emma
+            📞 Gọi với Emma
           </button>
         </div>
       </div>
-      <div style="position:relative; z-index:1; display:flex; flex-direction:column; gap:8px; align-items:center;">
+      <div class="hero-coach-desktop" style="position:relative; z-index:1; display:flex; flex-direction:column; gap:8px; align-items:center;">
         ${renderCoachStage({
           compact: true,
           badgeText: 'Coach Emma · Sẵn sàng',
@@ -999,76 +1045,100 @@ function renderRoadmapView() {
           style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.25); width:100%;"
           data-speak-normal="Hey there! Good to see you today. Let's practice your American accent together!"
         >
-          👋 Nghe Emma chào bằng giọng Mỹ
+          👋 Nghe Emma chào
         </button>
       </div>
     </section>
 
     <section class="stats-strip" aria-label="Thống kê tiến độ">
       <div class="stat-tile">
-        <span class="stat-label">Chuỗi học liên tiếp</span>
+        <span class="stat-label">Chuỗi học</span>
         <div class="stat-value">🔥 ${st.stats.streak} ngày</div>
         <div class="stat-note">Kỷ lục: ${st.stats.bestStreak} ngày</div>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Điểm phát âm Mỹ TB</span>
+        <span class="stat-label">Phát âm Mỹ TB</span>
         <div class="stat-value">${avgScore ? `${avgScore}%` : '—'}</div>
-        <div class="stat-note">${avgScore >= 80 ? 'Rất chuẩn bản xứ' : 'Luyện thêm 1 bài hôm nay'}</div>
+        <div class="stat-note">${avgScore >= 80 ? 'Rất chuẩn Mỹ' : 'Luyện 1 bài hôm nay'}</div>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Tiến độ ${ALL_DAYS.length} ngày</span>
+        <span class="stat-label">Tiến độ</span>
         <div class="stat-value">${completedCount} / ${ALL_DAYS.length}</div>
-        <div class="stat-note">Tổng ${st.stats.totalXp} XP tích lũy</div>
+        <div class="stat-note">${st.stats.totalXp} XP tích lũy</div>
       </div>
       <div class="stat-tile">
-        <span class="stat-label">Từ vựng cần ôn</span>
+        <span class="stat-label">Từ cần ôn</span>
         <div class="stat-value">${dueVocabCount} từ</div>
-        <div class="stat-note"><button class="btn btn-ghost btn-sm" style="padding:2px 0; color:var(--coral-600);" id="jump-vocab-btn">Ôn nhanh ngay →</button></div>
+        <div class="stat-note"><button class="btn btn-ghost btn-sm" style="padding:2px 0; color:var(--coral-600);" id="jump-vocab-btn">Ôn ngay →</button></div>
       </div>
     </section>
 
     ${renderSkillRadarCard()}
 
-    ${ROADMAP_WEEKS.map((w) => {
-      return `
-        <section class="week-block">
-          <div class="week-head">
-            <h3>${esc(w.title)}</h3>
-            <p>${esc(w.goal)}</p>
-          </div>
-          <div class="days-grid">
-            ${w.days
-              .map((d) => {
-                const isDone = st.roadmap.completedDays.includes(d.day);
-                const isCurrent = d.day === currentDayNum;
-                const prog = st.roadmap.dayStepProgress[String(d.day)] || {};
-                return `
-                  <button type="button" class="day-card ${isDone ? 'completed' : ''} ${isCurrent ? 'current' : ''}" data-open-day="${d.day}">
-                    <div class="day-card-top">
-                      <span class="day-num">Ngày ${d.day}</span>
-                      ${
-                        isDone
-                          ? '<span class="chip chip-good">✓ Hoàn thành</span>'
-                          : isCurrent
-                            ? '<span class="chip chip-coral">Hôm nay</span>'
-                            : `<span class="chip chip-muted">${d.durationMin} phút</span>`
-                      }
-                    </div>
-                    <div class="day-title">${esc(d.title)}</div>
-                    <div class="day-focus">🎯 ${esc(d.focusSound)}</div>
-                    <div class="day-steps-dots">
-                      <span class="step-dot ${prog.vocab ? 'done' : ''}">1. Từ vựng</span>
-                      <span class="step-dot ${prog.sentences ? 'done' : ''}">2. Shadowing</span>
-                      <span class="step-dot ${prog.roleplay ? 'done' : ''}">3. Phản xạ</span>
-                    </div>
-                  </button>
-                `;
-              })
-              .join('')}
-          </div>
-        </section>
-      `;
-    }).join('')}
+    <section class="roadmap-browser">
+      <div class="roadmap-browser-head">
+        <strong style="font-size:15px; color:var(--navy-900);">📅 Chọn Tuần học (${ROADMAP_WEEKS.length} tuần · ${ALL_DAYS.length} ngày)</strong>
+        <span style="font-size:12px; color:var(--ink-muted);">Vuốt ngang để chọn nhanh</span>
+      </div>
+      <div class="week-selector-bar h-scroll-strip" role="tablist" aria-label="Chọn tuần lộ trình">
+        ${ROADMAP_WEEKS.map((w) => {
+          const doneInWeek = w.days.filter((d) => st.roadmap.completedDays.includes(d.day)).length;
+          const isSelected = selectedWeek !== 'all' && Number(selectedWeek) === w.week;
+          return `
+            <button type="button" class="week-pill ${isSelected ? 'active' : ''}" data-roadmap-week="${w.week}">
+              <span>T${w.week} · ${esc(shortWeekLabel(w))}</span>
+              <span class="week-pill-count">${doneInWeek === w.days.length ? '✓' : `${doneInWeek}/${w.days.length}`}</span>
+            </button>
+          `;
+        }).join('')}
+        <button type="button" class="week-pill ${selectedWeek === 'all' ? 'active' : ''}" data-roadmap-week="all">
+          <span>📋 Tất cả (${ALL_DAYS.length})</span>
+        </button>
+      </div>
+    </section>
+
+    ${visibleWeeks
+      .map((w) => {
+        return `
+          <section class="week-block">
+            <div class="week-head">
+              <h3>${esc(w.title)}</h3>
+              <p>${esc(w.goal)}</p>
+            </div>
+            <div class="days-grid">
+              ${w.days
+                .map((d) => {
+                  const isDone = st.roadmap.completedDays.includes(d.day);
+                  const isCurrent = d.day === currentDayNum;
+                  const prog = st.roadmap.dayStepProgress[String(d.day)] || {};
+                  return `
+                    <button type="button" class="day-card ${isDone ? 'completed' : ''} ${isCurrent ? 'current' : ''}" data-open-day="${d.day}">
+                      <div class="day-card-top">
+                        <span class="day-num">Ngày ${d.day}</span>
+                        ${
+                          isDone
+                            ? '<span class="chip chip-good">✓ Xong</span>'
+                            : isCurrent
+                              ? '<span class="chip chip-coral">Hôm nay</span>'
+                              : `<span class="chip chip-muted">${d.durationMin}p</span>`
+                        }
+                      </div>
+                      <div class="day-title">${esc(d.title)}</div>
+                      <div class="day-focus">🎯 ${esc(d.focusSound)}</div>
+                      <div class="day-steps-dots">
+                        <span class="step-dot ${prog.vocab ? 'done' : ''}">1. Từ</span>
+                        <span class="step-dot ${prog.sentences ? 'done' : ''}">2. Câu</span>
+                        <span class="step-dot ${prog.roleplay ? 'done' : ''}">3. Nói</span>
+                      </div>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </section>
+        `;
+      })
+      .join('')}
   `;
 }
 
@@ -1086,15 +1156,14 @@ function renderPronunciationView() {
     : drill.phrases[ui.activePhraseIdx % drill.phrases.length];
 
   return `
-    <div class="page-header">
+    <div class="page-header compact-header">
       <div>
-        <span class="eyebrow">Phòng luyện phát âm kiểu ELSA</span>
+        <span class="eyebrow">Phòng luyện phát âm Mỹ · ${PHONEME_DRILLS.length} nhóm âm</span>
         <h1>Chấm điểm từng âm chuẩn Mỹ</h1>
-        <p class="page-sub">Nghe giọng mẫu chuẩn Mỹ (tốc độ thường hoặc chậm 0.7x), nhấn Micro đọc lại để chấm điểm chi tiết từng từ.</p>
       </div>
     </div>
 
-    <div class="drill-tabs" role="tablist">
+    <div class="drill-tabs h-scroll-strip" id="studio-drill-tabs" role="tablist">
       ${PHONEME_DRILLS.map(
         (d) => `
         <button type="button" class="drill-pill ${ui.activeDrillId === d.id ? 'active' : ''}" data-select-drill="${d.id}">
@@ -1105,7 +1174,7 @@ function renderPronunciationView() {
       ).join('')}
       <button type="button" class="drill-pill ${isCustom ? 'active' : ''}" data-select-drill="custom">
         <span class="drill-symbol">✎</span>
-        <span>Tự nhập câu bất kỳ</span>
+        <span>Tự nhập câu</span>
       </button>
     </div>
 
@@ -1512,38 +1581,44 @@ function renderLiveClassroom() {
   // Lobby: choose a live 1-on-1 online class
   if (!ui.activeClassId) {
     const nextClass = LIVE_CLASSES.find((c) => !completed.includes(c.id)) || LIVE_CLASSES[0];
+    const classifyClass = (cls) => {
+      const hay = `${cls.id} ${cls.badge} ${cls.title} ${cls.subtitle}`.toLowerCase();
+      if (hay.includes('ev') || hay.includes('xe điện') || hay.includes('pin') || hay.includes('showroom') || hay.includes('ota') || hay.includes('adas')) return 'ev';
+      if (hay.includes('cfo') || hay.includes('ngân sách') || hay.includes('họp') || hay.includes('quản lý') || hay.includes('kpi') || hay.includes('đàm phán') || hay.includes('giám đốc') || hay.includes('vip') || hay.includes('tài chính')) return 'biz';
+      return 'life';
+    };
+    const filteredClasses =
+      ui.classFilter === 'all'
+        ? LIVE_CLASSES
+        : LIVE_CLASSES.filter((c) => classifyClass(c) === ui.classFilter);
+    const evCount = LIVE_CLASSES.filter((c) => classifyClass(c) === 'ev').length;
+    const bizCount = LIVE_CLASSES.filter((c) => classifyClass(c) === 'biz').length;
+    const lifeCount = LIVE_CLASSES.filter((c) => classifyClass(c) === 'life').length;
+
     return `
-      <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
-        ${renderCoachStage({
-          captionEn: "Welcome to our private 1-on-1 online classroom! I'll teach you step by step on the whiteboard, listen to every sentence, and coach you to speak naturally.",
-          captionVi: 'Chào mừng anh vào lớp học trực tuyến 1–1 cùng Cô Emma! Cô sẽ giảng từng mẫu câu trên bảng trắng, nghe từng câu anh nói và sửa trực tiếp ngay tại lớp.',
-          badgeText: hasGemini
-            ? '🧠 Cô Emma · Gia sư AI Trực tuyến (Gemini)'
-            : '🎓 Cô Emma · Giáo viên Mỹ 1–1 Trực tuyến',
-        })}
-        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-          <div style="font-size:13.5px; color:var(--ink-secondary);">
-            🎓 <strong>Cấu trúc 1 buổi 10 phút giống lớp gia sư thật:</strong> Khởi động → Cô giảng 3 mẫu câu trên Bảng trắng → Đóng vai 1–1 sửa câu trực tiếp → Phiếu nhận xét cuối buổi.
+      <section class="quick-start-banner">
+        <div class="quick-start-left">
+          <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="quick-start-avatar" width="56" height="56" />
+          <div class="quick-start-copy">
+            <span class="quick-start-eyebrow">${hasGemini ? '🧠 Gia sư AI Gemini 1–1' : '🎓 Lớp 1–1 cùng Cô Emma'} · Đã học ${completed.length}/${LIVE_CLASSES.length}</span>
+            <strong>Tiếp theo: ${esc(nextClass.title)}</strong>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-coral" data-start-class="${esc(nextClass.id)}" id="join-next-live-class-btn">
-              🎓 Vào lớp ngay: Buổi ${nextClass.number} →
-            </button>
-            <button type="button" class="btn btn-secondary" data-start-class="class-5-free-ai-tutor">
-              🧠 Lớp Gia sư Tự do
-            </button>
-          </div>
+        </div>
+        <div class="quick-start-actions">
+          <button type="button" class="btn btn-coral" data-start-class="${esc(nextClass.id)}" id="join-next-live-class-btn">
+            🎓 Vào Buổi ${nextClass.number} ngay →
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" data-start-class="class-5-free-ai-tutor">
+            🧠 Gia sư Tự do
+          </button>
         </div>
       </section>
 
       ${
         weakWords.length
           ? `
-            <section class="card-subtle" style="display:flex; flex-direction:column; gap:9px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <strong style="font-size:14px; color:var(--navy-900);">🎯 Sổ tay của Cô Emma — Các từ anh hay phát âm lệch (Bấm từng từ để nghe chuẩn Mỹ)</strong>
-                <span style="font-size:12px; color:var(--ink-muted);">Khi anh đọc đạt ≥90%, từ sẽ tự biến mất khỏi sổ lỗi!</span>
-              </div>
+            <section class="card-subtle" style="padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
+              <strong style="font-size:13px; color:var(--navy-900);">🎯 Từ anh hay đọc lệch (bấm để nghe chuẩn Mỹ):</strong>
               <div class="weak-words-strip">
                 ${weakWords
                   .map(
@@ -1560,24 +1635,33 @@ function renderLiveClassroom() {
           : ''
       }
 
+      <div class="drill-tabs h-scroll-strip" role="tablist" aria-label="Lọc buổi học 1-1">
+        <button type="button" class="drill-pill ${ui.classFilter === 'all' ? 'active' : ''}" data-class-filter="all">Tất cả (${LIVE_CLASSES.length})</button>
+        <button type="button" class="drill-pill ${ui.classFilter === 'ev' ? 'active' : ''}" data-class-filter="ev">⚡ EV & Pin (${evCount})</button>
+        <button type="button" class="drill-pill ${ui.classFilter === 'biz' ? 'active' : ''}" data-class-filter="biz">💼 Giám đốc & CFO (${bizCount})</button>
+        <button type="button" class="drill-pill ${ui.classFilter === 'life' ? 'active' : ''}" data-class-filter="life">☕ Đời sống Mỹ (${lifeCount})</button>
+      </div>
+
       <section class="scenario-grid">
-        ${LIVE_CLASSES.map((cls) => {
-          const isDone = completed.includes(cls.id);
-          return `
-            <button type="button" class="scenario-card ${cls.number <= 3 || cls.isOpenTutor ? 'featured' : ''}" data-start-class="${esc(cls.id)}">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                <span class="chip ${cls.isOpenTutor ? 'chip-good' : 'chip-coral'}">${esc(cls.badge)}</span>
-                ${isDone ? '<span class="chip chip-good">✓ Đã học</span>' : `<span class="chip chip-muted">⏱ ${esc(cls.duration)}</span>`}
-              </div>
-              <h3 style="font-size:16.5px; color:var(--navy-900);">${esc(cls.title)}</h3>
-              <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(cls.subtitle)}</p>
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:700; color:var(--navy-800); padding-top:6px;">
-                <span>${esc(cls.level)}</span>
-                <span style="white-space:nowrap; flex-shrink:0;">Vào lớp học →</span>
-              </div>
-            </button>
-          `;
-        }).join('')}
+        ${filteredClasses
+          .map((cls) => {
+            const isDone = completed.includes(cls.id);
+            return `
+              <button type="button" class="scenario-card ${cls.number <= 3 || cls.isOpenTutor ? 'featured' : ''}" data-start-class="${esc(cls.id)}">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                  <span class="chip ${cls.isOpenTutor ? 'chip-good' : 'chip-coral'}">${esc(cls.badge)}</span>
+                  ${isDone ? '<span class="chip chip-good">✓ Đã học</span>' : `<span class="chip chip-muted">⏱ ${esc(cls.duration)}</span>`}
+                </div>
+                <h3 style="font-size:16px; color:var(--navy-900);">${esc(cls.title)}</h3>
+                <p style="font-size:13px; color:var(--ink-secondary); flex:1;">${esc(cls.subtitle)}</p>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:700; color:var(--navy-800); padding-top:4px;">
+                  <span>${esc(cls.level)}</span>
+                  <span style="white-space:nowrap; flex-shrink:0;">Vào lớp →</span>
+                </div>
+              </button>
+            `;
+          })
+          .join('')}
       </section>
     `;
   }
@@ -1832,18 +1916,18 @@ function renderLiveClassroom() {
             <span style="font-size:12.5px; color:var(--ink-muted);">Lớp 1–1 Trực tuyến cùng Cô Emma ${hasAi ? '· 🧠 Gemini AI Đang bật' : ''}</span>
           </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="quick-toolbar h-scroll-strip">
           <button type="button" class="btn ${ui.classBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="class-toggle-blind-btn" title="Làm mờ chữ Cô nói để tập nghe hoàn toàn bằng tai">
-            ${ui.classBlindMode ? '🎧 Luyện tai: ĐANG ẨN CHỮ' : '🎧 Ẩn chữ Cô (Luyện tai)'}
+            ${ui.classBlindMode ? '🎧 Ẩn chữ: BẬT' : '🎧 Ẩn chữ'}
           </button>
           <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="class-toggle-handsfree-btn">
-            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
+            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay'}
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="class-toggle-vi-btn">
             ${ui.classShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="toggle-focus-mode-btn" title="Ẩn thanh menu để tập trung toàn màn hình như ELSA">
-            ${ui.focusMode ? '✕ Thoát toàn màn hình' : '⛶ Toàn màn hình'}
+            ${ui.focusMode ? '✕ Thoát' : '⛶ Tập trung'}
           </button>
         </div>
       </div>
@@ -1946,29 +2030,29 @@ function renderBlindListeningView() {
   const countPack = (p) => LISTENING_DRILLS.filter((d) => d.pack === p).length;
 
   return `
-    <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.listenPack === 'ev' ? 'active' : ''}" data-listen-pack="ev">⚡ Giám đốc & EV (${countPack('ev')})</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'fast' ? 'active' : ''}" data-listen-pack="fast">🇺🇸 Nói lướt Mỹ (${countPack('fast')})</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Họp & Công sở (${countPack('work')})</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">☕ Đời sống & VIP (${countPack('life')})</button>
+    <div class="drill-tabs h-scroll-strip">
+      <button type="button" class="drill-pill ${ui.listenPack === 'ev' ? 'active' : ''}" data-listen-pack="ev">⚡ EV (${countPack('ev')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'fast' ? 'active' : ''}" data-listen-pack="fast">🇺🇸 Nói lướt (${countPack('fast')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Công sở (${countPack('work')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">☕ Đời sống (${countPack('life')})</button>
       <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${LISTENING_DRILLS.length})</button>
     </div>
 
-    <section class="card" style="display:flex; flex-direction:column; gap:18px;">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
           <span class="chip chip-coral">${esc(drill.packLabel)}</span>
-          <span class="chip chip-navy">Bài luyện tai ${curNum} / ${list.length}</span>
+          <span class="chip chip-navy">${curNum} / ${list.length}</span>
           <span class="chip chip-muted">${esc(drill.speedLabel)}</span>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-secondary btn-sm" id="listen-prev-btn">← Trước</button>
-          <button type="button" class="btn btn-primary btn-sm" id="listen-next-btn">Bài tiếp →</button>
+          <button type="button" class="btn btn-primary btn-sm" id="listen-next-btn">Tiếp →</button>
         </div>
       </div>
 
-      <div class="ambience-bar" id="listen-ambience-bar">
-        <span style="font-size:12px; font-weight:700; color:var(--navy-900);">🎧 Môi trường nghe thực tế:</span>
+      <div class="ambience-bar h-scroll-strip" id="listen-ambience-bar">
+        <span style="font-size:12px; font-weight:700; color:var(--navy-900); white-space:nowrap; flex-shrink:0;">🎧 Nền âm:</span>
         ${AMBIENCE_PRESETS.map(
           (p) => `
           <button type="button" class="ambience-pill ${ui.listenAmbience === p.id ? 'active' : ''}" data-set-ambience="${p.id}" title="${esc(p.desc)}">
@@ -1977,7 +2061,7 @@ function renderBlindListeningView() {
         `
         ).join('')}
         <button type="button" class="ambience-pill ${ui.listenVariety ? 'active' : ''}" id="toggle-listen-variety-btn" title="Xoay tua giọng Nam/Nữ Mỹ & tăng nhẹ tốc độ 1.08x như gặp đối tác ngoài đời">
-          ${ui.listenVariety ? '🔀 Giọng đa dạng 1.08x: BẬT' : '🔀 Đổi giọng Mỹ 1.08x'}
+          ${ui.listenVariety ? '🔀 1.08x: BẬT' : '🔀 Đổi giọng 1.08x'}
         </button>
       </div>
 
@@ -2431,44 +2515,58 @@ function renderConversationView() {
   const spokenToday = st.stats.todaySpokenTurns || 0;
   const spokenGoal = st.profile.dailySpokenGoal || 20;
 
+  const classifyScenario = (sc) => {
+    const hay = `${sc.id} ${sc.badge} ${sc.title} ${sc.subtitle}`.toLowerCase();
+    if (sc.id.startsWith('ev-') || hay.includes('xe điện') || hay.includes('pin') || hay.includes('showroom') || hay.includes('trạm sạc') || hay.includes('triển lãm')) return 'ev';
+    if (hay.includes('cfo') || hay.includes('ngân sách') || hay.includes('họp') || hay.includes('phỏng vấn') || hay.includes('quản lý') || hay.includes('đàm phán') || hay.includes('vip') || hay.includes('thuê') || hay.includes('b2b')) return 'biz';
+    return 'life';
+  };
+
   if (!ui.activeScenarioId) {
+    const filteredScenarios =
+      ui.scenarioFilter === 'all'
+        ? CONVERSATION_SCENARIOS
+        : CONVERSATION_SCENARIOS.filter((s) => classifyScenario(s) === ui.scenarioFilter);
+    const scEvCount = CONVERSATION_SCENARIOS.filter((s) => classifyScenario(s) === 'ev').length;
+    const scBizCount = CONVERSATION_SCENARIOS.filter((s) => classifyScenario(s) === 'biz').length;
+    const scLifeCount = CONVERSATION_SCENARIOS.filter((s) => classifyScenario(s) === 'life').length;
+
     return `
-      <div class="page-header">
+      <div class="page-header compact-header">
         <div>
-          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Lộ trình 90 ngày · Chuẩn Giám đốc EV</span>
-          <h1>Học & Giao tiếp trực tiếp cùng Cô Emma</h1>
-          <p class="page-sub">Mở <strong>📞 Gọi rảnh tay (Car Mode)</strong> khi lái xe, <strong>📋 Họp cấp tốc 3p</strong> trước giờ họp thật, hoặc <strong>🚀 Tăng tốc 5 phút</strong> & <strong>🎧 Nghe ẩn chữ</strong>.</p>
+          <span class="eyebrow">Gia sư Mỹ 1–1 · Lộ trình 90 ngày</span>
+          <h1>Giao tiếp cùng Cô Emma</h1>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <button type="button" class="btn btn-coral btn-sm" id="open-voice-call-btn">📞 Gọi rảnh tay (Car Mode)</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="toggle-focus-mode-btn" title="Toàn màn hình tập trung như app ELSA">
-            ${ui.focusMode ? '✕ Thoát' : '⛶ Toàn màn hình'}
+        <div class="header-actions-row">
+          <button type="button" class="btn btn-coral btn-sm" id="open-voice-call-btn">📞 Gọi rảnh tay</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="toggle-focus-mode-btn" title="Toàn màn hình tập trung như ELSA">
+            ${ui.focusMode ? '✕ Thoát' : '⛶ Tập trung'}
           </button>
-          <span class="chip chip-navy" style="padding:6px 12px; font-size:12.5px;">🎙 ${spokenToday}/${spokenGoal} câu</span>
+          <span class="chip chip-navy" style="padding:5px 10px; font-size:12px;">🎙 ${spokenToday}/${spokenGoal}</span>
         </div>
       </div>
 
-      <div class="speaking-mode-bar" role="tablist">
+      <div class="speaking-mode-bar h-scroll-strip" role="tablist" aria-label="Chế độ luyện giao tiếp">
         <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
-          🎓 Lớp Online 1–1 (${LIVE_CLASSES.length})
+          🎓 Lớp 1–1 (${LIVE_CLASSES.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'turbo' ? 'active' : ''}" data-conv-mode="turbo">
-          🚀 Tăng tốc 5 phút
+          🚀 Tăng tốc 5p
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'meetingprep' ? 'active' : ''}" data-conv-mode="meetingprep">
-          📋 Họp cấp tốc 3p
+          📋 Họp 3p
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
-          🎧 Nghe → Trả lời (${LISTENING_DRILLS.length})
+          🎧 Nghe (${LISTENING_DRILLS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
-          📞 Gọi & Nhập vai (${CONVERSATION_SCENARIOS.length})
+          📞 Nhập vai (${CONVERSATION_SCENARIOS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
-          ⚡ Phản xạ 5 giây
+          ⚡ Phản xạ 5s
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
-          🎮 Game Vượt ải
+          🎮 Game
         </button>
       </div>
 
@@ -2486,38 +2584,46 @@ function renderConversationView() {
                   : ui.convSubMode === 'game'
                     ? renderSpeakGame()
                     : `
-            <section class="card" style="padding:18px; display:flex; flex-direction:column; gap:14px;">
-              ${renderCoachStage({
-                captionEn: "Hey there! Ready to speak English out loud today? Let's jump on a quick voice chat — no pressure, just natural conversation!",
-                captionVi: 'Chào anh! Sẵn sàng luyện nói tiếng Anh thành tiếng hôm nay chưa? Mình vào gọi rảnh tay 1–1 nhé — thoải mái tự nhiên thôi!',
-                badgeText: 'Coach Emma · Sẵn sàng gọi 1–1 với anh',
-              })}
-              <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-                <span style="font-size:13.5px; color:var(--ink-secondary);">📞 <strong>Chế độ gọi rảnh tay:</strong> Sau khi Emma nói xong, Micro tự bật để anh trả lời liền mạch như gọi điện thật.</span>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-coral" data-start-scenario="daily-freetalk">📞 Gọi nói chuyện tự do ngay →</button>
-                  <button type="button" class="btn btn-primary" data-start-scenario="ev-director-meeting">⚡ Họp Giám đốc EV</button>
+            <section class="quick-start-banner">
+              <div class="quick-start-left">
+                <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="quick-start-avatar" width="56" height="56" />
+                <div class="quick-start-copy">
+                  <span class="quick-start-eyebrow">📞 Gọi rảnh tay 1–1 · Tự bật Mic sau khi Emma nói</span>
+                  <strong>Chọn tình huống thực chiến hoặc nói chuyện tự do</strong>
                 </div>
+              </div>
+              <div class="quick-start-actions">
+                <button type="button" class="btn btn-coral" data-start-scenario="daily-freetalk">📞 Nói tự do ngay →</button>
+                <button type="button" class="btn btn-primary btn-sm" data-start-scenario="ev-director-meeting">⚡ Họp Giám đốc EV</button>
               </div>
             </section>
 
+            <div class="drill-tabs h-scroll-strip" role="tablist" aria-label="Lọc tình huống nhập vai">
+              <button type="button" class="drill-pill ${ui.scenarioFilter === 'all' ? 'active' : ''}" data-scenario-filter="all">Tất cả (${CONVERSATION_SCENARIOS.length})</button>
+              <button type="button" class="drill-pill ${ui.scenarioFilter === 'ev' ? 'active' : ''}" data-scenario-filter="ev">⚡ Giám đốc EV (${scEvCount})</button>
+              <button type="button" class="drill-pill ${ui.scenarioFilter === 'biz' ? 'active' : ''}" data-scenario-filter="biz">💼 Công sở & CFO (${scBizCount})</button>
+              <button type="button" class="drill-pill ${ui.scenarioFilter === 'life' ? 'active' : ''}" data-scenario-filter="life">☕ Đời sống Mỹ (${scLifeCount})</button>
+            </div>
+
             <section class="scenario-grid">
-              ${CONVERSATION_SCENARIOS.map(
-                (sc) => `
+              ${filteredScenarios
+                .map(
+                  (sc) => `
                 <button type="button" class="scenario-card ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'featured' : ''}" data-start-scenario="${sc.id}">
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
                     <span class="chip ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'chip-coral' : 'chip-navy'}">${esc(sc.badge)}</span>
                     <span class="chip chip-muted">${esc(sc.duration)}</span>
                   </div>
-                  <h3 style="font-size:17px; color:var(--navy-900);">${esc(sc.title)}</h3>
-                  <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:6px;">
-                    <span>Trình độ: ${esc(sc.level)}</span>
-                    <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu nói →</span>
+                  <h3 style="font-size:16px; color:var(--navy-900);">${esc(sc.title)}</h3>
+                  <p style="font-size:13px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
+                  <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:4px;">
+                    <span>${esc(sc.level)}</span>
+                    <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu →</span>
                   </div>
                 </button>
               `
-              ).join('')}
+                )
+                .join('')}
             </section>
           `
       }
@@ -2535,16 +2641,16 @@ function renderConversationView() {
         <div class="coach-identity">
           <button type="button" class="btn btn-secondary btn-sm" id="back-scenarios-btn">← Đổi chủ đề</button>
           <div>
-            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(sc.title)}</strong>
-            <span style="font-size:12.5px; color:var(--ink-muted);">Coach Emma · 🎙 Đã nói ${spokenToday}/${spokenGoal} câu hôm nay</span>
+            <strong style="display:block; font-size:15px; color:var(--navy-900);">${esc(sc.title)}</strong>
+            <span style="font-size:12px; color:var(--ink-muted);">Coach Emma · 🎙 ${spokenToday}/${spokenGoal} câu hôm nay</span>
           </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="quick-toolbar h-scroll-strip">
           <button type="button" class="btn ${ui.chatBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="chat-toggle-blind-btn" title="Ẩn chữ Emma nói để chỉ nghe bằng tai">
-            ${ui.chatBlindMode ? '🎧 Luyện tai: ẨN CHỮ' : '🎧 Ẩn chữ (Luyện tai)'}
+            ${ui.chatBlindMode ? '🎧 Ẩn chữ: BẬT' : '🎧 Ẩn chữ'}
           </button>
           <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="toggle-handsfree-btn" title="Tự bật Micro ngay khi Emma nói xong">
-            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
+            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay'}
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="toggle-vi-chat-btn">
             ${ui.chatShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
@@ -2697,49 +2803,92 @@ function renderVocabView() {
       )
     : baseFiltered;
 
-  const activeCard = filtered.length ? filtered[ui.vocabCardIdx % filtered.length] : null;
+  const safeIdx = filtered.length ? ((ui.vocabCardIdx % filtered.length) + filtered.length) % filtered.length : 0;
+  const activeCard = filtered.length ? filtered[safeIdx] : null;
 
   return `
-    <div class="page-header">
+    <div class="page-header compact-header">
       <div>
-        <span class="eyebrow">Lặp lại ngắt quãng (Spaced Repetition) · Kho ${allVocab.length} từ thực chiến</span>
-        <h1>Kho từ vựng giao tiếp mỗi ngày</h1>
-        <p class="page-sub">Nghe phát âm chuẩn Mỹ, đọc thành tiếng để kiểm tra độ chuẩn và đánh dấu mức độ thuộc để hệ thống tự hẹn ngày ôn lại.</p>
+        <span class="eyebrow">Spaced Repetition · Kho ${allVocab.length} từ thực chiến</span>
+        <h1>Kho từ vựng mỗi ngày</h1>
+      </div>
+      <div class="header-actions-row">
+        <button type="button" class="btn ${ui.vocabAddOpen ? 'btn-primary' : 'btn-secondary'} btn-sm" id="toggle-add-vocab-btn">
+          ${ui.vocabAddOpen ? '✕ Đóng thêm từ' : '+ Thêm từ riêng'}
+        </button>
       </div>
     </div>
 
-    <div class="custom-practice-row" style="margin-bottom:10px;">
+    <div class="custom-practice-row">
       <input
         type="search"
         id="vocab-search-input"
         class="text-input"
-        placeholder="🔍 Tìm nhanh trong ${allVocab.length} từ (vd: capex, margin, trạm sạc, jet lag, AI...)"
+        placeholder="🔍 Tìm nhanh trong ${allVocab.length} từ (vd: capex, margin, trạm sạc, AI...)"
         value="${esc(ui.vocabSearch || '')}"
       />
       ${
         q
-          ? `<button type="button" class="btn btn-secondary btn-sm" id="vocab-search-clear-btn">✕ Xóa lọc (${filtered.length})</button>`
+          ? `<button type="button" class="btn btn-secondary btn-sm" id="vocab-search-clear-btn">✕ Xóa (${filtered.length})</button>`
           : ''
       }
     </div>
 
-    <div class="drill-tabs">
+    <div class="drill-tabs h-scroll-strip" role="tablist" aria-label="Lọc kho từ vựng">
       <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'ev-exec' ? 'active' : ''}" data-vocab-filter="ev-exec">⚡ Giám đốc & EV (${evExecList.length})</button>
-      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">Cần ôn hôm nay (${dueList.length})</button>
+      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">Cần ôn (${dueList.length})</button>
       <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'learning' ? 'active' : ''}" data-vocab-filter="learning">Đang học (${learningList.length})</button>
       <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'mastered' ? 'active' : ''}" data-vocab-filter="mastered">Đã thuộc (${masteredList.length})</button>
       <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${allVocab.length})</button>
     </div>
 
-    <section class="flashcard-stage">
+    ${
+      ui.vocabAddOpen
+        ? `
+          <section class="card" id="add-vocab-drawer">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+              <h3 style="font-size:16px; color:var(--navy-900);">+ Thêm từ vựng cá nhân vào kho ôn tập</h3>
+              <button type="button" class="icon-btn" id="close-add-vocab-btn" aria-label="Đóng">✕</button>
+            </div>
+            <form id="add-vocab-form" class="add-vocab-inline-grid">
+              <div class="form-group" style="margin:0;">
+                <label for="new-word">Từ / Cụm tiếng Anh *</label>
+                <input id="new-word" class="text-input" required placeholder="VD: benchmark, touch base..." />
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label for="new-vi">Nghĩa tiếng Việt *</label>
+                <input id="new-vi" class="text-input" required placeholder="VD: chuẩn so sánh, trao đổi nhanh..." />
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label for="new-ipa">Phiên âm IPA</label>
+                <input id="new-ipa" class="text-input" placeholder="VD: /ˈbentʃ.mɑːrk/" />
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label for="new-example">Câu ví dụ tiếng Anh</label>
+                <input id="new-example" class="text-input" placeholder="VD: Let's touch base tomorrow." />
+              </div>
+              <div style="grid-column: 1 / -1; display:flex; justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary">Lưu vào kho ôn tập</button>
+              </div>
+            </form>
+          </section>
+        `
+        : ''
+    }
+
+    <section class="flashcard-stage single-col">
       <div>
         ${
           activeCard
             ? `
-              <div class="flashcard">
-                <div style="display:flex; gap:8px; align-items:center;">
-                  <span class="chip chip-navy">${esc(activeCard.topic)}</span>
-                  <span class="chip chip-muted">${(ui.vocabCardIdx % filtered.length) + 1} / ${filtered.length}</span>
+              <div class="flashcard" id="active-vocab-flashcard">
+                <div class="vocab-card-topbar">
+                  <button type="button" class="btn btn-secondary btn-sm" id="vocab-prev-btn" aria-label="Từ trước">← Trước</button>
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;">
+                    <span class="chip chip-navy">${esc(activeCard.topic)}</span>
+                    <span class="chip chip-muted">${safeIdx + 1} / ${filtered.length}</span>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="vocab-next-btn" aria-label="Từ tiếp theo">Tiếp →</button>
                 </div>
 
                 <div class="flashcard-word">${esc(activeCard.word)}</div>
@@ -2749,7 +2898,7 @@ function renderVocabView() {
                   <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(activeCard.word)}">🔊 Nghe từ</button>
                   <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(activeCard.word)}">🐢 Chậm</button>
                   <button type="button" class="btn ${ui.vocabListening ? 'btn-coral' : 'btn-secondary'} btn-sm" id="vocab-speak-check-btn">
-                    ${ui.vocabListening ? '⏹ Đang nghe...' : '🎙 Đọc thử từ này'}
+                    ${ui.vocabListening ? '⏹ Đang nghe...' : '🎙 Đọc thử'}
                   </button>
                 </div>
 
@@ -2757,7 +2906,7 @@ function renderVocabView() {
                   ui.vocabSpeakScore
                     ? `
                       <div class="chip ${ui.vocabSpeakScore.overall >= 80 ? 'chip-good' : 'chip-fair'}" style="font-size:13px; padding:6px 14px;">
-                        Điểm phát âm: ${ui.vocabSpeakScore.overall}% — Nghe được: "${esc(ui.vocabSpeakScore.bestTranscript)}"
+                        Điểm phát âm: ${ui.vocabSpeakScore.overall}% — "${esc(ui.vocabSpeakScore.bestTranscript)}"
                       </div>
                     `
                     : ''
@@ -2769,7 +2918,7 @@ function renderVocabView() {
                       <div class="flashcard-meaning">${esc(activeCard.vi)}</div>
                       <div class="flashcard-example">
                         <div>"${esc(activeCard.example)}"</div>
-                        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" data-speak-normal="${esc(activeCard.example)}">🔊 Nghe câu ví dụ chuẩn Mỹ</button>
+                        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px;" data-speak-normal="${esc(activeCard.example)}">🔊 Nghe câu ví dụ</button>
                       </div>
                       <div class="coach-tip-box" style="width:100%; text-align:left;">
                         <strong>Mẹo phát âm:</strong> ${esc(activeCard.tip)}
@@ -2781,8 +2930,8 @@ function renderVocabView() {
                       </div>
                     `
                     : `
-                      <button type="button" class="btn btn-secondary" id="flip-vocab-btn" style="margin-top:8px;">
-                        Lật xem nghĩa & câu ví dụ
+                      <button type="button" class="btn btn-secondary" id="flip-vocab-btn" style="margin-top:6px;">
+                        👀 Lật xem nghĩa & câu ví dụ
                       </button>
                     `
                 }
@@ -2790,53 +2939,32 @@ function renderVocabView() {
             `
             : `
               <div class="flashcard">
-                <strong style="font-size:20px; color:var(--good-700);">🎉 Tuyệt vời! Không còn từ nào trong mục này.</strong>
-                <p style="color:var(--ink-secondary);">Anh có thể chuyển sang tab "Tất cả" hoặc thêm từ vựng mới của riêng anh ở bên cạnh.</p>
+                <strong style="font-size:18px; color:var(--good-700);">🎉 Không có từ nào khớp bộ lọc này.</strong>
+                <p style="color:var(--ink-secondary); font-size:13.5px;">Anh bấm "Tất cả" hoặc xóa ô tìm kiếm để xem đủ ${allVocab.length} từ nhé.</p>
               </div>
             `
         }
       </div>
-
-      <aside class="card">
-        <h3 style="font-size:17px; color:var(--navy-900); margin-bottom:6px;">+ Thêm từ vựng cá nhân</h3>
-        <p style="font-size:13px; color:var(--ink-secondary); margin-bottom:16px;">Gặp từ hay trong công việc hay video Mỹ? Lưu ngay vào đây để nghe giọng Mỹ và nhận lịch ôn tự động.</p>
-        <form id="add-vocab-form">
-          <div class="form-group">
-            <label for="new-word">Từ / Cụm tiếng Anh *</label>
-            <input id="new-word" class="text-input" required placeholder="VD: benchmark, touch base..." />
-          </div>
-          <div class="form-group">
-            <label for="new-vi">Nghĩa tiếng Việt *</label>
-            <input id="new-vi" class="text-input" required placeholder="VD: chuẩn so sánh, trao đổi nhanh..." />
-          </div>
-          <div class="form-group">
-            <label for="new-ipa">Phiên âm IPA (không bắt buộc)</label>
-            <input id="new-ipa" class="text-input" placeholder="VD: /ˈbentʃ.mɑːrk/" />
-          </div>
-          <div class="form-group">
-            <label for="new-example">Câu ví dụ tiếng Anh</label>
-            <input id="new-example" class="text-input" placeholder="VD: Let's touch base tomorrow afternoon." />
-          </div>
-          <button type="submit" class="btn btn-primary" style="width:100%;">Lưu vào kho ôn tập</button>
-        </form>
-      </aside>
     </section>
 
-    <section style="display:flex; flex-direction:column; gap:12px;">
-      <h3 style="font-size:17px; color:var(--navy-900);">Danh sách từ vựng (${filtered.length} từ)</h3>
+    <section style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h3 style="font-size:16px; color:var(--navy-900);">Danh sách từ vựng (${filtered.length} từ)</h3>
+        <span style="font-size:12px; color:var(--ink-muted);">Chạm vào từ bất kỳ để đưa lên thẻ học</span>
+      </div>
       <div class="vocab-list">
         ${filtered
-          .slice(0, 24)
+          .slice(0, 30)
           .map(
-            (v) => `
-          <div class="vocab-row-card">
+            (v, idx) => `
+          <div class="vocab-row-card clickable ${activeCard && v.id === activeCard.id ? 'active-row' : ''}" data-vocab-jump-idx="${idx}">
             <div class="vocab-row-head">
               <span class="vocab-row-word">${esc(v.word)}</span>
               <div style="display:flex; gap:4px;">
-                <button type="button" class="icon-btn" style="width:30px;height:30px;font-size:13px;" data-speak-normal="${esc(v.word)}" title="Nghe giọng Mỹ">🔊</button>
+                <button type="button" class="icon-btn" style="width:32px;height:32px;font-size:13px;" data-speak-normal="${esc(v.word)}" title="Nghe giọng Mỹ">🔊</button>
                 ${
                   v.id.startsWith('custom-')
-                    ? `<button type="button" class="icon-btn" style="width:30px;height:30px;font-size:12px;" data-delete-word="${esc(v.id)}" title="Xóa từ">✕</button>`
+                    ? `<button type="button" class="icon-btn" style="width:32px;height:32px;font-size:12px;" data-delete-word="${esc(v.id)}" title="Xóa từ">✕</button>`
                     : ''
                 }
               </div>
@@ -3890,6 +4018,16 @@ function renderMain() {
   else if (ui.tab === 'reminders') main.innerHTML = renderRemindersView();
 
   bindViewSpecificHandlers();
+
+  // Gently center active pills inside horizontal scroll strips (horizontal-only, never jumps vertical scroll)
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.h-scroll-strip').forEach((strip) => {
+      const active = strip.querySelector('.active');
+      if (!active) return;
+      const targetLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+      strip.scrollLeft = Math.max(0, targetLeft);
+    });
+  });
 }
 
 function switchTab(nextTab) {
@@ -4714,8 +4852,16 @@ function bindViewSpecificHandlers() {
       return;
     }
     const allVocab = storage.getAllVocab();
-    const list =
-      ui.vocabFilter === 'due'
+    const q = String(ui.vocabSearch || '').trim().toLowerCase();
+    const list = q
+      ? allVocab.filter(
+          (w) =>
+            (w.word || '').toLowerCase().includes(q) ||
+            (w.vi || '').toLowerCase().includes(q) ||
+            (w.topic || '').toLowerCase().includes(q) ||
+            (w.example || '').toLowerCase().includes(q)
+        )
+      : ui.vocabFilter === 'due'
         ? allVocab.filter((w) => w.isDue)
         : ui.vocabFilter === 'ev-exec'
           ? allVocab.filter((w) => w.category === 'ev-exec')
@@ -4724,7 +4870,8 @@ function bindViewSpecificHandlers() {
             : ui.vocabFilter === 'mastered'
               ? allVocab.filter((w) => w.status === 'mastered')
               : allVocab;
-    const card = list[ui.vocabCardIdx % list.length];
+    const safeIdx = list.length ? ((ui.vocabCardIdx % list.length) + list.length) % list.length : 0;
+    const card = list[safeIdx];
     if (!card) return;
 
     ui.vocabListening = true;
@@ -4759,6 +4906,38 @@ function bindViewSpecificHandlers() {
     }
   });
 
+  document.getElementById('toggle-radar-btn')?.addEventListener('click', () => {
+    ui.radarExpanded = !ui.radarExpanded;
+    renderMain();
+  });
+
+  document.getElementById('toggle-add-vocab-btn')?.addEventListener('click', () => {
+    ui.vocabAddOpen = !ui.vocabAddOpen;
+    renderMain();
+    if (ui.vocabAddOpen) {
+      setTimeout(() => document.getElementById('new-word')?.focus(), 40);
+    }
+  });
+
+  document.getElementById('close-add-vocab-btn')?.addEventListener('click', () => {
+    ui.vocabAddOpen = false;
+    renderMain();
+  });
+
+  document.getElementById('vocab-prev-btn')?.addEventListener('click', () => {
+    ui.vocabCardIdx -= 1;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+  });
+
+  document.getElementById('vocab-next-btn')?.addEventListener('click', () => {
+    ui.vocabCardIdx += 1;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+  });
+
   document.getElementById('vocab-search-clear-btn')?.addEventListener('click', () => {
     ui.vocabSearch = '';
     ui.vocabCardIdx = 0;
@@ -4777,6 +4956,7 @@ function bindViewSpecificHandlers() {
     ui.vocabCardIdx = 0;
     ui.vocabFlipped = false;
     ui.vocabSpeakScore = null;
+    ui.vocabAddOpen = false;
     renderMain();
     showToast('Đã thêm từ vựng mới!', `"${word}" đã sẵn sàng luyện phát âm giọng Mỹ.`);
     speechEngine.speak(word);
@@ -5029,12 +5209,43 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  // Click any word row in Vocab list to load it directly onto the flashcard
+  const vocabRow = e.target.closest('[data-vocab-jump-idx]');
+  if (vocabRow && !e.target.closest('button')) {
+    ui.vocabCardIdx = Number(vocabRow.dataset.vocabJumpIdx) || 0;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+    document.getElementById('active-vocab-flashcard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
   const target = e.target.closest('button, [data-tab]');
   if (!target) return;
 
   // Navigation tabs
   if (target.dataset.tab) {
     switchTab(target.dataset.tab);
+    return;
+  }
+
+  // Roadmap Week Selector tabs
+  if (target.dataset.roadmapWeek !== undefined) {
+    ui.roadmapWeek = target.dataset.roadmapWeek === 'all' ? 'all' : Number(target.dataset.roadmapWeek);
+    renderMain();
+    return;
+  }
+
+  // Live Class & Scenario category filters
+  if (target.dataset.classFilter) {
+    ui.classFilter = target.dataset.classFilter;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.scenarioFilter) {
+    ui.scenarioFilter = target.dataset.scenarioFilter;
+    renderMain();
     return;
   }
 

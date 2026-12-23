@@ -2175,9 +2175,11 @@
     grid-template-columns: repeat(5, 1fr);
     position: fixed;
     inset: auto 0 0 0;
-    background: var(--bg-surface);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--border-hairline);
-    padding: 7px 6px calc(7px + env(safe-area-inset-bottom));
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     z-index: 40;
     box-shadow: 0 -4px 18px hsla(215, 35%, 15%, 0.06);
   }
@@ -2189,22 +2191,28 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
-    font-size: 11px;
+    justify-content: center;
+    gap: 2px;
+    font-size: 10.5px;
     font-weight: 600;
-    padding: 5px 2px;
+    padding: 6px 2px;
+    border-radius: 12px;
+    transition: background 0.16s, color 0.16s;
   }
 
   .mnav-item svg {
-    width: 21px;
-    height: 21px;
+    width: 20px;
+    height: 20px;
   }
 
   .mnav-item.active {
     color: var(--navy-900);
+    background: var(--navy-100);
+    font-weight: 700;
   }
 
   .toast-container {
+    top: auto;
     bottom: 84px;
     right: 12px;
     left: 12px;
@@ -3349,14 +3357,419 @@ body.focus-mode .main-content {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 640px) {
+/* ==================== STREAMLINED UX & MOBILE ERGONOMICS (V16) ==================== */
+.compact-header {
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.compact-header h1 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.header-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+/* Single-row horizontally scrollable strips (zero messy multi-line pill walls) */
+.h-scroll-strip,
+.speaking-mode-bar,
+.drill-tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  max-width: 100%;
+  width: 100%;
+  align-items: center;
+}
+
+.h-scroll-strip::-webkit-scrollbar,
+.speaking-mode-bar::-webkit-scrollbar,
+.drill-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.h-scroll-strip > *,
+.speaking-mode-bar > *,
+.drill-tabs > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+
+.speaking-mode-bar {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  padding: 5px;
+  gap: 5px;
+  align-self: stretch;
+}
+
+.speaking-mode-bar .mode-pill {
+  padding: 9px 14px;
+  font-size: 13px;
+  min-height: 38px;
+  border-radius: 12px;
+}
+
+.drill-tabs {
+  gap: 7px;
+  padding: 2px 0 4px;
+}
+
+.drill-tabs .drill-pill {
+  min-height: 38px;
+  padding: 7px 13px;
+  font-size: 13px;
+}
+
+.quick-toolbar {
+  gap: 7px;
+  padding-bottom: 2px;
+}
+
+.ambience-bar {
+  gap: 7px;
+  padding: 8px 11px;
+}
+
+/* Compact 1-Tap Quick-Start Banner (replaces giant lobby stage wall) */
+.quick-start-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 15px 18px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, #10325e 0%, #194783 100%);
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+
+.quick-start-left {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.quick-start-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.quick-start-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.quick-start-eyebrow {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffd0bf;
+  letter-spacing: 0.02em;
+}
+
+.quick-start-copy strong {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 1.3;
+  color: #ffffff;
+}
+
+.quick-start-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quick-start-banner .btn-secondary {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.quick-start-banner .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Collapsible 5-Skill ELSA Radar Summary Bar */
+.radar-card-shell {
+  padding: 14px 18px;
+}
+
+.radar-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.radar-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.radar-mini-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.radar-mini-pill {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-hairline);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.radar-mini-pill strong {
+  color: var(--navy-900);
+}
+
+.radar-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 90-Day Roadmap Horizontal Week Selector */
+.roadmap-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roadmap-browser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.week-selector-bar {
+  gap: 7px;
+  padding: 2px 0 4px;
+}
+
+.week-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  min-height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.16s var(--ease-out);
+}
+
+.week-pill:hover {
+  border-color: var(--navy-800);
+  color: var(--navy-900);
+}
+
+.week-pill.active {
+  background: var(--navy-900);
+  border-color: var(--navy-900);
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+.week-pill-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.week-pill.active .week-pill-count {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+/* Vocab Streamlined Flashcard & Clickable List */
+.flashcard-stage.single-col {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.flashcard-stage > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.flashcard {
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vocab-card-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 8px;
+}
+
+.vocab-card-topbar .chip {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.scenario-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.scenario-card > div:first-child {
+  flex-wrap: wrap;
+}
+
+.add-vocab-inline-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.vocab-row-card.clickable {
+  cursor: pointer;
+  transition: border-color 0.16s, transform 0.14s, box-shadow 0.16s;
+}
+
+.vocab-row-card.clickable:hover {
+  border-color: var(--navy-800);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
+}
+
+.vocab-row-card.active-row {
+  border-color: var(--coral-500);
+  background: var(--coral-100);
+}
+
+/* Mobile Ergonomics Polish (iPhone 375–430px & Tablets) */
+@media (max-width: 960px) {
+  .main-content {
+    padding: 14px 12px 92px;
+    gap: 15px;
+  }
+
+  .compact-header h1 {
+    font-size: 20px;
+  }
+
   .speaking-mode-bar {
-    border-radius: 16px;
-    padding: 6px;
+    position: sticky;
+    top: 47px;
+    z-index: 22;
+    background: rgba(250, 248, 244, 0.95);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    margin: 0 -12px;
+    width: calc(100% + 24px);
+    max-width: calc(100% + 24px);
+    padding: 7px 12px;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: 0 4px 12px hsla(215, 35%, 15%, 0.05);
+  }
+
+  .quick-start-banner {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .quick-start-actions {
     width: 100%;
+  }
+
+  .quick-start-actions .btn-coral {
+    flex: 1;
+  }
+
+  .chat-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .add-vocab-inline-grid {
+    grid-template-columns: 1fr;
   }
 }
 
+@media (max-width: 640px) {
+  .hero-coach-desktop {
+    display: none !important;
+  }
 
+  .classroom-left .coach-stage {
+    max-height: 160px;
+  }
 
+  .radar-mini-pills {
+    display: none;
+  }
 
+  .header-actions-row {
+    width: 100%;
+  }
+
+  .header-actions-row #open-voice-call-btn {
+    flex: 1;
+  }
+
+  .flashcard {
+    padding: 18px 14px;
+    gap: 12px;
+  }
+
+  .flashcard-word {
+    font-size: 28px;
+  }
+
+  .vocab-card-topbar > div {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}
