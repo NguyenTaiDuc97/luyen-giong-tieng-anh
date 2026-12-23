@@ -49,6 +49,19 @@ import {
 import { ambienceEngine, AMBIENCE_PRESETS } from './engine/ambience.js';
 import { extractAudioEnvelope, drawABComparisonCanvas } from './engine/audio-compare.js';
 import { generateMeetingPrepPack, MEETING_PREP_PRESETS } from './engine/meeting-prep.js';
+import {
+  renderScaffoldLevelBar,
+  renderScaffoldMaskBox,
+  renderReplyCoachCard,
+} from './engine/listening-scaffold.js';
+
+function loadSavedScaffoldLevel() {
+  try {
+    const raw = Number(localStorage.getItem('uspeak_scaffold_level'));
+    if (raw >= 1 && raw <= 4) return raw;
+  } catch (_) {}
+  return 1; // Default to Bậc 1 (🟢 Dễ — ẩn 2–3 từ + gợi ý cách trả lời) so user catches rhythm immediately
+}
 
 const ui = {
   tab: 'conversation',
@@ -125,7 +138,9 @@ const ui = {
   // Blind Listening-to-Speaking Trainer state
   listenPack: 'ev', // ev | fast | work | life | all
   listenIdx: 0,
-  listenRevealLevel: 0, // 0 = blind, 1 = keywords only, 2 = full transcript + linking decode
+  listenScaffoldLevel: loadSavedScaffoldLevel(), // 1=Dễ (ẩn 2–3 từ), 2=Vừa (50%), 3=Từ khóa, 4=Ẩn hết
+  replyCoachForceShow: false,
+  listenRevealLevel: 0, // 0 = follow scaffold level, 2 = full transcript + linking decode
   listenPickedIntent: null,
   listenListening: false,
   listenInterim: '',
@@ -140,6 +155,7 @@ const ui = {
   turboListening: false,
   turboInterim: '',
   turboShadowScore: null,
+  turboBlindRevealFull: false,
   turboBlindResult: null,
   turboBlindCorrection: null,
   turboWeakIdx: 0,
@@ -2175,48 +2191,25 @@ function renderBlindListeningView() {
           })}
 
           <div class="blind-audio-shield">
-            <span class="whiteboard-label" style="color:#ffb49e;">Bước 1 · Nghe không nhìn chữ (Cai thói quen đọc phụ đề)</span>
-
-            ${
-              revealedFull
-                ? `
-                  <div class="blind-mask-box" style="background:rgba(255,255,255,0.96); color:var(--ink-primary); border-style:solid;" id="listen-full-transcript">
-                    <strong style="font-size:16px; display:block; color:var(--navy-900);">"${esc(drill.audioText)}"</strong>
-                    <span style="font-size:13.5px; color:var(--ink-secondary); display:block; margin-top:4px;">${esc(drill.viTranscript)}</span>
-                  </div>
-                `
-                : ui.listenRevealLevel === 1
-                  ? `
-                    <div class="blind-mask-box" id="listen-keywords-box">
-                      <span style="font-size:12.5px; opacity:0.86;">🔑 Chỉ cần bắt 3 từ khóa này là hiểu ý & trả lời được ngay:</span>
-                      <div class="blind-keywords-row">
-                        ${drill.keywords.map((k) => `<span class="blind-keyword-pill">${esc(k)}</span>`).join('')}
-                      </div>
-                    </div>
-                  `
-                  : `
-                    <div class="blind-mask-box" id="listen-blind-mask">
-                      🔒 <strong>Chữ tiếng Anh đang bị khóa ẩn!</strong><br />
-                      Bấm <em>Nghe tốc độ Mỹ thật</em> và thử bắt ý chính bằng tai trước khi nhìn chữ.
-                    </div>
-                  `
-            }
+            <span class="whiteboard-label" style="color:#ffb49e;">Bước 1 · Chọn mức ẩn chữ từ Dễ → Khó để tai bắt nhịp dần</span>
+            ${renderScaffoldLevelBar(ui.listenScaffoldLevel, esc)}
+            ${renderScaffoldMaskBox({
+              drill,
+              level: ui.listenScaffoldLevel,
+              revealedFull,
+              esc,
+            })}
 
             <div class="audio-controls-row">
               <button type="button" class="btn btn-coral btn-sm" id="listen-play-native-btn">
-                🔊 ${ui.listenVariety ? 'Nghe giọng Mỹ thực chiến (1.08x)' : 'Nghe tốc độ Mỹ thật (1.0x)'}
+                🔊 ${ui.listenVariety ? 'Nghe 1.08x' : 'Nghe 1.0x'}
               </button>
               <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(drill.audioText)}">
-                🐢 Nghe chậm tách nối âm (0.74x)
+                🐢 Chậm 0.74x
               </button>
               ${
-                !revealedFull && ui.listenRevealLevel < 1
-                  ? `<button type="button" class="btn btn-secondary btn-sm" id="listen-show-keywords-btn">🔑 Gợi ý 3 từ khóa</button>`
-                  : ''
-              }
-              ${
                 !revealedFull
-                  ? `<button type="button" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,0.85);" id="listen-reveal-full-btn">👀 Mở chữ gốc</button>`
+                  ? `<button type="button" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,0.9);" id="listen-reveal-full-btn">👀 Mở hết chữ</button>`
                   : ''
               }
             </div>
@@ -2247,6 +2240,13 @@ function renderBlindListeningView() {
             </div>
           </div>
 
+          ${renderReplyCoachCard({
+            drill,
+            level: ui.listenScaffoldLevel,
+            showFullReplies: ui.replyCoachForceShow,
+            esc,
+          })}
+
           ${renderElsaSpeakDock({
             dockKey: 'listening',
             micBtnId: 'listen-mic-btn',
@@ -2257,7 +2257,7 @@ function renderBlindListeningView() {
             idleLabel: 'Chạm để nói',
             listeningLabel: 'Đang lắng nghe... Chạm để gửi',
             promptEyebrow: 'Bước 3 · Bật Micro trả lời câu anh vừa nghe!',
-            hintHtml: `<strong>💡 Gợi ý từ khóa & cách đáp:</strong><br/>Từ khóa: ${drill.keywords.map((k) => `<code>${esc(k)}</code>`).join(' · ')}<br/><em>Mẫu đáp: "${esc(drill.modelReplies?.[0] || '')}"</em>`,
+            hintHtml: `<strong>💡 Từ khóa chính:</strong> ${drill.keywords.map((k) => `<code>${esc(k)}</code>`).join(' · ')}<br/><em>Mẫu đáp: "${esc(drill.modelReplies?.[0] || '')}"</em>`,
             inputId: 'listen-text-input',
             submitId: 'listen-text-submit',
             inputPlaceholder: 'Hoặc gõ câu trả lời tiếng Anh...',
@@ -2453,38 +2453,52 @@ function renderTurboSprintView() {
       </div>
     `;
   } else if (ui.turboStep === 1) {
+    const turboRevealed = Boolean(ui.turboBlindResult) || ui.turboBlindRevealFull;
     stepBody = `
       <div class="classroom-grid">
         <div class="classroom-left">
           ${renderCoachStage({
             listeningUser: ui.turboListening,
-            badgeText: ui.turboBlindResult ? '✓ Đã giải mã & sửa lỗi!' : '🎧 Nghe ẩn chữ cấp tốc (Không phụ đề)',
+            badgeText: ui.turboBlindResult
+              ? '✓ Đã giải mã & sửa lỗi!'
+              : ui.listenScaffoldLevel === 1
+                ? '🟢 Bậc 1 (Dễ) · Ẩn vài chữ + Gợi ý trả lời'
+                : ui.listenScaffoldLevel === 2
+                  ? '🟡 Bậc 2 (Vừa) · Ẩn 50% chữ + Khung đáp'
+                  : ui.listenScaffoldLevel === 3
+                    ? '🟠 Bậc 3 · Chỉ 3 từ khóa chính'
+                    : '🔴 Bậc 4 · Nghe ẩn chữ 100% thực chiến',
           })}
           <div class="blind-audio-shield">
-            <span class="whiteboard-label" style="color:#ffb49e;">Bước 2 · Nghe 1 câu Mỹ nói lướt (Bỏ chữ) → Bật đáp ngay!</span>
-            ${
-              ui.turboBlindResult
-                ? `
-                  <div class="blind-mask-box" style="background:rgba(255,255,255,0.96); color:var(--ink-primary); border-style:solid;">
-                    <strong style="display:block; color:var(--navy-900);">"${esc(blindDrill.audioText)}"</strong>
-                    <span style="font-size:13px; color:var(--ink-secondary);">${esc(blindDrill.viTranscript)}</span>
-                  </div>
-                `
-                : `
-                  <div class="blind-mask-box">
-                    🔒 <strong>Chữ đang ẩn!</strong> Bấm Nghe tốc độ Mỹ thật (1.0x), bắt ý chính rồi bật Micro trả lời luôn trong 5 giây.
-                  </div>
-                `
-            }
+            <span class="whiteboard-label" style="color:#ffb49e;">Bước 2 · Nghe câu Mỹ (Dễ → Khó) → Bật đáp theo nhịp!</span>
+            ${renderScaffoldLevelBar(ui.listenScaffoldLevel, esc)}
+            ${renderScaffoldMaskBox({
+              drill: blindDrill,
+              level: ui.listenScaffoldLevel,
+              revealedFull: turboRevealed,
+              esc,
+            })}
             <div class="audio-controls-row">
               <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(blindDrill.audioText)}">🔊 Nghe 1.0x</button>
               <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(blindDrill.audioText)}">🐢 Chậm 0.74x</button>
+              ${
+                !turboRevealed
+                  ? `<button type="button" class="btn btn-ghost btn-sm" style="color:rgba(255,255,255,0.9);" id="turbo-reveal-full-btn">👀 Mở hết chữ</button>`
+                  : ''
+              }
             </div>
           </div>
         </div>
 
         <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
           <span class="chip chip-navy" style="align-self:flex-start;">${esc(blindDrill.packLabel)} · ${esc(blindDrill.speedLabel)}</span>
+
+          ${renderReplyCoachCard({
+            drill: blindDrill,
+            level: ui.listenScaffoldLevel,
+            showFullReplies: ui.replyCoachForceShow,
+            esc,
+          })}
 
           ${renderElsaSpeakDock({
             dockKey: 'turbo-blind',
@@ -4728,6 +4742,7 @@ function goListeningDrill(delta) {
   const list = getActiveListeningList();
   ui.listenIdx = (ui.listenIdx + delta + list.length) % list.length;
   ui.listenRevealLevel = 0;
+  ui.replyCoachForceShow = false;
   ui.listenPickedIntent = null;
   ui.listenReplyResult = null;
   ui.listenCorrection = null;
@@ -4791,12 +4806,19 @@ function bindViewSpecificHandlers() {
     speechEngine.stopSpeaking();
     ui.turboSeed += 1;
     ui.turboShadowScore = null;
+    ui.turboBlindRevealFull = false;
     ui.turboBlindResult = null;
     ui.turboBlindCorrection = null;
+    ui.replyCoachForceShow = false;
     ui.turboInterim = '';
     renderMain();
     const { shadow } = getTurboSprintBundle();
     setTimeout(() => speechEngine.speak(shadow.text, { rate: ui.turboSpeed }), 180);
+  });
+
+  document.getElementById('turbo-reveal-full-btn')?.addEventListener('click', () => {
+    ui.turboBlindRevealFull = true;
+    renderMain();
   });
 
   const gradeTurboShadow = (transcript, alternatives = []) => {
@@ -6821,11 +6843,31 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  if (target.dataset.setScaffoldLevel !== undefined) {
+    const lv = Math.max(1, Math.min(4, Number(target.dataset.setScaffoldLevel) || 1));
+    ui.listenScaffoldLevel = lv;
+    ui.listenRevealLevel = 0;
+    ui.turboBlindRevealFull = false;
+    ui.replyCoachForceShow = false;
+    try {
+      localStorage.setItem('uspeak_scaffold_level', String(lv));
+    } catch (_) {}
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.toggleReplyCoach !== undefined) {
+    ui.replyCoachForceShow = target.dataset.toggleReplyCoach === '1';
+    renderMain();
+    return;
+  }
+
   if (target.dataset.listenPack) {
     speechEngine.stopSpeaking();
     ui.listenPack = target.dataset.listenPack;
     ui.listenIdx = 0;
     ui.listenRevealLevel = 0;
+    ui.replyCoachForceShow = false;
     ui.listenPickedIntent = null;
     ui.listenReplyResult = null;
     ui.listenCorrection = null;

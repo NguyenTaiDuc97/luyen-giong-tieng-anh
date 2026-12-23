@@ -21,6 +21,11 @@ import {
   TWO_SECOND_CHALLENGES,
   buildPersonalWarmupDrills,
 } from './daily-upgrades.js';
+import {
+  renderScaffoldLevelBar,
+  renderScaffoldMaskBox,
+  renderReplyCoachCard,
+} from './listening-scaffold.js';
 
 // ==================== NGÀY 0 (MỞ NGAY HÔM NAY): BOOTCAMP 15 PHÚT TỰ ĐỘNG ====================
 export function renderBootcamp15Card({ ui, storage, allDrills, renderElsaSpeakDock, esc }) {
@@ -29,6 +34,7 @@ export function renderBootcamp15Card({ ui, storage, allDrills, renderElsaSpeakDo
   const curWarmup = drills[ui.warmupIdx % drills.length] || drills[0];
   const curListen = allDrills[(ui.bootcampListenIdx || 0) % Math.max(1, allDrills.length)] || allDrills[0];
   const curR2 = TWO_SECOND_CHALLENGES[(ui.r2Idx || 0) % TWO_SECOND_CHALLENGES.length];
+  const scaffoldLevel = ui.listenScaffoldLevel || 1;
 
   const steps = [
     { idx: 0, label: '1. Diệt lỗi (2p)' },
@@ -68,9 +74,26 @@ export function renderBootcamp15Card({ ui, storage, allDrills, renderElsaSpeakDo
     `;
   } else if (stage === 1) {
     bodyHtml = `
-      <div class="coach-tip-box">
-        <strong>🎧 Chặng 2/4 · Nghe Ẩn Chữ (Không nhìn phụ đề!):</strong> Bấm nút ▶ nghe giọng Mỹ thật rồi chạm Mic trả lời lại ý anh vừa nghe!
+      <div class="blind-audio-shield" style="margin-bottom:2px;">
+        <span class="whiteboard-label" style="color:#ffb49e;">🎧 Chặng 2/4 · Chọn mức ẩn chữ từ Dễ → Khó rồi bật Mic trả lời!</span>
+        ${renderScaffoldLevelBar(scaffoldLevel, esc)}
+        ${renderScaffoldMaskBox({
+          drill: curListen,
+          level: scaffoldLevel,
+          revealedFull: Boolean(ui.bcLastResult),
+          esc,
+        })}
+        <div class="audio-controls-row">
+          <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(curListen.audioText)}">🔊 Nghe 1.0x</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(curListen.audioText)}">🐢 Chậm 0.74x</button>
+        </div>
       </div>
+      ${renderReplyCoachCard({
+        drill: curListen,
+        level: scaffoldLevel,
+        showFullReplies: ui.replyCoachForceShow,
+        esc,
+      })}
       ${renderElsaSpeakDock({
         dockKey: 'bootcamp15-s1',
         micBtnId: 'bc-mic-btn',
@@ -78,13 +101,9 @@ export function renderBootcamp15Card({ ui, storage, allDrills, renderElsaSpeakDo
         statusId: 'bc-status',
         listening: ui.bcListening,
         interim: ui.bcInterim,
-        idleLabel: 'Bấm ▶ nghe ẩn chữ → Chạm Mic trả lời ngay!',
+        idleLabel: 'Chạm Mic trả lời theo gợi ý!',
         listeningLabel: 'Đang nghe anh phản hồi...',
-        promptEyebrow: `Chặng 2/4 · ${curListen.packLabel} (Ẩn chữ luyện tai)`,
-        promptText: curListen.audioText,
-        promptAudio: curListen.audioText,
-        blindBlur: !ui.bcLastResult,
-        blindHint: '🔒 Đang ẩn chữ luyện tai — bấm ▶ nghe rồi trả lời (chạm vào chữ mờ nếu cần xem).',
+        promptEyebrow: `Chặng 2/4 · ${curListen.packLabel}`,
         stepsTotal: 4,
         stepActiveIdx: 1,
         hintHtml: `<strong>🔑 3 từ khóa:</strong> ${esc((curListen.keywords || []).join(' · '))}<br/><em>Mẫu đáp: "${esc(curListen.modelReplies?.[0] || '')}"</em>`,
