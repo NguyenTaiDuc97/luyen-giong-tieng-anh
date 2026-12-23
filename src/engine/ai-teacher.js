@@ -234,6 +234,7 @@ export function analyzeTeacherCorrectionOffline(userText, suggestedUpgrade = '')
 // Optional Real Gemini AI Online Teacher (uses user's free Google AI Studio key stored locally in browser)
 export async function askLiveAITeacher({
   apiKey,
+  geminiApiKey,
   userText,
   history = [],
   classTitle = 'Open Live Coaching',
@@ -241,11 +242,11 @@ export async function askLiveAITeacher({
   fallbackTurnIndex = 0,
   suggestedUpgrade = '',
 }) {
-  const key = String(apiKey || '').trim();
+  const key = String(apiKey || geminiApiKey || '').trim();
   const offlineCorrection = analyzeTeacherCorrectionOffline(userText, suggestedUpgrade);
 
   if (!key) {
-    const offlineReply = generateFreeTalkReply(userText, fallbackTurnIndex);
+    const offlineReply = generateFreeTalkReply(userText, fallbackTurnIndex, history);
     return {
       source: 'offline',
       teacherReplyEn: offlineReply.coach,
@@ -283,9 +284,12 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
 }`;
 
   try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5500);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
     const res = await fetch(endpoint, {
       method: 'POST',
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [
@@ -299,11 +303,14 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
           },
         ],
         generationConfig: {
-          temperature: 0.75,
+          temperature: 0.72,
+          maxOutputTokens: 320,
+          thinkingConfig: { thinkingBudget: 0 },
           responseMimeType: 'application/json',
         },
       }),
     });
+    clearTimeout(timeoutId);
 
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
     const data = await res.json();

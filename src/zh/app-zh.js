@@ -1783,11 +1783,15 @@ function startDailyNativeMic() {
   zhSpeechEngine.stopSpeaking();
   ui.nativeListening = true;
   ui.nativeInterim = '';
-  renderMain();
-  zhSpeechEngine.startListening({
+  const btn = document.getElementById('native-mic-btn');
+  const inp = document.getElementById('native-text-input');
+  const started = zhSpeechEngine.startListening({
     canvasEl: document.getElementById('native-waveform'),
+    fastMode: true,
     onInterim: (txt) => {
       ui.nativeInterim = txt;
+      const inputEl = document.getElementById('native-text-input');
+      if (inputEl) inputEl.value = txt;
     },
     onResult: (r) => {
       ui.nativeListening = false;
@@ -1799,6 +1803,14 @@ function startDailyNativeMic() {
       renderMain();
     },
   });
+  if (started && btn) {
+    btn.classList.add('listening');
+    btn.innerHTML = STOP_SVG;
+    if (inp) inp.placeholder = '🎙 Đang nghe chị nói tiếng Trung...';
+  } else if (!started) {
+    ui.nativeListening = false;
+    renderMain();
+  }
 }
 
 function speakDailyNativeAndAutoListen(hanzi, topicId) {

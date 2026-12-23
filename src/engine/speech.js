@@ -454,7 +454,13 @@ class SpeechEngine {
     return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
 
-  async startListening({ canvas = null, onInterim, onResult, onError, onEnd } = {}) {
+  _isIOSDevice() {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  startListening({ canvas = null, fastMode = false, onInterim, onResult, onError, onEnd } = {}) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (onError) {
@@ -464,19 +470,47 @@ class SpeechEngine {
     }
 
     this.stopSpeaking();
-    this.stopListening();
-
-    await this._startMicCapture(canvas);
+    this._abortActiveRecognitionOnly();
 
     const rec = new SpeechRec();
     rec.lang = 'en-US';
     rec.continuous = false;
     rec.interimResults = true;
-    rec.maxAlternatives = 5;
+    rec.maxAlternatives = 3;
 
     let finalAlternatives = [];
     let latestInterim = '';
-    let speechStartTs = 0;
+    let speechStartTs = performance.now();
+    let delivered = false;
+    let flushTimer = null;
+
+    const deliverOnce = (recordingUrl = null) => {
+      if (delivered) return;
+      delivered = true;
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      this.isListening = false;
+      const durationMs = speechStartTs ? Math.max(300, Math.round(performance.now() - speechStartTs)) : 0;
+
+      if (finalAlternatives.length) {
+        onResult?.({
+          transcript: finalAlternatives[0].transcript,
+          alternatives: finalAlternatives,
+          recordingUrl,
+          durationMs,
+        });
+      } else if (latestInterim) {
+        onResult?.({
+          transcript: latestInterim,
+          alternatives: [{ transcript: latestInterim, confidence: 0.8 }],
+          recordingUrl,
+          durationMs,
+        });
+      }
+      onEnd?.();
+    };
 
     rec.onstart = () => {
       this.isListening = true;
@@ -491,75 +525,118 @@ class SpeechEngine {
         if (res.isFinal) {
           finalAlternatives = [];
           for (let j = 0; j < res.length; j++) {
-            finalAlternatives.push({
-              transcript: res[j].transcript.trim(),
-              confidence: res[j].confidence || 0.85,
-            });
+            const tr = (res[j].transcript || '').trim();
+            if (tr) {
+              finalAlternatives.push({
+                transcript: tr,
+                confidence: res[j].confidence || 0.88,
+              });
+            }
           }
         } else {
           interim += res[0].transcript;
         }
       }
+
       if (interim) {
         latestInterim = interim.trim();
-        if (onInterim) onInterim(latestInterim);
+        onInterim?.(latestInterim);
+      }
+
+      // Phản hồi ngay lập tức khi có kết quả cuối cùng — không phải chờ onend + MediaRecorder chậm 1-2 giây!
+      if (finalAlternatives.length && !delivered) {
+        this._stopMicCapture().then((recordingUrl) => {
+          deliverOnce(recordingUrl);
+        });
+        try {
+          rec.stop();
+        } catch (_) {}
       }
     };
 
     rec.onerror = (event) => {
       const code = event.error;
+      if (code === 'aborted') return;
+      this.isListening = false;
+      this._stopMicCapture();
       let msg = 'Không nghe rõ giọng nói. Anh thử nói gần micro hơn một chút nhé.';
       if (code === 'not-allowed' || code === 'service-not-allowed') {
-        msg = 'Trình duyệt chưa được cấp quyền Micro. Anh hãy nhấn biểu tượng ổ khóa trên thanh địa chỉ và chọn "Cho phép Micro".';
+        msg = 'Trình duyệt chưa được cấp quyền Micro. Anh hãy nhấn biểu tượng ổ khóa / AA trên thanh địa chỉ và chọn "Cho phép Micro".';
       } else if (code === 'no-speech') {
-        msg = 'Chưa nghe thấy giọng nói. Anh nhấn nút Micro và đọc to rõ câu tiếng Anh nhé!';
+        msg = 'Chưa nghe thấy giọng nói. Anh chạm nút Micro và nói luôn nhé!';
       } else if (code === 'network') {
         msg = 'Nhận diện giọng nói cần kết nối mạng ổn định trên Chrome/Safari.';
       }
-      if (code !== 'aborted' && onError) {
-        onError(msg);
+      onError?.(msg);
+      if (!delivered) {
+        delivered = true;
+        onEnd?.();
       }
     };
 
     rec.onend = () => {
+      if (delivered) return;
       this.isListening = false;
-      const durationMs = speechStartTs ? Math.max(0, Math.round(performance.now() - speechStartTs)) : 0;
       this._stopMicCapture().then((recordingUrl) => {
-        if (finalAlternatives.length) {
-          if (onResult) {
-            onResult({
-              transcript: finalAlternatives[0].transcript,
-              alternatives: finalAlternatives,
-              recordingUrl,
-              durationMs,
-            });
-          }
-        } else if (latestInterim) {
-          if (onResult) {
-            onResult({
-              transcript: latestInterim,
-              alternatives: [{ transcript: latestInterim, confidence: 0.78 }],
-              recordingUrl,
-              durationMs,
-            });
-          }
-        }
-        if (onEnd) onEnd();
+        deliverOnce(recordingUrl);
       });
     };
 
     this.recognition = rec;
+    this._activeFlushStop = () => {
+      if (delivered) return;
+      try {
+        rec.stop();
+      } catch (_) {}
+      // Nếu trình duyệt trì hoãn onend sau khi bấm dừng, tự chốt ngay interim sau 320ms
+      if (latestInterim && !flushTimer) {
+        flushTimer = setTimeout(() => {
+          if (!delivered) {
+            this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl));
+          }
+        }, 320);
+      }
+    };
+
+    // Khởi động SpeechRecognition ĐỒNG BỘ ngay trong thao tác chạm (0ms delay, không bị iOS chặn user gesture!)
     try {
+      this.isListening = true;
       rec.start();
-      return true;
     } catch (_) {
+      this.isListening = false;
       this._stopMicCapture();
-      if (onError) onError('Không thể khởi động Micro. Anh thử lại nhé.');
+      onError?.('Không thể khởi động Micro. Anh thử chạm lại nhé.');
       return false;
     }
+
+    // Trên iOS/iPadOS Safari: KHÔNG gọi getUserMedia song song với webkitSpeechRecognition
+    // vì iOS sẽ hỏi lại quyền Micro mỗi lượt & tranh chấp audio session gây lag!
+    // Trên Desktop/Android: chỉ xin 1 lần duy nhất và GIỮ SẴN stream ấm cho các lượt sau!
+    if (!fastMode && !this._isIOSDevice()) {
+      this._startMicCapture(canvas);
+    }
+
+    return true;
+  }
+
+  _abortActiveRecognitionOnly() {
+    this._activeFlushStop = null;
+    if (this.recognition) {
+      try {
+        this.recognition.abort();
+      } catch (_) {}
+      this.recognition = null;
+    }
+    this.isListening = false;
   }
 
   stopListening() {
+    if (typeof this._activeFlushStop === 'function') {
+      const fn = this._activeFlushStop;
+      this._activeFlushStop = null;
+      fn();
+      return;
+    }
     if (this.recognition) {
       try {
         this.recognition.stop();
@@ -569,11 +646,43 @@ class SpeechEngine {
     this.isListening = false;
   }
 
-  async _startMicCapture(canvas) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  async _ensureWarmMicStream() {
+    if (this.micStream && this.micStream.active) {
+      const liveTracks = this.micStream.getAudioTracks().filter((t) => t.readyState === 'live');
+      if (liveTracks.length) {
+        liveTracks.forEach((t) => {
+          t.enabled = true;
+        });
+        return this.micStream;
+      }
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.micStream = stream;
+      if (!this._boundPageHideRelease) {
+        this._boundPageHideRelease = true;
+        window.addEventListener('pagehide', () => this.releaseMicStream(), { once: true });
+      }
+      return stream;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  releaseMicStream() {
+    if (this.micStream) {
+      try {
+        this.micStream.getTracks().forEach((t) => t.stop());
+      } catch (_) {}
+      this.micStream = null;
+    }
+  }
+
+  async _startMicCapture(canvas) {
+    try {
+      const stream = await this._ensureWarmMicStream();
+      if (!stream || !this.isListening) return;
 
       this.recordedChunks = [];
       if (typeof MediaRecorder !== 'undefined') {
@@ -591,7 +700,11 @@ class SpeechEngine {
       if (canvas) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
-          this.audioCtx = new AudioCtx();
+          if (!this.audioCtx || this.audioCtx.state === 'closed') {
+            this.audioCtx = new AudioCtx();
+          } else if (this.audioCtx.state === 'suspended') {
+            this.audioCtx.resume().catch(() => {});
+          }
           const source = this.audioCtx.createMediaStreamSource(stream);
           this.analyser = this.audioCtx.createAnalyser();
           this.analyser.fftSize = 128;
@@ -609,7 +722,7 @@ class SpeechEngine {
     const dataArray = new Uint8Array(bufferLength);
 
     const draw = () => {
-      if (!this.analyser) return;
+      if (!this.analyser || !this.isListening) return;
       this.waveAnimId = requestAnimationFrame(draw);
       this.analyser.getByteFrequencyData(dataArray);
 
@@ -649,45 +762,49 @@ class SpeechEngine {
         cancelAnimationFrame(this.waveAnimId);
         this.waveAnimId = null;
       }
-      if (this.audioCtx) {
-        try {
-          this.audioCtx.close();
-        } catch (_) {}
-        this.audioCtx = null;
-        this.analyser = null;
-      }
+      this.analyser = null;
 
-      const finishStream = () => {
+      // KHÔNG stop() track của micStream — giữ ấm quyền Micro cho lần bấm tiếp theo (không hỏi xin phép lại!)
+      const muteTracks = () => {
         if (this.micStream) {
-          this.micStream.getTracks().forEach((t) => t.stop());
-          this.micStream = null;
+          this.micStream.getAudioTracks().forEach((t) => {
+            t.enabled = false;
+          });
         }
       };
 
       if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
         const mr = this.mediaRecorder;
         this.mediaRecorder = null;
+        let done = false;
+        const finish = (url) => {
+          if (done) return;
+          done = true;
+          muteTracks();
+          resolve(url);
+        };
+        const safetyTimer = setTimeout(() => finish(null), 220);
         mr.onstop = () => {
-          finishStream();
+          clearTimeout(safetyTimer);
           if (this.recordedChunks.length) {
             if (this.lastRecordingUrl) URL.revokeObjectURL(this.lastRecordingUrl);
             const blob = new Blob(this.recordedChunks, { type: mr.mimeType || 'audio/webm' });
             this.lastRecordingBlob = blob;
             this.lastRecordingUrl = URL.createObjectURL(blob);
-            resolve(this.lastRecordingUrl);
+            finish(this.lastRecordingUrl);
           } else {
             this.lastRecordingBlob = null;
-            resolve(null);
+            finish(null);
           }
         };
         try {
           mr.stop();
         } catch (_) {
-          finishStream();
-          resolve(null);
+          clearTimeout(safetyTimer);
+          finish(null);
         }
       } else {
-        finishStream();
+        muteTracks();
         resolve(null);
       }
     });

@@ -484,19 +484,25 @@ export async function askGeminiMandarinTeacher({
     { role: 'user', parts: [{ text: userText }] },
   ];
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5500);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: 'POST',
+    signal: controller.signal,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents,
       generationConfig: {
-        temperature: isNativeDaily ? 0.78 : 0.6,
+        temperature: isNativeDaily ? 0.75 : 0.6,
+        maxOutputTokens: 320,
+        thinkingConfig: { thinkingBudget: 0 },
         responseMimeType: 'application/json',
       },
     }),
   });
+  clearTimeout(timeoutId);
 
   if (!res.ok) throw new Error('Gemini API error');
   const data = await res.json();

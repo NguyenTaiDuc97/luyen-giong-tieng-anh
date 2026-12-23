@@ -314,7 +314,45 @@ class ChineseSpeechEngine {
     return this.speak(text, { rate: 0.72 });
   }
 
-  async startListening({ onInterim, onResult, onError, onEnd, canvasEl } = {}) {
+  _isIOSDevice() {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  async _ensureWarmMicStream() {
+    if (this.micStream && this.micStream.active) {
+      const liveTracks = this.micStream.getAudioTracks().filter((t) => t.readyState === 'live');
+      if (liveTracks.length) {
+        liveTracks.forEach((t) => {
+          t.enabled = true;
+        });
+        return this.micStream;
+      }
+    }
+    if (!navigator.mediaDevices?.getUserMedia) return null;
+    try {
+      this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!this._boundPageHideRelease) {
+        this._boundPageHideRelease = true;
+        window.addEventListener(
+          'pagehide',
+          () => {
+            if (this.micStream) {
+              this.micStream.getTracks().forEach((t) => t.stop());
+              this.micStream = null;
+            }
+          },
+          { once: true }
+        );
+      }
+      return this.micStream;
+    } catch {
+      return null;
+    }
+  }
+
+  startListening({ onInterim, onResult, onError, onEnd, canvasEl, fastMode = false } = {}) {
     if (!SpeechRecognitionAPI) {
       onError?.('Trình duyệt này chưa hỗ trợ nhận diện giọng nói tiếng Trung. Chị dùng Chrome hoặc Edge, hoặc gõ câu tiếng Trung bên dưới nhé!');
       return false;
@@ -327,50 +365,9 @@ class ChineseSpeechEngine {
     this.recordedChunks = [];
     let recordingUrl = null;
     let rafId = null;
-
-    // Ghi âm song song để chị nghe lại giọng của mình
-    try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (typeof MediaRecorder !== 'undefined') {
-          this.mediaRecorder = new MediaRecorder(this.micStream);
-          this.mediaRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
-          };
-          this.mediaRecorder.start();
-        }
-        if (canvasEl && (window.AudioContext || window.webkitAudioContext)) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          this.audioContext = new AC();
-          const src = this.audioContext.createMediaStreamSource(this.micStream);
-          this.analyser = this.audioContext.createAnalyser();
-          this.analyser.fftSize = 64;
-          src.connect(this.analyser);
-          const ctx = canvasEl.getContext('2d');
-          const data = new Uint8Array(this.analyser.frequencyBinCount);
-          const draw = () => {
-            if (!this.isListening || !ctx) return;
-            this.analyser.getByteFrequencyData(data);
-            ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-            const bars = 24;
-            const step = Math.max(1, Math.floor(data.length / bars));
-            const barW = Math.max(3, Math.floor((canvasEl.width - bars * 3) / bars));
-            for (let i = 0; i < bars; i++) {
-              const val = data[i * step] / 255;
-              const h = Math.max(4, Math.round(val * (canvasEl.height - 6)));
-              const x = i * (barW + 3) + 4;
-              const y = Math.round((canvasEl.height - h) / 2);
-              ctx.fillStyle = '#C83E2B';
-              ctx.fillRect(x, y, barW, h);
-            }
-            rafId = requestAnimationFrame(draw);
-          };
-          draw();
-        }
-      }
-    } catch {
-      // vẫn chạy SpeechRecognition nếu MediaRecorder không mở được
-    }
+    let gotFinal = false;
+    let delivered = false;
+    let latestInterim = '';
 
     const rec = new SpeechRecognitionAPI();
     rec.lang = 'zh-CN';
@@ -382,33 +379,37 @@ class ChineseSpeechEngine {
     this.isListening = true;
     this.emit();
 
-    let gotFinal = false;
-
     const cleanupMedia = async () => {
       if (rafId) cancelAnimationFrame(rafId);
       if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
         await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          const timer = setTimeout(finish, 220);
           this.mediaRecorder.onstop = () => {
+            clearTimeout(timer);
             if (this.recordedChunks.length) {
               const blob = new Blob(this.recordedChunks, { type: 'audio/webm' });
               recordingUrl = URL.createObjectURL(blob);
             }
-            resolve();
+            finish();
           };
           try {
             this.mediaRecorder.stop();
           } catch {
-            resolve();
+            clearTimeout(timer);
+            finish();
           }
         });
       }
       if (this.micStream) {
-        this.micStream.getTracks().forEach((t) => t.stop());
-        this.micStream = null;
-      }
-      if (this.audioContext) {
-        this.audioContext.close().catch(() => {});
-        this.audioContext = null;
+        this.micStream.getAudioTracks().forEach((t) => {
+          t.enabled = false;
+        });
       }
     };
 
@@ -420,20 +421,27 @@ class ChineseSpeechEngine {
         if (res.isFinal) {
           gotFinal = true;
           for (let j = 0; j < res.length; j++) {
-            alternatives.push({
-              transcript: res[j].transcript,
-              confidence: res[j].confidence || 0.85,
-            });
+            const tr = (res[j].transcript || '').trim();
+            if (tr) {
+              alternatives.push({
+                transcript: tr,
+                confidence: res[j].confidence || 0.85,
+              });
+            }
           }
         } else {
           interim += res[0].transcript;
         }
       }
 
-      if (interim) onInterim?.(interim);
+      if (interim) {
+        latestInterim = interim.trim();
+        onInterim?.(latestInterim);
+      }
 
-      if (gotFinal && alternatives.length) {
-        const durationMs = Math.max(400, Date.now() - startedAt);
+      if (gotFinal && alternatives.length && !delivered) {
+        delivered = true;
+        const durationMs = Math.max(300, Date.now() - startedAt);
         this.isListening = false;
         this.emit();
         await cleanupMedia();
@@ -444,6 +452,9 @@ class ChineseSpeechEngine {
           recordingUrl,
           durationMs,
         });
+        try {
+          rec.stop();
+        } catch {}
       }
     };
 
@@ -466,19 +477,77 @@ class ChineseSpeechEngine {
         this.emit();
         await cleanupMedia();
       }
+      if (!delivered && latestInterim) {
+        delivered = true;
+        const durationMs = Math.max(300, Date.now() - startedAt);
+        onResult?.({
+          transcript: latestInterim,
+          alternatives: [{ transcript: latestInterim, confidence: 0.78 }],
+          confidence: 0.78,
+          recordingUrl,
+          durationMs,
+        });
+      }
       onEnd?.();
     };
 
     try {
       rec.start();
-      return true;
     } catch {
       this.isListening = false;
       this.emit();
-      await cleanupMedia();
       onError?.('Không thể khởi động Micro lúc này. Chị thử bấm lại nhé.');
       return false;
     }
+
+    if (!fastMode && !this._isIOSDevice()) {
+      this._ensureWarmMicStream().then((stream) => {
+        if (!stream || !this.isListening) return;
+        try {
+          if (typeof MediaRecorder !== 'undefined') {
+            this.mediaRecorder = new MediaRecorder(stream);
+            this.mediaRecorder.ondataavailable = (e) => {
+              if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
+            };
+            this.mediaRecorder.start();
+          }
+          if (canvasEl && (window.AudioContext || window.webkitAudioContext)) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!this.audioContext || this.audioContext.state === 'closed') {
+              this.audioContext = new AC();
+            } else if (this.audioContext.state === 'suspended') {
+              this.audioContext.resume().catch(() => {});
+            }
+            const src = this.audioContext.createMediaStreamSource(stream);
+            this.analyser = this.audioContext.createAnalyser();
+            this.analyser.fftSize = 64;
+            src.connect(this.analyser);
+            const ctx = canvasEl.getContext('2d');
+            const data = new Uint8Array(this.analyser.frequencyBinCount);
+            const draw = () => {
+              if (!this.isListening || !ctx) return;
+              this.analyser.getByteFrequencyData(data);
+              ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+              const bars = 24;
+              const step = Math.max(1, Math.floor(data.length / bars));
+              const barW = Math.max(3, Math.floor((canvasEl.width - bars * 3) / bars));
+              for (let i = 0; i < bars; i++) {
+                const val = data[i * step] / 255;
+                const h = Math.max(4, Math.round(val * (canvasEl.height - 6)));
+                const x = i * (barW + 3) + 4;
+                const y = Math.round((canvasEl.height - h) / 2);
+                ctx.fillStyle = '#C83E2B';
+                ctx.fillRect(x, y, barW, h);
+              }
+              rafId = requestAnimationFrame(draw);
+            };
+            draw();
+          }
+        } catch {}
+      });
+    }
+
+    return true;
   }
 
   stopListening() {

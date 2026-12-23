@@ -3040,16 +3040,17 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    padding: 18px 16px 22px;
+    padding: 14px 14px 16px;
     border-radius: 20px;
   }
 
   .elsa-speak-card.has-prompt .elsa-stage-middle {
-    min-height: 110px;
+    min-height: 22px;
   }
 
   .elsa-prompt-text {
-    font-size: 18px;
+    font-size: 16.5px;
+    line-height: 1.38;
   }
 }
 
@@ -4408,3 +4409,178 @@ body.focus-mode .main-content {
   border: 1px solid #86efac;
   width: fit-content;
 }
+
+/* ==================== SINGLE-FRAME LIVE AI CLASSROOM (ALL-IN-ONE VIEWPORT) ==================== */
+.live-single-frame-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.live-frame-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.live-frame-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.live-back-pill {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.live-mini-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 2px solid rgba(96, 165, 250, 0.65);
+  flex-shrink: 0;
+}
+
+.live-mini-avatar.speaking {
+  border-color: #fb923c;
+  box-shadow: 0 0 0 3px rgba(251, 146, 60, 0.3);
+}
+
+.live-frame-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.live-frame-title strong {
+  font-size: 13.5px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-frame-title span {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.68);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.live-ctrl-pill {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 9px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.live-ctrl-pill.active {
+  background: rgba(59, 130, 246, 0.34);
+  border-color: rgba(96, 165, 250, 0.8);
+  color: #fff;
+}
+
+.live-inline-feedback {
+  width: 100%;
+  border-radius: 13px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.live-inline-feedback.thinking {
+  text-align: center;
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.live-feedback-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.live-feedback-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.live-feedback-upgrade span {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.38;
+}
+
+.frame-details-drawer {
+  border-radius: 14px;
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-card);
+  overflow: hidden;
+}
+
+.frame-details-drawer > summary {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy-900);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+
+.frame-details-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.frame-details-body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
