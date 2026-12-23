@@ -3677,7 +3677,8 @@ function renderRemindersView() {
   const rem = st.reminders;
   const voices = speechEngine.getUSVoices();
   const activeVoice = speechEngine.getActiveVoice();
-  const perm = reminderEngine.getPermissionStatus();
+  const devCtx = reminderEngine.getDeviceNotificationContext();
+  const perm = devCtx.permission;
   const nextAlarm = reminderEngine.getNextAlarmInfo();
   const gasCode = reminderEngine.generateGoogleAppsScriptCode();
   const dayLabels = [
@@ -3694,12 +3695,36 @@ function renderRemindersView() {
     ? new Date(rem.lastEmailSentAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
     : '';
 
+  const deviceStatus = devCtx.isIOS && !devCtx.isStandalone
+    ? {
+        badgeClass: 'chip-fair',
+        badgeText: '⚠️ Đang mở trong Safari iPhone',
+        desc: 'Safari của Apple <strong>chặn thông báo web ra màn hình khóa</strong> và tạm dừng đồng hồ khi anh tắt app. Để iPhone hiện thông báo &amp; kêu chuông ngoài màn hình khóa <strong>100% kể cả khi khóa máy</strong>, anh bấm nút cam bên dưới để cài thẳng vào <strong>Lịch iPhone</strong> (chỉ làm 1 lần, lặp lại hằng ngày):',
+      }
+    : devCtx.isIOS && devCtx.isStandalone
+      ? {
+          badgeClass: 'chip-good',
+          badgeText: '✓ Đã cài App trên iPhone',
+          desc: 'Anh có thể bật thông báo hệ thống ngay trên máy, đồng thời bấm nút cam bên dưới để cài vào <strong>Lịch iPhone</strong> giúp <strong>100% báo thức nổ ngoài màn hình khóa</strong> kể cả khi anh đóng hẳn app!',
+        }
+      : perm === 'granted'
+        ? {
+            badgeClass: 'chip-good',
+            badgeText: '✓ Đã bật thông báo trên máy',
+            desc: 'Thông báo hệ thống đã sẵn sàng khi mở trình duyệt. Để iPhone / điện thoại <strong>reo chuông &amp; hiện màn hình khóa 100% kể cả khi tắt hẳn app</strong>, anh bấm cài 1 lần vào Lịch bên dưới:',
+          }
+        : {
+            badgeClass: 'chip-navy',
+            badgeText: '📲 Báo thức đang chỉ hiện trong app',
+            desc: 'Trình duyệt web không thể tự bật màn hình khóa khi anh đóng tab. Anh bấm <strong>1 nút bên dưới</strong> để cài thẳng vào <strong>Lịch iPhone / điện thoại</strong> — đúng giờ Sáng &amp; Tối máy tự rung, reo chuông và hiện link mở thẳng app học!',
+          };
+
   return `
     <div class="page-header">
       <div>
-        <span class="eyebrow">Báo thức học mỗi ngày · Gửi thẳng về Email & Giọng Mỹ</span>
-        <h1>Báo thức học, Nhắc qua Email & Giọng Mỹ</h1>
-        <p class="page-sub">Đổ chuông báo thức đúng giờ ngay trên app, tự động gửi Email bài học mỗi ngày và đồng bộ Google Calendar / Gmail để không bao giờ quên học.</p>
+        <span class="eyebrow">Báo thức Màn hình khóa iPhone · Gửi về Email & Giọng Mỹ</span>
+        <h1>Báo thức trên máy, Email & Giọng Mỹ</h1>
+        <p class="page-sub">Cài 1 chạm để iPhone / điện thoại tự hiện thông báo ngoài màn hình khóa kể cả khi tắt Safari, kết hợp chuông trong app & Email nhắc học hằng ngày.</p>
       </div>
     </div>
 
@@ -3755,24 +3780,67 @@ function renderRemindersView() {
 
         <label style="display:flex; align-items:center; gap:9px; font-size:13.5px; color:var(--ink-primary); margin:12px 0 14px; cursor:pointer;">
           <input type="checkbox" id="rem-sound-toggle" ${rem.alarmSoundEnabled !== false ? 'checked' : ''} />
-          <span>🔊 Phát nhạc chuông báo thức khi đến giờ (có nút Báo lại sau 10 phút)</span>
+          <span>🔊 Phát nhạc chuông báo thức khi đang mở app (có nút Báo lại sau 10 phút)</span>
         </label>
 
         <div style="display:flex; flex-direction:column; gap:10px;">
-          <button type="button" class="btn btn-primary" id="save-reminders-btn">💾 Lưu lịch báo thức & Email</button>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-coral btn-sm" id="test-alarm-ring-btn" style="flex:1;">🔔 Reo thử chuông báo thức ngay</button>
+          <button type="button" class="btn btn-primary" id="save-reminders-btn">💾 Lưu giờ báo thức (${esc(rem.morningTime)} &amp; ${esc(rem.eveningTime)})</button>
+        </div>
+
+        <div class="phone-alarm-hero" id="phone-alarm-hero">
+          <div class="phone-alarm-hero-head">
+            <strong>📲 Hiện thông báo trên Màn hình khóa iPhone / Điện thoại</strong>
+            <span class="chip ${deviceStatus.badgeClass}">${deviceStatus.badgeText}</span>
+          </div>
+          <p class="phone-alarm-hero-desc">${deviceStatus.desc}</p>
+
+          <button type="button" class="btn btn-coral" id="download-ics-btn" style="width:100%;">
+            📲 Cài Báo thức vào Màn hình khóa iPhone / Lịch máy (.ics)
+          </button>
+          <div class="phone-alarm-steps">
+            <span><strong>1.</strong> Bấm nút cam trên → chọn <strong>Tải về</strong></span>
+            <span><strong>2.</strong> Chạm file <code>USpeak-Daily-Bao-Thuc-iPhone.ics</code> → bấm <strong>Thêm tất cả</strong> vào Lịch</span>
+            <span><strong>3.</strong> Đúng <strong>${esc(rem.morningTime)}</strong> &amp; <strong>${esc(rem.eveningTime)}</strong> mỗi ngày, iPhone tự hiện thông báo màn hình khóa + kêu chuông + có link bấm vào học ngay!</span>
+          </div>
+
+          <div class="gcal-btn-row" style="margin-top:4px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="gcal-morning-btn">📆 Google Calendar · Sáng (${esc(rem.morningTime)})</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="gcal-evening-btn">📆 Google Calendar · Tối (${esc(rem.eveningTime)})</button>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
             <button type="button" class="btn btn-secondary btn-sm" id="enable-browser-notif-btn" style="flex:1;">
-              ${perm === 'granted' ? '✓ Đã bật thông báo trình duyệt' : 'Bật thông báo trình duyệt'}
+              ${
+                perm === 'granted'
+                  ? '🔔 Gửi thử thông báo ra màn hình máy'
+                  : devCtx.isIOS && !devCtx.isStandalone
+                    ? '📱 Cách bật thông báo App trên iPhone'
+                    : '🔔 Bật &amp; thử thông báo trên máy'
+              }
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="test-alarm-ring-btn" style="flex:1;">
+              🔊 Reo thử chuông trong app
             </button>
           </div>
+
+          <details class="ios-pwa-guide" ${devCtx.isIOS && !devCtx.isStandalone ? 'open' : ''}>
+            <summary>📱 Cách cài USpeak thành App trên Màn hình chính iPhone (nhận thông báo iOS)</summary>
+            <ol>
+              <li>Trên thanh dưới của <strong>Safari</strong>, bấm nút <strong>Chia sẻ (⬆️)</strong>.</li>
+              <li>Cuộn xuống chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>.</li>
+              <li>Mở icon <strong>USpeak Daily</strong> từ Màn hình chính iPhone → vào mục <strong>Nhắc lịch</strong> bấm <strong>Bật &amp; thử thông báo trên máy</strong>.</li>
+            </ol>
+            <p style="margin:6px 0 0; font-size:12px; color:var(--ink-muted);">
+              💡 Lưu ý của Apple: Ngay cả khi cài ra Màn hình chính, iPhone vẫn có thể tạm dừng web khi anh khóa máy lâu — vì vậy <strong>cài thêm vào Lịch iPhone (nút cam ở trên)</strong> là cách chắc chắn 100% không bao giờ lỡ báo thức!
+            </p>
+          </details>
         </div>
 
         <hr style="border:none; border-top:1px solid var(--border-hairline); margin:20px 0 18px;" />
 
         <h2 style="font-size:18px; color:var(--navy-900); margin-bottom:10px;">📧 Báo thức gửi thẳng về Email của anh</h2>
         <p style="font-size:13px; color:var(--ink-secondary); margin-bottom:12px; line-height:1.5;">
-          Nhập Email để nhận thư báo thức kèm <strong>5 từ vựng hôm nay + link vào học ngay</strong>. Có sẵn 3 cách tự động gửi hằng ngày kể cả khi anh tắt máy/đóng trình duyệt!
+          Nhập Email để nhận thư báo thức kèm <strong>5 từ vựng hôm nay + link vào học ngay</strong>. Có sẵn cách tự động gửi hằng ngày kể cả khi anh tắt máy/đóng trình duyệt!
         </p>
 
         <div class="form-group">
@@ -3804,19 +3872,6 @@ function renderRemindersView() {
               ? `<div class="email-status-box ok" id="email-send-status">✓ Lần gửi Email gần nhất: <strong>${esc(lastSentStr)}</strong> tới <strong>${esc(rem.email)}</strong></div>`
               : `<div class="email-status-box" id="email-send-status">💡 Lần đầu bấm <strong>Gửi Email nhắc học thử ngay</strong>, hộp thư sẽ nhận 1 email xác nhận 1-bấm từ FormSubmit để chống spam — bấm 1 lần là từ sau thư báo thức vào thẳng Inbox!</div>`
         }
-
-        <div class="card-subtle" style="margin-top:16px; display:flex; flex-direction:column; gap:10px;">
-          <strong style="font-size:13.5px; color:var(--navy-900);">📆 Tự động gửi Mail + Đổ chuông hằng ngày (kể cả khi tắt máy):</strong>
-
-          <div class="gcal-btn-row">
-            <button type="button" class="btn btn-secondary btn-sm" id="gcal-morning-btn">📆 Google Calendar · Sáng (${esc(rem.morningTime)})</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="gcal-evening-btn">📆 Google Calendar · Tối (${esc(rem.eveningTime)})</button>
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="download-ics-btn">📅 Tải file lịch báo thức + Email (.ics) cho iPhone / Google / Outlook</button>
-          <span style="font-size:12px; color:var(--ink-muted);">
-            Mẹo: Trong Google Calendar anh bật thông báo <strong>Email (trước 5 phút)</strong> + <strong>Thông báo điện thoại (đúng giờ)</strong> là Google tự gửi mail & đổ chuông mỗi ngày miễn phí 100%!
-          </span>
-        </div>
 
         <details class="card-subtle" style="margin-top:12px;">
           <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">⚡ Tự gửi Email HTML từ chính Gmail của anh (Google Apps Script — 60 giây, miễn phí)</summary>
@@ -5746,9 +5801,16 @@ function bindViewSpecificHandlers() {
   });
 
   document.getElementById('download-ics-btn')?.addEventListener('click', () => {
-    storage.updateReminders(collectReminderForm());
+    const patch = collectReminderForm();
+    storage.updateReminders(patch);
     reminderEngine.downloadCalendarICS();
-    showToast('Đã tải file lịch báo thức .ics!', 'Mở file để thêm nhắc hẹn chuông + Email tự động vào iPhone, Google Calendar hoặc Outlook.');
+    const ctx = reminderEngine.getDeviceNotificationContext();
+    showToast(
+      ctx.isIOS ? '📲 Đã tạo lịch báo thức iPhone (.ics)!' : '📲 Đã tải file lịch báo thức (.ics)!',
+      ctx.isIOS
+        ? `Bấm "Tải về" → chạm file vừa tải → bấm "Thêm tất cả" để iPhone nổ thông báo màn hình khóa lúc ${patch.morningTime} & ${patch.eveningTime}!`
+        : `Mở file vừa tải để thêm báo thức màn hình khóa hằng ngày (${patch.morningTime} & ${patch.eveningTime}) vào Lịch trên máy.`
+    );
   });
 
   document.getElementById('copy-gas-btn')?.addEventListener('click', async () => {
@@ -5785,13 +5847,32 @@ function bindViewSpecificHandlers() {
   });
 
   document.getElementById('enable-browser-notif-btn')?.addEventListener('click', async () => {
-    const perm = await reminderEngine.requestPermission();
-    if (perm === 'granted') {
-      showToast('Đã bật thông báo trình duyệt!', 'USpeak Daily sẽ nhắc anh đúng khung giờ đã hẹn.');
-    } else if (perm === 'unsupported') {
-      showToast('Trình duyệt không hỗ trợ Notification', 'Anh hãy dùng Google Calendar hoặc gửi Email tự động để nhận báo chuông nhé!');
+    const res = await reminderEngine.sendTestSystemNotification();
+    if (res.ok) {
+      showToast(
+        '🔔 Đã gửi thông báo ra màn hình máy!',
+        'Anh kiểm tra thanh thông báo hệ thống trên điện thoại / máy tính vừa hiện lên nhé! Để 100% báo kể cả khi tắt hẳn app, anh cài thêm nút cam Lịch iPhone.'
+      );
+    } else if (res.reason === 'ios-safari-needs-homescreen') {
+      const guide = document.querySelector('.ios-pwa-guide');
+      if (guide) {
+        guide.open = true;
+        guide.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      showToast(
+        'iPhone Safari chặn thông báo web!',
+        'Anh bấm Chia sẻ (⬆️) → Thêm vào Màn hình chính, HOẶC bấm nút cam "Cài Báo thức vào Màn hình khóa iPhone (.ics)" ở ngay trên để báo 100% kể cả khi khóa máy!'
+      );
+    } else if (res.reason === 'unsupported') {
+      showToast(
+        'Trình duyệt chưa hỗ trợ thông báo web',
+        'Anh bấm nút cam "Cài Báo thức vào Màn hình khóa iPhone / Lịch máy (.ics)" để máy tự nổ thông báo & chuông đúng giờ nhé!'
+      );
     } else {
-      showToast('Chưa được cấp quyền thông báo', 'Anh có thể bật lại trong cài đặt trang web hoặc dùng Google Calendar / Email.');
+      showToast(
+        'Máy đang chặn quyền thông báo cho trang này',
+        'Anh bật lại Thông báo trong Cài đặt trình duyệt, hoặc bấm nút cam cài vào Lịch máy (.ics) để báo ngoài màn hình khóa!'
+      );
     }
     renderMain();
   });
@@ -7467,6 +7548,17 @@ function init() {
     reminderEngine.dismissAlarm();
     closeAlarmModal();
     if (ui.tab === 'reminders') renderMain();
+  });
+
+  document.getElementById('alarm-sync-phone-btn')?.addEventListener('click', () => {
+    reminderEngine.dismissAlarm();
+    closeAlarmModal();
+    reminderEngine.downloadCalendarICS();
+    switchTab('reminders');
+    showToast(
+      '📲 Đang cài Báo thức ra Màn hình khóa iPhone!',
+      'Anh bấm Tải về → chạm file .ics → bấm "Thêm tất cả" vào Lịch iPhone để máy tự báo kể cả khi tắt Safari nhé!'
+    );
   });
 
   reminderEngine.start(

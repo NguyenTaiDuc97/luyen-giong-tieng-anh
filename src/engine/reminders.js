@@ -44,6 +44,39 @@ class ReminderEngine {
     this.timerId = setInterval(() => this._checkSchedule(), 15000);
   }
 
+  getDeviceNotificationContext() {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+      return {
+        isIOS: false,
+        isAndroid: false,
+        isMobile: false,
+        isStandalone: false,
+        hasNotificationApi: false,
+        permission: 'unsupported',
+        canSendSystemNow: false,
+      };
+    }
+    const ua = navigator.userAgent || '';
+    const isIOS =
+      /iPad|iPhone|iPod/i.test(ua) ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    const isAndroid = /Android/i.test(ua);
+    const isStandalone =
+      Boolean(window.navigator.standalone) ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
+    const hasNotificationApi = 'Notification' in window;
+    const permission = hasNotificationApi ? Notification.permission : 'unsupported';
+    return {
+      isIOS,
+      isAndroid,
+      isMobile: isIOS || isAndroid,
+      isStandalone,
+      hasNotificationApi,
+      permission,
+      canSendSystemNow: hasNotificationApi && permission === 'granted',
+    };
+  }
+
   getPermissionStatus() {
     if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
     return Notification.permission;
@@ -59,23 +92,77 @@ class ReminderEngine {
     }
   }
 
-  sendNotification(title, body) {
-    if (this.onInAppReminder) {
+  async sendNotification(title, body, { tag = 'uspeak-daily-reminder', skipInApp = false } = {}) {
+    if (!skipInApp && this.onInAppReminder) {
       this.onInAppReminder({ title, body });
     }
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+    if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') {
+      return { ok: false, channel: 'inapp' };
+    }
+
+    const notifOptions = {
+      body,
+      icon: './assets/icon.svg',
+      badge: './assets/icon.svg',
+      tag,
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [240, 120, 240, 120, 320],
+      data: { url: getAppUrl() },
+    };
+
+    // Mobile browsers (iOS 16.4+ Home Screen PWA & Android Chrome) REQUIRE ServiceWorkerRegistration.showNotification
+    if ('serviceWorker' in navigator) {
       try {
-        new Notification(title, {
-          body,
-          icon: './assets/icon.svg',
-          badge: './assets/icon.svg',
-          tag: 'uspeak-daily-reminder',
-          requireInteraction: true,
-        });
+        const reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((resolve) => setTimeout(() => resolve(null), 1800)),
+        ]);
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, notifOptions);
+          return { ok: true, channel: 'sw' };
+        }
       } catch (_) {
-        // Fallback already handled via in-app toast/modal
+        // Fall through to window.Notification
       }
     }
+
+    try {
+      const n = new Notification(title, notifOptions);
+      n.onclick = () => {
+        try {
+          window.focus();
+        } catch (_) {}
+        n.close();
+      };
+      return { ok: true, channel: 'window' };
+    } catch (_) {
+      return { ok: false, channel: 'inapp' };
+    }
+  }
+
+  async sendTestSystemNotification() {
+    const ctx = this.getDeviceNotificationContext();
+    if (!ctx.hasNotificationApi) {
+      return {
+        ok: false,
+        reason: ctx.isIOS && !ctx.isStandalone ? 'ios-safari-needs-homescreen' : 'unsupported',
+      };
+    }
+    let perm = ctx.permission;
+    if (perm !== 'granted') {
+      perm = await this.requestPermission();
+    }
+    if (perm !== 'granted') {
+      return { ok: false, reason: 'denied' };
+    }
+    const dayObj = getTodayDayObj();
+    const res = await this.sendNotification(
+      '⏰ USpeak Daily — Thông báo trên máy hoạt động!',
+      `Chào anh! Hôm nay Ngày ${dayObj.day}/90 (${dayObj.title}). Bấm vào thông báo này để vào luyện giọng Mỹ ngay.`,
+      { tag: `uspeak-test-${Date.now()}`, skipInApp: true }
+    );
+    return { ok: res.ok, channel: res.channel, reason: res.ok ? 'sent' : 'failed' };
   }
 
   // Trigger full alarm: sound loop + modal popup + browser notification + optional automatic email
@@ -558,11 +645,14 @@ function doPost(e) {
 }`;
   }
 
-  // Generate recurring .ics calendar file with BOTH Sound/Display Alarm AND Email Alarm
-  downloadCalendarICS() {
+  // Build RFC-5545 recurring .ics calendar content with VTIMEZONE + Native Lock-Screen VALARM + clickable App URL
+  buildCalendarICS() {
     const state = storage.getState();
-    const rem = state.reminders;
-    const days = (rem.daysOfWeek || [1, 2, 3, 4, 5, 6, 0]).map((d) => ICS_DAY_CODES[d]).join(',');
+    const rem = state.reminders || {};
+    const days = (rem.daysOfWeek?.length ? rem.daysOfWeek : [1, 2, 3, 4, 5, 6, 0])
+      .map((d) => ICS_DAY_CODES[d])
+      .filter(Boolean)
+      .join(',');
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -571,13 +661,22 @@ function doPost(e) {
     const appUrl = getAppUrl();
     const userEmail = isValidEmail(rem.email) ? rem.email.trim() : '';
 
+    const escapeIcsText = (s) =>
+      String(s || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\r?\n/g, '\\n');
+
     const makeEvent = (uid, timeStr, summary, desc) => {
       const [h, m] = (timeStr || '08:00').split(':');
-      const hh = String(Number(h) || 8).padStart(2, '0');
+      const hh = String(Number(h) || 0).padStart(2, '0');
       const mi = String(Number(m) || 0).padStart(2, '0');
-      const endMin = Number(mi) + 15;
-      const endH = String((Number(hh) + Math.floor(endMin / 60)) % 24).padStart(2, '0');
-      const endM = String(endMin % 60).padStart(2, '0');
+      const totalEndMin = Number(hh) * 60 + Number(mi) + 15;
+      const endH = String(Math.floor(totalEndMin / 60) % 24).padStart(2, '0');
+      const endM = String(totalEndMin % 60).padStart(2, '0');
+      const safeSummary = escapeIcsText(summary);
+      const safeDesc = escapeIcsText(`${desc}\nBấm mở USpeak Daily học ngay: ${appUrl}`);
 
       const lines = [
         'BEGIN:VEVENT',
@@ -586,18 +685,19 @@ function doPost(e) {
         `DTSTART;TZID=Asia/Ho_Chi_Minh:${dateStamp}T${hh}${mi}00`,
         `DTEND;TZID=Asia/Ho_Chi_Minh:${dateStamp}T${endH}${endM}00`,
         `RRULE:FREQ=WEEKLY;BYDAY=${days}`,
-        `SUMMARY:${summary}`,
-        `DESCRIPTION:${desc}\\nMở app ngay: ${appUrl}`,
+        `SUMMARY:${safeSummary}`,
+        `DESCRIPTION:${safeDesc}`,
+        `LOCATION:${appUrl}`,
         `URL:${appUrl}`,
         'BEGIN:VALARM',
-        'TRIGGER:PT0M',
+        'TRIGGER:PT0S',
         'ACTION:DISPLAY',
-        `DESCRIPTION:⏰ ${summary}`,
+        `DESCRIPTION:⏰ ${safeSummary} — Mở app luyện 5 phút ngay!`,
         'END:VALARM',
         'BEGIN:VALARM',
         'TRIGGER:-PT5M',
         'ACTION:DISPLAY',
-        `DESCRIPTION:Chuẩn bị 5 phút nữa: ${summary}`,
+        `DESCRIPTION:⏳ 5 phút nữa đến giờ: ${safeSummary}`,
         'END:VALARM',
       ];
 
@@ -606,8 +706,8 @@ function doPost(e) {
           'BEGIN:VALARM',
           'TRIGGER:-PT5M',
           'ACTION:EMAIL',
-          `SUMMARY:⏰ ${summary}`,
-          `DESCRIPTION:${desc}\\nMở app học ngay: ${appUrl}`,
+          `SUMMARY:⏰ ${safeSummary}`,
+          `DESCRIPTION:${safeDesc}`,
           `ATTENDEE:mailto:${userEmail}`,
           'END:VALARM'
         );
@@ -623,8 +723,8 @@ function doPost(e) {
         makeEvent(
           'uspeak-morning',
           rem.morningTime,
-          `[USpeak Daily] ${rem.morningLabel}`,
-          'Báo thức học 5 từ vựng và khởi động giọng chuẩn Mỹ mỗi sáng.'
+          `⏰ Học Tiếng Anh Sáng — ${rem.morningLabel || '5 từ vựng & khởi động giọng Mỹ'}`,
+          'Báo thức USpeak Daily: Ôn 5 từ vựng + chạy Bootcamp 15p / Tăng tốc 5 phút cùng Coach Emma.'
         )
       );
     }
@@ -633,32 +733,60 @@ function doPost(e) {
         makeEvent(
           'uspeak-evening',
           rem.eveningTime,
-          `[USpeak Daily] ${rem.eveningLabel}`,
-          'Báo thức luyện giao tiếp tiếng Anh giọng Mỹ 10 phút cùng Coach Emma.'
+          `⏰ Học Tiếng Anh Tối — ${rem.eveningLabel || 'Giao tiếp 1-1 giọng Mỹ'}`,
+          'Báo thức USpeak Daily: Luyện Nghe ẩn chữ & Giao tiếp 1-1 với Coach Emma.'
         )
       );
     }
 
-    const ics = [
+    if (!events.length) {
+      events.push(
+        makeEvent(
+          'uspeak-daily-default',
+          rem.morningTime || '07:30',
+          '⏰ Học Tiếng Anh — USpeak Daily',
+          'Báo thức luyện nghe & giao tiếp tiếng Anh giọng Mỹ mỗi ngày cùng Coach Emma.'
+        )
+      );
+    }
+
+    return [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
       'PRODID:-//USpeak Daily//American English Coach//VI',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
+      'X-WR-CALNAME:USpeak Daily — Báo thức Tiếng Anh',
       'X-WR-TIMEZONE:Asia/Ho_Chi_Minh',
+      'BEGIN:VTIMEZONE',
+      'TZID:Asia/Ho_Chi_Minh',
+      'BEGIN:STANDARD',
+      'DTSTART:19700101T000000',
+      'TZOFFSETFROM:+0700',
+      'TZOFFSETTO:+0700',
+      'TZNAME:ICT',
+      'END:STANDARD',
+      'END:VTIMEZONE',
       ...events,
       'END:VCALENDAR',
     ].join('\r\n');
+  }
 
+  // Trigger native iPhone / Google / Outlook calendar import with Lock-Screen alerts
+  downloadCalendarICS() {
+    const ics = this.buildCalendarICS();
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'USpeak-Daily-Reminders.ics';
+    a.download = 'USpeak-Daily-Bao-Thuc-iPhone.ics';
+    a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // Keep Blob URL alive 15s so iOS Safari's Download/Calendar prompt never cancels prematurely
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    return ics;
   }
 }
 

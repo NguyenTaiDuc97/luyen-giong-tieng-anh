@@ -2638,6 +2638,86 @@
   }
 }
 
+.phone-alarm-hero {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fff7f4 0%, #ffffff 100%);
+  border: 1.5px solid rgba(249, 115, 82, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.phone-alarm-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.phone-alarm-hero-head strong {
+  font-size: 14.5px;
+  color: var(--navy-900);
+}
+
+.phone-alarm-hero-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+.phone-alarm-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(16, 50, 94, 0.04);
+  border: 1px solid var(--border-hairline);
+  font-size: 12.5px;
+  color: var(--ink-primary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.phone-alarm-steps code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: #ffffff;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border-hairline);
+  word-break: break-all;
+}
+
+.ios-pwa-guide {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border-hairline);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+.ios-pwa-guide summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.ios-pwa-guide ol {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* ==================== ELSA-STYLE DARK AMBIENT SPEAKING DOCK ==================== */
 .elsa-speak-card {
   position: relative;
