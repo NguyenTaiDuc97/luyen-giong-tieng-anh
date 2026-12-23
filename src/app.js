@@ -2435,7 +2435,7 @@ function renderConversationView() {
     return `
       <div class="page-header">
         <div>
-          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Lộ trình 60 ngày · Chuẩn Giám đốc EV</span>
+          <span class="eyebrow">Gia sư tiếng Anh Mỹ Online 1–1 · Lộ trình 90 ngày · Chuẩn Giám đốc EV</span>
           <h1>Học & Giao tiếp trực tiếp cùng Cô Emma</h1>
           <p class="page-sub">Mở <strong>📞 Gọi rảnh tay (Car Mode)</strong> khi lái xe, <strong>📋 Họp cấp tốc 3p</strong> trước giờ họp thật, hoặc <strong>🚀 Tăng tốc 5 phút</strong> & <strong>🎧 Nghe ẩn chữ</strong>.</p>
         </div>
@@ -2675,7 +2675,7 @@ function renderVocabView() {
   const learningList = allVocab.filter((w) => w.status === 'learning');
   const masteredList = allVocab.filter((w) => w.status === 'mastered');
 
-  const filtered =
+  const baseFiltered =
     ui.vocabFilter === 'due'
       ? dueList
       : ui.vocabFilter === 'ev-exec'
@@ -2686,23 +2686,49 @@ function renderVocabView() {
             ? masteredList
             : allVocab;
 
+  const q = String(ui.vocabSearch || '').trim().toLowerCase();
+  const filtered = q
+    ? allVocab.filter(
+        (w) =>
+          (w.word || '').toLowerCase().includes(q) ||
+          (w.vi || '').toLowerCase().includes(q) ||
+          (w.topic || '').toLowerCase().includes(q) ||
+          (w.example || '').toLowerCase().includes(q)
+      )
+    : baseFiltered;
+
   const activeCard = filtered.length ? filtered[ui.vocabCardIdx % filtered.length] : null;
 
   return `
     <div class="page-header">
       <div>
-        <span class="eyebrow">Lặp lại ngắt quãng (Spaced Repetition)</span>
+        <span class="eyebrow">Lặp lại ngắt quãng (Spaced Repetition) · Kho ${allVocab.length} từ thực chiến</span>
         <h1>Kho từ vựng giao tiếp mỗi ngày</h1>
         <p class="page-sub">Nghe phát âm chuẩn Mỹ, đọc thành tiếng để kiểm tra độ chuẩn và đánh dấu mức độ thuộc để hệ thống tự hẹn ngày ôn lại.</p>
       </div>
     </div>
 
+    <div class="custom-practice-row" style="margin-bottom:10px;">
+      <input
+        type="search"
+        id="vocab-search-input"
+        class="text-input"
+        placeholder="🔍 Tìm nhanh trong ${allVocab.length} từ (vd: capex, margin, trạm sạc, jet lag, AI...)"
+        value="${esc(ui.vocabSearch || '')}"
+      />
+      ${
+        q
+          ? `<button type="button" class="btn btn-secondary btn-sm" id="vocab-search-clear-btn">✕ Xóa lọc (${filtered.length})</button>`
+          : ''
+      }
+    </div>
+
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'ev-exec' ? 'active' : ''}" data-vocab-filter="ev-exec">⚡ Giám đốc & Xe điện (${evExecList.length})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">Cần ôn hôm nay (${dueList.length})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'learning' ? 'active' : ''}" data-vocab-filter="learning">Đang học (${learningList.length})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'mastered' ? 'active' : ''}" data-vocab-filter="mastered">Đã thuộc (${masteredList.length})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${allVocab.length})</button>
+      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'ev-exec' ? 'active' : ''}" data-vocab-filter="ev-exec">⚡ Giám đốc & EV (${evExecList.length})</button>
+      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">Cần ôn hôm nay (${dueList.length})</button>
+      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'learning' ? 'active' : ''}" data-vocab-filter="learning">Đang học (${learningList.length})</button>
+      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'mastered' ? 'active' : ''}" data-vocab-filter="mastered">Đã thuộc (${masteredList.length})</button>
+      <button type="button" class="drill-pill ${!q && ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${allVocab.length})</button>
     </div>
 
     <section class="flashcard-stage">
@@ -3004,7 +3030,7 @@ function renderRemindersView() {
         <details class="card-subtle" style="margin-top:10px;">
           <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">🤖 Tự gửi Email HTML bằng GitHub Actions (đã cài sẵn trong Repo)</summary>
           <div style="margin-top:10px; font-size:12.5px; color:var(--ink-secondary); line-height:1.55;">
-            Em đã cài sẵn workflow <code>.github/workflows/daily-email-reminder.yml</code> tự động lấy <strong>5 từ vựng thật của ngày hôm nay</strong> trong lộ trình 60 ngày để gửi về mail lúc <strong>07:30 sáng</strong> & <strong>21:00 tối (giờ VN)</strong>.<br />
+            Em đã cài sẵn workflow <code>.github/workflows/daily-email-reminder.yml</code> tự động lấy <strong>5 từ vựng thật của ngày hôm nay</strong> trong lộ trình 90 ngày để gửi về mail lúc <strong>07:30 sáng</strong> & <strong>21:00 tối (giờ VN)</strong>.<br />
             Anh chỉ cần thêm 3 Secrets (<code>REMINDER_TO_EMAIL</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> là Gmail App Password) tại:
             <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
               <a href="https://github.com/NguyenTaiDuc97/luyen-giong-tieng-anh/settings/secrets/actions" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Mở GitHub Secrets</a>
@@ -4719,6 +4745,26 @@ function bindViewSpecificHandlers() {
     });
   });
 
+  document.getElementById('vocab-search-input')?.addEventListener('input', (e) => {
+    const pos = e.target.selectionStart || 0;
+    ui.vocabSearch = e.target.value;
+    ui.vocabCardIdx = 0;
+    ui.vocabFlipped = false;
+    ui.vocabSpeakScore = null;
+    renderMain();
+    const inp = document.getElementById('vocab-search-input');
+    if (inp) {
+      inp.focus();
+      try { inp.setSelectionRange(pos, pos); } catch (_) {}
+    }
+  });
+
+  document.getElementById('vocab-search-clear-btn')?.addEventListener('click', () => {
+    ui.vocabSearch = '';
+    ui.vocabCardIdx = 0;
+    renderMain();
+  });
+
   document.getElementById('add-vocab-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const word = document.getElementById('new-word').value.trim();
@@ -5255,6 +5301,7 @@ document.addEventListener('click', async (e) => {
   // Vocab filters & SRS grading
   if (target.dataset.vocabFilter) {
     ui.vocabFilter = target.dataset.vocabFilter;
+    ui.vocabSearch = '';
     ui.vocabCardIdx = 0;
     ui.vocabFlipped = false;
     ui.vocabSpeakScore = null;
@@ -5436,7 +5483,7 @@ function openAlarmModal(payload) {
     descEl.textContent = `Chỉ 5 phút Tăng tốc hoặc 10 phút Giao tiếp 1–1 để giữ chuỗi ${payload.streak || 1} ngày liên tiếp!`;
   }
   if (metaEl) {
-    metaEl.innerHTML = `📘 Hôm nay: <strong>Ngày ${payload.dayNum || 1}/60 — ${esc(payload.dayTitle || '')}</strong>`;
+    metaEl.innerHTML = `📘 Hôm nay: <strong>Ngày ${payload.dayNum || 1}/${ALL_DAYS.length} — ${esc(payload.dayTitle || '')}</strong>`;
   }
   if (emailEl) {
     if (payload.emailStatusText) {

@@ -62,11 +62,11 @@ function buildEmailContent() {
     )
     .join('');
 
-  const subject = `⏰ [USpeak Daily] Đến giờ luyện giọng Mỹ — ${slotTitle} · Ngày ${dayObj.day}/60: ${dayObj.title}`;
+  const subject = `⏰ [USpeak Daily] Đến giờ luyện giọng Mỹ — ${slotTitle} · Ngày ${dayObj.day}/90: ${dayObj.title}`;
 
   const text = [
     `Chào Anh Đức! Đến giờ học tiếng Anh (${slotTitle}) rồi.`,
-    `Lộ trình hôm nay: Ngày ${dayObj.day}/60 — ${dayObj.title}`,
+    `Lộ trình hôm nay: Ngày ${dayObj.day}/90 — ${dayObj.title}`,
     `Nhiệm vụ: ${missionText}`,
     ``,
     `5 từ vựng trọng tâm hôm nay:`,
@@ -84,7 +84,7 @@ function buildEmailContent() {
         USPEAK DAILY · BÁO THỨC HỌC TIẾNG ANH MỖI NGÀY
       </div>
       <h1 style="margin:10px 0 6px;font-size:23px;line-height:1.3;">⏰ Đến giờ luyện giọng Mỹ rồi anh Đức!</h1>
-      <p style="margin:0;font-size:14px;opacity:0.9;">${escHtml(slotTitle)} · Ngày ${dayObj.day} / 60 · ${escHtml(dayObj.title)}</p>
+      <p style="margin:0;font-size:14px;opacity:0.9;">${escHtml(slotTitle)} · Ngày ${dayObj.day} / 90 · ${escHtml(dayObj.title)}</p>
     </div>
 
     <div style="padding:24px 28px;color:#1e293b;">
@@ -157,7 +157,7 @@ async function main() {
     html: payload.html,
   });
 
-  console.log(`✅ Đã gửi Email báo thức (${payload.slot}, Ngày ${payload.dayNum}/60) tới ${toEmail}. MessageId: ${info.messageId}`);
+  console.log(`✅ Đã gửi Email báo thức (${payload.slot}, Ngày ${payload.dayNum}/90) tới ${toEmail}. MessageId: ${info.messageId}`);
 }
 
 main().catch((err) => {

@@ -2,6 +2,7 @@
 // Được thiết kế đặc biệt cho người Việt (khắc phục âm cuối, /θ/ /ð/, Flap-T, âm /r/ kiểu Mỹ, nối âm & ngữ điệu)
 
 import { EXPANDED_WEEKS } from './curriculum-expansion.js';
+import { EXPANDED_WEEKS_2 } from './curriculum-expansion-2.js';
 
 export const PHONEME_DRILLS = [
   {
@@ -225,6 +226,118 @@ export const PHONEME_DRILLS = [
         ipa: '/wiː ɑːr əˈlaɪ.nɪŋ ɔːl kiː ˈsteɪkˌhoʊl.dɚz tə ækˈsel.ɚ.eɪt ˈdiː.lɚ.ʃɪp ɪkˈspæn.ʃən ˈneɪ.ʃən.waɪd/',
         vi: 'Chúng ta đang thống nhất tất cả các bên liên quan để đẩy nhanh tốc độ mở rộng đại lý toàn quốc.',
         focus: ['aligning', 'stakeholders', 'accelerate', 'dealership', 'expansion'],
+      },
+    ],
+  },
+  {
+    id: 'sh-vs-s',
+    symbol: '/ʃ/ vs /s/',
+    title: 'Phân biệt âm /ʃ/ (showroom) & /s/ (sales)',
+    subtitle: 'Trị dứt điểm lỗi đọc lẫn "sh" thành "s" của người Việt',
+    tip: 'Với âm /ʃ/ (showroom, share, ship, negotiate): CHÚM TRÒN MÔI đẩy ra trước rồi thổi hơi dày. Với âm /s/ (sales, strategy, service): kéo nhẹ khóe miệng sang 2 bên, luồng hơi mảnh và sắc.',
+    color: 'coral',
+    phrases: [
+      {
+        text: 'She showcased our flagship electric showroom and boosted regional sales.',
+        ipa: '/ʃiː ˈʃoʊ.keɪst aʊr ˈflæɡ.ʃɪp ɪˈlek.trɪk ˈʃoʊ.ruːm ænd ˈbuːs.tɪd ˈriː.dʒən.əl seɪlz/',
+        vi: 'Cô ấy giới thiệu showroom xe điện đầu bảng và đẩy mạnh doanh số khu vực.',
+        focus: ['She', 'showcased', 'flagship', 'showroom', 'sales'],
+      },
+      {
+        text: 'We should share a special commission structure with top dealership partners.',
+        ipa: '/wiː ʃʊd ʃer ə ˈspeʃ.əl kəˈmɪʃ.ən ˈstrʌk.tʃɚ wɪð tɑːp ˈdiː.lɚ.ʃɪp ˈpɑːrt.nɚz/',
+        vi: 'Chúng ta nên chia sẻ chính sách hoa hồng đặc biệt cho các đối tác đại lý hàng đầu.',
+        focus: ['should', 'share', 'special', 'commission', 'dealership'],
+      },
+      {
+        text: 'Fast shipping and reliable service ensure customer satisfaction.',
+        ipa: '/fæst ˈʃɪp.ɪŋ ænd rɪˈlaɪ.ə.bəl ˈsɝː.vɪs ɪnˈʃʊr ˈkʌs.tə.mɚ ˌsæt̬.ɪsˈfæk.ʃən/',
+        vi: 'Giao hàng nhanh và dịch vụ đáng tin cậy đảm bảo sự hài lòng của khách hàng.',
+        focus: ['shipping', 'service', 'ensure', 'satisfaction'],
+      },
+    ],
+  },
+  {
+    id: 'v-vs-w',
+    symbol: '/v/ vs /w/',
+    title: 'Âm /v/ (vehicle, value) vs /w/ (win, warranty)',
+    subtitle: 'Răng trên chạm môi dưới cho /v/ — chu tròn môi cho /w/',
+    tip: 'Người Việt hay đọc /v/ nhẹ thành /w/ hoặc ngược lại. Để đọc /v/ chuẩn Mỹ: cắn nhẹ răng trên lên môi dưới rồi RUNG cổ họng ("VEE-hi-cle, VAL-ue"). Để đọc /w/: chu môi tròn chữ O nhỏ rồi mở ra ("WIN, WAR-ran-ty").',
+    color: 'emerald',
+    phrases: [
+      {
+        text: 'Every electric vehicle delivers massive value with a ten-year warranty.',
+        ipa: '/ˈev.ri ɪˈlek.trɪk ˈviː.ə.kəl dɪˈlɪv.ɚz ˈmæs.ɪv ˈvæl.juː wɪð ə ten jɪr ˈwɔːr.ən.t̬i/',
+        vi: 'Mỗi chiếc xe điện mang lại giá trị vượt trội kèm bảo hành 10 năm.',
+        focus: ['Every', 'vehicle', 'delivers', 'value', 'warranty'],
+      },
+      {
+        text: 'We will review our quarterly revenue variance before the weekend.',
+        ipa: '/wiː wɪl rɪˈvjuː aʊr ˈkwɔːr.t̬ɚ.li ˈrev.ə.nuː ˈver.i.əns bɪˈfɔːr ðə ˈwiːk.end/',
+        vi: 'Chúng ta sẽ rà soát chênh lệch doanh thu quý trước cuối tuần.',
+        focus: ['review', 'revenue', 'variance', 'weekend'],
+      },
+      {
+        text: 'Our visionary team works very well with global EV vendors.',
+        ipa: '/aʊr ˈvɪʒ.ən.er.i tiːm wɝːks ˈver.i wel wɪð ˈɡloʊ.bəl iːˈviː ˈven.dɚz/',
+        vi: 'Đội ngũ có tầm nhìn của chúng ta phối hợp rất ăn ý với các nhà cung cấp EV toàn cầu.',
+        focus: ['visionary', 'works', 'very', 'well', 'vendors'],
+      },
+    ],
+  },
+  {
+    id: 'us-reductions',
+    symbol: 'Gonna/Wanna',
+    title: 'Nói lướt & Nuốt âm kiểu Mỹ (Reductions)',
+    subtitle: 'Nói mượt tự nhiên như người Mỹ ngoài đời thay vì đọc rời từng chữ',
+    tip: 'Trong giao tiếp thật, người Mỹ gần như luôn rút gọn: "going to" → "gonna", "want to" → "wanna", "got to" → "gotta", "let me" → "lemme", "kind of" → "kinda". Luyện nói mượt các cụm này giúp cả tai nghe lẫn miệng đều tự nhiên gấp đôi!',
+    color: 'coral',
+    phrases: [
+      {
+        text: 'Let me check the numbers — we are going to crush our Q4 target.',
+        ipa: '/ˈlem.i tʃek ðə ˈnʌm.bɚz wɪr ˈɡʌn.ə krʌʃ aʊr kjuː fɔːr ˈtɑːr.ɡɪt/',
+        vi: 'Để tôi kiểm tra số liệu — chúng ta sẽ vượt xa mục tiêu Q4 đấy.',
+        focus: ['Let', 'check', 'going', 'crush', 'target'],
+      },
+      {
+        text: 'If you want to scale fast, you have got to simplify the customer journey.',
+        ipa: '/ɪf jə ˈwɑːn.ə skeɪl fæst jə ˈɡɑːt̬.ə ˈsɪm.plə.faɪ ðə ˈkʌs.tə.mɚ ˈdʒɝː.ni/',
+        vi: 'Nếu muốn mở rộng nhanh, anh buộc phải đơn giản hóa hành trình khách hàng.',
+        focus: ['want', 'scale', 'got', 'simplify', 'journey'],
+      },
+      {
+        text: 'I kind of think we shoulda locked in that backup supplier earlier.',
+        ipa: '/aɪ ˈkaɪn.də θɪŋk wiː ˈʃʊd.ə lɑːkt ɪn ðæt ˈbæk.ʌp səˈplaɪ.ɚ ˈɝː.li.ɚ/',
+        vi: 'Tôi hơi nghĩ là đáng lẽ mình nên chốt nhà cung cấp dự phòng sớm hơn.',
+        focus: ['kind', 'think', 'locked', 'supplier', 'earlier'],
+      },
+    ],
+  },
+  {
+    id: 'exec-intonation',
+    symbol: '↗ ↘ Nhịp',
+    title: 'Ngữ điệu Lên–Xuống & Nhấn Trọng âm Câu',
+    subtitle: 'Tránh đọc ngang bằng đều đều — tạo uy lực và sự lôi cuốn kiểu Mỹ',
+    tip: 'Quy tắc vàng ngữ điệu Mỹ: Câu hỏi Yes/No (Did you...? Can we...?) LÊN giọng ở từ cuối ↗. Câu hỏi Wh- (What/How/Why...?) và câu khẳng định chốt ý HẠ giọng dứt khoát ở cuối ↘. Nhấn cao & chậm nhẹ vào từ mang ý chính!',
+    color: 'navy',
+    phrases: [
+      {
+        text: 'Are we aligned on the revised timeline and pricing structure?',
+        ipa: '/ɑːr wiː əˈlaɪnd ɑːn ðə rɪˈvaɪzd ˈtaɪm.laɪn ænd ˈpraɪ.sɪŋ ˈstrʌk.tʃɚ ↗/',
+        vi: 'Chúng ta đã thống nhất về tiến độ điều chỉnh và cơ cấu giá chưa?',
+        focus: ['aligned', 'revised', 'timeline', 'pricing', 'structure'],
+      },
+      {
+        text: 'What is the single biggest bottleneck slowing down deliveries right now?',
+        ipa: '/wʌts ðə ˈsɪŋ.ɡəl ˈbɪɡ.əst ˈbɑːt̬.əl.nek ˈsloʊ.ɪŋ daʊn dɪˈlɪv.ɚ.iz raɪt naʊ ↘/',
+        vi: 'Điểm nghẽn lớn nhất duy nhất đang làm chậm việc giao xe lúc này là gì?',
+        focus: ['single', 'biggest', 'bottleneck', 'deliveries'],
+      },
+      {
+        text: 'We did not just hit the target — we raised the bar for the entire market.',
+        ipa: '/wiː ˈdɪd.ənt dʒʌst hɪt ðə ˈtɑːr.ɡɪt wiː reɪzd ðə bɑːr fɔːr ði ɪnˈtaɪr ˈmɑːr.kɪt ↘/',
+        vi: 'Chúng ta không chỉ đạt chỉ tiêu — chúng ta đã nâng tầm chuẩn mực cho toàn thị trường.',
+        focus: ['target', 'raised', 'entire', 'market'],
       },
     ],
   },
@@ -1108,6 +1221,7 @@ export const ROADMAP_WEEKS = [
     ],
   },
   ...EXPANDED_WEEKS,
+  ...EXPANDED_WEEKS_2,
 ];
 
 // Flatten helper for easy access

@@ -110,7 +110,7 @@ class ReminderEngine {
 
     this.sendNotification(
       `⏰ Báo thức USpeak Daily (${displayTime})`,
-      `${displayLabel} — Ngày ${dayObj.day}/60: ${dayObj.title}. Giữ chuỗi ${payload.streak} ngày!`
+      `${displayLabel} — Ngày ${dayObj.day}/90: ${dayObj.title}. Giữ chuỗi ${payload.streak} ngày!`
     );
 
     if (this.onAlarmRing) {
@@ -308,13 +308,13 @@ class ReminderEngine {
 
     const subject = isTest
       ? `⏰ [Test Báo thức] USpeak Daily — Nhắc học Tiếng Anh (${displayTime})`
-      : `⏰ [USpeak Daily] Đến giờ học Tiếng Anh (${displayTime}) — Ngày ${day.day}/60`;
+      : `⏰ [USpeak Daily] Đến giờ học Tiếng Anh (${displayTime}) — Ngày ${day.day}/90`;
 
     const messageBody = [
       `Chào Anh Đức! Đến giờ luyện giọng Mỹ cùng Coach Emma rồi (${displayTime}).`,
       ``,
       `📌 Nhiệm vụ: ${label}`,
-      `📘 Lộ trình hôm nay: Ngày ${day.day}/60 — ${day.title}`,
+      `📘 Lộ trình hôm nay: Ngày ${day.day}/90 — ${day.title}`,
       `🔥 Chuỗi học hiện tại: ${curStreak} ngày liên tiếp`,
       ``,
       `🧠 5 từ vựng trọng tâm hôm nay:`,
@@ -372,7 +372,7 @@ class ReminderEngine {
           _template: 'box',
           _captcha: 'false',
           'Khung giờ báo thức': `${displayTime} (${rem.morningTime} sáng & ${rem.eveningTime} tối)`,
-          'Nhiệm vụ hôm nay': `Ngày ${day.day}/60 — ${day.title}`,
+          'Nhiệm vụ hôm nay': `Ngày ${day.day}/90 — ${day.title}`,
           'Chi tiết bài học': messageBody,
           'Link vào học ngay': appUrl,
         }),
@@ -517,14 +517,14 @@ function isActiveToday_() {
 }
 
 function sendStudyEmail_(slotTitle, missionText) {
-  const dayNum = ((Math.floor(Date.now() / 86400000)) % 60) + 1;
-  const subject = '⏰ [USpeak Daily] Đến giờ học Tiếng Anh — ' + slotTitle + ' (Ngày ' + dayNum + '/60)';
+  const dayNum = ((Math.floor(Date.now() / 86400000)) % 90) + 1;
+  const subject = '⏰ [USpeak Daily] Đến giờ học Tiếng Anh — ' + slotTitle + ' (Ngày ' + dayNum + '/90)';
   const htmlBody =
     '<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">' +
     '<div style="background:#10325E;color:#fff;padding:24px 26px;">' +
     '<div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#ffb49e;font-weight:700;">USPEAK DAILY · BÁO THỨC HỌC TIẾNG ANH</div>' +
     '<h2 style="margin:8px 0 4px;font-size:22px;">⏰ Chào Anh Đức, đến giờ luyện giọng Mỹ!</h2>' +
-    '<p style="margin:0;opacity:.9;font-size:14px;">' + slotTitle + ' · Lộ trình Ngày ' + dayNum + '/60</p>' +
+    '<p style="margin:0;opacity:.9;font-size:14px;">' + slotTitle + ' · Lộ trình Ngày ' + dayNum + '/90</p>' +
     '</div>' +
     '<div style="padding:22px 26px;background:#ffffff;color:#1e293b;line-height:1.6;">' +
     '<p style="margin:0 0 14px;font-size:15px;"><strong>🎯 Nhiệm vụ ngay lúc này:</strong> ' + missionText + '</p>' +
