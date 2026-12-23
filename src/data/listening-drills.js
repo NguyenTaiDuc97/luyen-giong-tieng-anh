@@ -5,6 +5,7 @@
 //   - Luyện kỹ năng bắt 3 từ khóa chính -> Xác nhận hiểu ý -> Bật Micro trả lời ngay!
 
 import { DAY_0_LISTENING_DRILLS, DAILY_LISTENING_DROPS } from './listening-drills-drops.js';
+import { LISTENING_DROPS_DAYS_7_TO_30 } from './listening-drills-30day.js';
 import { getActiveUpgradeDay } from './daily-upgrades-state.js';
 
 export const BASE_LISTENING_DRILLS = [
@@ -1032,8 +1033,9 @@ export const BASE_LISTENING_DRILLS = [
 export function getActiveListeningDrills(dayOverride = null) {
   const activeDay = dayOverride !== null ? Number(dayOverride) : getActiveUpgradeDay();
   const list = [...BASE_LISTENING_DRILLS, ...DAY_0_LISTENING_DRILLS];
-  for (let d = 1; d <= Math.min(6, Math.max(0, activeDay)); d += 1) {
-    const drop = DAILY_LISTENING_DROPS[`day${d}`];
+  const allDrops = { ...DAILY_LISTENING_DROPS, ...LISTENING_DROPS_DAYS_7_TO_30 };
+  for (let d = 1; d <= Math.min(30, Math.max(0, activeDay)); d += 1) {
+    const drop = allDrops[`day${d}`];
     if (Array.isArray(drop)) list.push(...drop);
   }
   return list;

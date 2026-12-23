@@ -10,6 +10,7 @@ import { LIVE_CLASSES } from './data/live-classes.js';
 import { LISTENING_DRILLS, getActiveListeningDrills } from './data/listening-drills.js';
 import {
   DAILY_UPGRADE_SCHEDULE,
+  EVOLUTION_PHASES,
   getActiveUpgradeDay,
   getNextDropCountdownVN,
 } from './data/daily-upgrades-state.js';
@@ -23,6 +24,17 @@ import {
   evaluateZeroHesitation,
   upgradeVoiceDiaryEntry,
 } from './engine/daily-upgrades.js';
+import {
+  MINI_PODCAST_DIALOGUES,
+  NUMBER_TRAP_QUIZ,
+  SURPRISE_CALL_SCENARIOS,
+  buildAutoCoachPrescription,
+  formatSpokenToExecutiveEmail,
+} from './engine/daily-upgrades-30.js';
+import {
+  renderBootcamp15Card,
+  renderExtendedUpgradeTool,
+} from './engine/daily-upgrades-30-ui.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
@@ -171,8 +183,22 @@ const ui = {
   classFilter: 'all', // all | ev | biz | life
   scenarioFilter: 'all', // all | ev | biz | life
   vocabAddOpen: false,
-  // 6-Day 8:00 AM Auto-Upgrades Hub state
-  activeUpgradeFeature: 'warmup60', // warmup60 | reflex2s | diary60 | driveRadio | vi2us | pressureQA | voiceReplay
+  // 30-Day 8:00 AM Auto-Upgrades Hub state
+  activeUpgradeFeature: 'bootcamp15', // bootcamp15 | warmup60 | reflex2s | ... | infiniteCoach
+  upgradePhaseFilter: 1, // 1 | 2 | 3 | 4
+  bootcampStage: 0,
+  bootcampListenIdx: 0,
+  bcListening: false,
+  bcInterim: '',
+  bcLastResult: null,
+  extIdx: 0,
+  extListening: false,
+  extInterim: '',
+  extFeedback: null,
+  extQuizPicked: null,
+  extQuizScore: 0,
+  surpriseAnswered: false,
+  extEmailDraft: null,
   warmupIdx: 0,
   warmupCleared: [],
   warmupScore: null,
@@ -2065,7 +2091,7 @@ function getEffectiveUpgradeDay() {
   try {
     const p = new URLSearchParams(window.location.search).get('previewDay');
     if (p !== null && p !== '' && !Number.isNaN(Number(p))) {
-      return Math.max(0, Math.min(6, Number(p)));
+      return Math.max(0, Math.min(30, Number(p)));
     }
   } catch (_) {}
   return getActiveUpgradeDay();
@@ -2095,10 +2121,10 @@ function renderBlindListeningView() {
   return `
     <div class="auto-drop-banner" id="listening-auto-drop-banner">
       <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
-        <strong style="font-size:13.5px; color:var(--navy-900);">✨ Kho Luyện Nghe Ẩn Chữ: ${allDrills.length} / 190 bài (Ngày ${activeDay}/6)</strong>
+        <strong style="font-size:13.5px; color:var(--navy-900);">✨ Kho Luyện Nghe Ẩn Chữ: ${allDrills.length} / 430 bài (Ngày ${activeDay}/30)</strong>
         <span style="font-size:12px; color:var(--ink-secondary);">${esc(countdown.label)}</span>
       </div>
-      <button type="button" class="btn btn-coral btn-sm" data-conv-mode="upgrades">✨ Lịch 8h sáng →</button>
+      <button type="button" class="btn btn-coral btn-sm" data-conv-mode="upgrades">✨ Lịch 30 ngày →</button>
     </div>
 
     <div class="drill-tabs h-scroll-strip">
@@ -2619,8 +2645,19 @@ function renderDailyUpgradesHub() {
   const activeDay = getEffectiveUpgradeDay();
   const countdown = getNextDropCountdownVN(new Date(), activeDay);
   const allDrills = getEffectiveListeningDrills();
-  const selectedItem =
-    DAILY_UPGRADE_SCHEDULE.find((x) => x.featureId === ui.activeUpgradeFeature) || DAILY_UPGRADE_SCHEDULE[0];
+  const isWarmupBonus = ui.activeUpgradeFeature === 'warmup60';
+  const selectedItem = isWarmupBonus
+    ? {
+        day: 0,
+        phase: 1,
+        featureId: 'warmup60',
+        icon: '🔥',
+        shortTitle: 'Diệt lỗi 60s',
+        title: 'Khởi động 60 Giây — Tự Săn & Diệt 3 Lỗi Nói Cá Nhân',
+        unlockLabel: 'Đã mở sẵn ngay',
+        highlights: [],
+      }
+    : DAILY_UPGRADE_SCHEDULE.find((x) => x.featureId === ui.activeUpgradeFeature) || DAILY_UPGRADE_SCHEDULE[0];
   const isSelectedUnlocked = selectedItem.day <= activeDay;
 
   let featureBody = '';
@@ -2635,11 +2672,13 @@ function renderDailyUpgradesHub() {
           ${selectedItem.highlights.map((h) => `<div>✅ ${esc(h)}</div>`).join('')}
         </div>
         <p style="font-size:13px; color:var(--ink-muted);">
-          Hệ thống GitHub Actions sẽ <strong>tự động nâng cấp lúc 08:00 sáng (giờ VN)</strong> mà anh không cần nhắc!
+          Hệ thống GitHub Actions sẽ <strong>tự động nâng cấp lúc 08:00 sáng (giờ VN)</strong> suốt 30 ngày mà anh không cần nhắc!
         </p>
-        <button type="button" class="btn btn-primary btn-sm" data-select-upgrade="warmup60">← Quay lại tính năng đang mở hôm nay</button>
+        <button type="button" class="btn btn-primary btn-sm" data-select-upgrade="bootcamp15">← Quay lại Bootcamp 15p đang mở hôm nay</button>
       </section>
     `;
+  } else if (selectedItem.featureId === 'bootcamp15') {
+    featureBody = renderBootcamp15Card({ ui, storage, allDrills, renderElsaSpeakDock, esc });
   } else if (selectedItem.featureId === 'warmup60') {
     const drills = buildPersonalWarmupDrills(storage);
     const cur = drills[ui.warmupIdx % drills.length] || drills[0];
@@ -3062,15 +3101,26 @@ function renderDailyUpgradesHub() {
         }
       </section>
     `;
+  } else {
+    featureBody = renderExtendedUpgradeTool(selectedItem.featureId, {
+      ui,
+      storage,
+      allDrills,
+      renderElsaSpeakDock,
+      esc,
+    });
   }
+
+  const activePhase = ui.upgradePhaseFilter || 1;
+  const phaseItems = DAILY_UPGRADE_SCHEDULE.filter((x) => x.phase === activePhase);
 
   return `
     <section class="quick-start-banner" id="daily-upgrades-banner">
       <div class="quick-start-left">
         <div class="quick-start-avatar" style="display:flex; align-items:center; justify-content:center; font-size:26px; background:rgba(255,255,255,0.16);">✨</div>
         <div class="quick-start-copy">
-          <span class="quick-start-eyebrow">TỰ ĐỘNG CẬP NHẬT 08:00 SÁNG MỖI NGÀY (6 NGÀY LIÊN TIẾP)</span>
-          <strong>Đã mở Ngày ${activeDay}/6 · ${allDrills.length}/190 bài Luyện Nghe Ẩn Chữ</strong>
+          <span class="quick-start-eyebrow">TỰ ĐỘNG TIẾN HÓA 08:00 SÁNG MỖI NGÀY (30 NGÀY LIÊN TIẾP)</span>
+          <strong>Đã mở Ngày ${activeDay}/30 · ${allDrills.length}/430 bài Luyện Nghe Ẩn Chữ</strong>
           <span style="font-size:12.5px; color:#dbeafe;">${esc(countdown.label)}</span>
         </div>
       </div>
@@ -3079,35 +3129,60 @@ function renderDailyUpgradesHub() {
       </div>
     </section>
 
-    <div class="drill-tabs h-scroll-strip" role="tablist" aria-label="7 nâng cấp tự động 8 giờ sáng">
-      ${DAILY_UPGRADE_SCHEDULE.map((item) => {
-        const unlocked = item.day <= activeDay;
-        const isActive = item.featureId === selectedItem.featureId;
-        return `
+    <div class="drill-tabs h-scroll-strip" role="tablist" aria-label="Công cụ tự động đang mở">
+      <button type="button" class="drill-pill ${selectedItem.featureId === 'bootcamp15' ? 'active' : ''}" data-select-upgrade="bootcamp15">
+        🚀 Bootcamp 15p
+      </button>
+      <button type="button" class="drill-pill ${selectedItem.featureId === 'warmup60' ? 'active' : ''}" data-select-upgrade="warmup60">
+        🔥 Diệt lỗi 60s
+      </button>
+      ${DAILY_UPGRADE_SCHEDULE.filter((x) => x.day >= 1)
+        .map((item) => {
+          const unlocked = item.day <= activeDay;
+          const isActive = item.featureId === selectedItem.featureId;
+          return `
           <button type="button" class="drill-pill ${isActive ? 'active' : ''}" data-select-upgrade="${esc(item.featureId)}">
-            ${unlocked ? item.icon : '🔒'} ${esc(item.shortTitle)}
+            ${unlocked ? item.icon : '🔒'} N${item.day} · ${esc(item.shortTitle)}
           </button>
         `;
-      }).join('')}
+        })
+        .join('')}
     </div>
 
     ${featureBody}
 
-    <section class="card" style="display:flex; flex-direction:column; gap:10px;">
-      <strong style="font-size:15px; color:var(--navy-900);">🗓 Lịch tự động nâng cấp 08:00 sáng (không cần anh nhắc)</strong>
+    <section class="card" style="display:flex; flex-direction:column; gap:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong style="font-size:15px; color:var(--navy-900);">🗓 Lộ trình 30 ngày tự nâng cấp 08:00 sáng (4 giai đoạn)</strong>
+        <span style="font-size:12px; color:var(--ink-muted);">Tổng 430 bài Nghe + 30 công cụ</span>
+      </div>
+      <div class="drill-tabs h-scroll-strip" role="tablist">
+        ${EVOLUTION_PHASES.map(
+          (ph) => `
+          <button type="button" class="drill-pill ${activePhase === ph.id ? 'active' : ''}" data-upgrade-phase="${ph.id}">
+            ${esc(ph.label)}
+          </button>
+        `
+        ).join('')}
+      </div>
+      <div style="font-size:13px; font-weight:700; color:var(--coral-600);">
+        🎯 ${esc(EVOLUTION_PHASES.find((p) => p.id === activePhase)?.title || '')}
+      </div>
       <div class="upgrade-timeline-grid">
-        ${DAILY_UPGRADE_SCHEDULE.map((item) => {
-          const unlocked = item.day <= activeDay;
-          return `
+        ${phaseItems
+          .map((item) => {
+            const unlocked = item.day <= activeDay;
+            return `
             <button type="button" class="upgrade-timeline-card ${unlocked ? 'unlocked' : 'locked'} ${item.featureId === selectedItem.featureId ? 'active' : ''}" data-select-upgrade="${esc(item.featureId)}">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                 <span class="chip ${unlocked ? 'chip-good' : 'chip-muted'}">${unlocked ? '✓ Đã mở' : esc(item.unlockLabel)}</span>
                 <span style="font-size:11.5px; font-weight:700; color:var(--coral-600);">+${item.listeningAdded} bài Nghe</span>
               </div>
-              <strong style="font-size:14px; color:var(--navy-900); text-align:left;">${item.icon} ${esc(item.title)}</strong>
+              <strong style="font-size:13.5px; color:var(--navy-900); text-align:left;">${item.icon} ${esc(item.title)}</strong>
             </button>
           `;
-        }).join('')}
+          })
+          .join('')}
       </div>
     </section>
   `;
@@ -3139,7 +3214,7 @@ function renderConversationView() {
     return `
       <div class="page-header compact-header">
         <div>
-          <span class="eyebrow">Gia sư Mỹ 1–1 · Lộ trình 90 ngày</span>
+          <span class="eyebrow">Gia sư Mỹ 1–1 · Lộ trình 90 ngày · Tự tiến hóa 30 ngày</span>
           <h1>Giao tiếp cùng Cô Emma</h1>
         </div>
         <div class="header-actions-row">
@@ -3159,7 +3234,7 @@ function renderConversationView() {
           🎧 Nghe (${activeListeningCount})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'upgrades' ? 'active' : ''}" data-conv-mode="upgrades">
-          ✨ Nâng cấp 8h (${activeUpgradeDay}/6)
+          ✨ Tiến hóa 30d (${activeUpgradeDay}/30)
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'turbo' ? 'active' : ''}" data-conv-mode="turbo">
           🚀 Tăng tốc 5p
@@ -6154,6 +6229,247 @@ function bindDailyUpgradeHandlers() {
       },
     });
   });
+
+  // Day 0: Bootcamp 15p Auto-Chained 4-Stage Handlers
+  const gradeBootcamp = (transcript, alternatives = []) => {
+    const stage = ui.bootcampStage || 0;
+    const allDrills = getEffectiveListeningDrills();
+    if (stage === 0) {
+      const drills = buildPersonalWarmupDrills(storage);
+      const cur = drills[ui.warmupIdx % drills.length] || drills[0];
+      const res = scorePronunciation(cur.sentence, transcript, alternatives);
+      ui.bcLastResult = {
+        score: res.overall,
+        title: res.overall >= 80 ? '🎉 Chuẩn Mỹ! Đã diệt lỗi Chặng 1!' : '🔁 Thử đọc rõ hơn hoặc bấm qua Chặng 2!',
+        detail: `Nghe được: "${res.bestTranscript || transcript}"`,
+      };
+      if (res.overall >= 80) playPassFanfare();
+    } else if (stage === 1) {
+      const clip = allDrills[(ui.bootcampListenIdx || 0) % allDrills.length];
+      const ev = scoreOpenSpeech(transcript, clip?.modelReplies || []);
+      ui.bcLastResult = {
+        score: ev.overall,
+        title: '🎧 Đã mở giải mã Nghe Ẩn Chữ!',
+        detail: `Anh trả lời: "${transcript}" · Nối âm: ${clip?.linkingDecode || ''}`,
+      };
+      playPassFanfare();
+    } else if (stage === 2) {
+      const ev = evaluateZeroHesitation(transcript, 1800);
+      ui.bcLastResult = {
+        score: ev.score,
+        title: ev.verdict,
+        detail: `Đã bật ${ev.wordCount} từ · Từ đệm um/uh: ${ev.fillerCount}`,
+      };
+      if (ev.score >= 80) playPassFanfare();
+    }
+    ui.bcInterim = '';
+    storage.recordActivity({ xp: 20, minutes: 2, spokenTurns: 1, score: ui.bcLastResult?.score || 85, label: 'Bootcamp 15p' });
+    renderMain();
+  };
+
+  document.getElementById('bc-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('bc-text-input')?.value?.trim();
+    if (val) gradeBootcamp(val, [val]);
+  });
+  document.getElementById('bc-mic-btn')?.addEventListener('click', async () => {
+    if (ui.bcListening) {
+      speechEngine.stopListening();
+      ui.bcListening = false;
+      renderMain();
+      return;
+    }
+    ui.bcListening = true;
+    ui.bcInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('bc-waveform'),
+      onInterim: (txt) => {
+        ui.bcInterim = txt;
+      },
+      onResult: ({ transcript, alternatives }) => {
+        ui.bcListening = false;
+        if (transcript) gradeBootcamp(transcript, alternatives);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.bcListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+  const advanceBootcampStage = () => {
+    ui.bootcampStage = ((ui.bootcampStage || 0) + 1) % 4;
+    ui.bcLastResult = null;
+    ui.bcInterim = '';
+    renderMain();
+  };
+  document.getElementById('bc-next-stage-btn')?.addEventListener('click', advanceBootcampStage);
+  document.getElementById('bc-advance-after-btn')?.addEventListener('click', advanceBootcampStage);
+  document.getElementById('bc-reset-btn')?.addEventListener('click', () => {
+    ui.bootcampStage = 0;
+    ui.bootcampListenIdx = (ui.bootcampListenIdx || 0) + 1;
+    ui.bcLastResult = null;
+    renderMain();
+  });
+  document.getElementById('bc-launch-call-btn')?.addEventListener('click', () => {
+    storage.recordActivity({ xp: 100, minutes: 5, spokenTurns: 2, score: 90, label: 'Completed Bootcamp 15p' });
+    openVoiceCallModal('ev');
+  });
+
+  // Days 7 -> 30 Extended Interactive Tools Handlers
+  document.getElementById('autocoach-launch-btn')?.addEventListener('click', () => {
+    const rx = buildAutoCoachPrescription(storage);
+    if (rx.plan.tab && rx.plan.tab !== 'conversation') {
+      switchTab(rx.plan.tab);
+      return;
+    }
+    if (rx.plan.mode) ui.convSubMode = rx.plan.mode;
+    if (rx.plan.feature) ui.activeUpgradeFeature = rx.plan.feature;
+    renderMain();
+  });
+
+  document.getElementById('ext-speed-auto-btn')?.addEventListener('click', () => {
+    const allDrills = getEffectiveListeningDrills();
+    const clip = allDrills[(ui.extIdx || 0) % allDrills.length];
+    if (!clip) return;
+    showToast('⏩ Đang phát 3 nấc tăng tốc', '1.0x → 1.15x → 1.25x liên tiếp!');
+    speechEngine.speak(clip.audioText, {
+      rate: 1.0,
+      onEnd: () => {
+        setTimeout(() => {
+          speechEngine.speak(clip.audioText, {
+            rate: 1.15,
+            onEnd: () => {
+              setTimeout(() => speechEngine.speak(clip.audioText, { rate: 1.25 }), 500);
+            },
+          });
+        }, 500);
+      },
+    });
+  });
+
+  document.getElementById('ext-podcast-play-btn')?.addEventListener('click', () => {
+    const pod = MINI_PODCAST_DIALOGUES[(ui.extIdx || 0) % MINI_PODCAST_DIALOGUES.length];
+    if (!pod?.lines?.length) return;
+    const playLine = (i) => {
+      if (i >= pod.lines.length) return;
+      const ln = pod.lines[i];
+      speechEngine.speak(ln.text, {
+        rate: 1.0,
+        voiceOffset: ln.voiceOffset,
+        onEnd: () => setTimeout(() => playLine(i + 1), 350),
+      });
+    };
+    playLine(0);
+  });
+
+  document.getElementById('ext-answer-call-btn')?.addEventListener('click', () => {
+    ui.surpriseAnswered = true;
+    const sc = SURPRISE_CALL_SCENARIOS[(ui.extIdx || 0) % SURPRISE_CALL_SCENARIOS.length];
+    playUnlockClick();
+    renderMain();
+    if (sc) setTimeout(() => speechEngine.speak(sc.urgentLineEn, { rate: 1.04 }), 180);
+  });
+
+  document.getElementById('ext-noise-play-btn')?.addEventListener('click', (e) => {
+    const txt = e.currentTarget.dataset.noiseText;
+    if (!txt) return;
+    const envs = ['airport', 'cafe', 'meeting'];
+    const env = envs[(ui.extIdx || 0) % envs.length];
+    ambienceEngine.start(env);
+    speechEngine.speak(txt, {
+      rate: 1.08,
+      voiceOffset: (ui.extIdx || 0) + 1,
+      onEnd: () => setTimeout(() => ambienceEngine.stop(), 400),
+      onError: () => ambienceEngine.stop(),
+    });
+  });
+
+  document.getElementById('ext-copy-email-btn')?.addEventListener('click', async () => {
+    if (!ui.extEmailDraft?.emailText) return;
+    try {
+      await navigator.clipboard.writeText(ui.extEmailDraft.emailText);
+      showToast('📋 Đã copy Email chuẩn Mỹ!', 'Anh dán vào Gmail/Outlook/WhatsApp gửi luôn nhé.');
+    } catch (_) {
+      showToast('Email đã sẵn sàng', 'Anh bôi đen copy đoạn Email bên dưới nhé.');
+    }
+  });
+
+  document.getElementById('ext-toggle-immersion-btn')?.addEventListener('click', () => {
+    const cur = Boolean(storage.getState().profile?.immersion100);
+    storage.updateProfile({ immersion100: !cur });
+    ui.classShowVi = cur;
+    ui.chatShowVi = cur;
+    showToast(!cur ? '🌎 Đã bật 100% English Immersion!' : 'Đã tắt Immersion — hiện lại dịch Việt');
+    renderMain();
+  });
+
+  document.getElementById('ext-next-btn')?.addEventListener('click', () => {
+    ui.extIdx = (ui.extIdx || 0) + 1;
+    ui.extFeedback = null;
+    ui.extQuizPicked = null;
+    ui.surpriseAnswered = false;
+    ui.extInterim = '';
+    renderMain();
+  });
+
+  const handleExtSpeakSubmit = (transcript) => {
+    const feat = ui.activeUpgradeFeature;
+    if (feat === 'voiceToEmail') {
+      ui.extEmailDraft = formatSpokenToExecutiveEmail(transcript);
+      ui.extInterim = '';
+      playPassFanfare();
+      showToast('📧 Đã soạn xong Email chuẩn Giám đốc Mỹ!');
+      renderMain();
+      return;
+    }
+    const wordCount = String(transcript || '').trim().split(/\s+/).filter(Boolean).length;
+    const ev = scoreOpenSpeech(transcript, []);
+    const score = feat === 'fluencyMarathon' ? Math.min(98, Math.max(ev.overall, 60 + wordCount)) : ev.overall;
+    ui.extFeedback = {
+      score,
+      title: score >= 80 ? '🎉 Nói rất mượt & tự tin chuẩn Mỹ!' : '👍 Rất tốt — nói dài thêm chút nữa sẽ càng tự nhiên!',
+      detail: `Anh nói (${wordCount} từ): "${transcript}"`,
+    };
+    ui.extInterim = '';
+    storage.recordActivity({ xp: 20, minutes: 1.5, spokenTurns: 1, score, label: `Upgrade ${feat}` });
+    if (score >= 80) playPassFanfare();
+    renderMain();
+  };
+
+  document.getElementById('ext-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('ext-text-input')?.value?.trim();
+    if (val) handleExtSpeakSubmit(val);
+  });
+
+  document.getElementById('ext-mic-btn')?.addEventListener('click', async () => {
+    if (ui.extListening) {
+      speechEngine.stopListening();
+      ui.extListening = false;
+      renderMain();
+      return;
+    }
+    ui.extListening = true;
+    ui.extInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('ext-waveform'),
+      onInterim: (txt) => {
+        ui.extInterim = txt;
+      },
+      onResult: ({ transcript }) => {
+        ui.extListening = false;
+        if (transcript) handleExtSpeakSubmit(transcript);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.extListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
 }
 
 // ==================== GLOBAL CLICK DELEGATION ====================
@@ -6190,6 +6506,50 @@ document.addEventListener('click', async (e) => {
   if (target.dataset.selectUpgrade) {
     stopDriveRadio();
     ui.activeUpgradeFeature = target.dataset.selectUpgrade;
+    ui.extFeedback = null;
+    ui.extQuizPicked = null;
+    ui.surpriseAnswered = false;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.upgradePhase !== undefined) {
+    ui.upgradePhaseFilter = Number(target.dataset.upgradePhase) || 1;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.bcStage !== undefined) {
+    ui.bootcampStage = Number(target.dataset.bcStage) || 0;
+    ui.bcLastResult = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.extQuizPick !== undefined) {
+    const pick = Number(target.dataset.extQuizPick);
+    ui.extQuizPicked = pick;
+    const feat = ui.activeUpgradeFeature;
+    const allDrills = getEffectiveListeningDrills();
+    const isQuiz = feat === 'numberTrap';
+    const item = isQuiz
+      ? NUMBER_TRAP_QUIZ[(ui.extIdx || 0) % NUMBER_TRAP_QUIZ.length]
+      : allDrills[(feat === 'finalMockTest' ? allDrills.length - 10 + ((ui.extIdx || 0) % 10) : ui.extIdx || 0) % allDrills.length];
+    const isCorrect = isQuiz ? pick === item.correct : Boolean(item?.intentOptions?.[pick]?.correct);
+    if (isCorrect) {
+      ui.extQuizScore = (ui.extQuizScore || 0) + 1;
+      playPassFanfare();
+    } else {
+      playFailTone();
+    }
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.setGlobalRate) {
+    const r = Number(target.dataset.setGlobalRate) || 1.0;
+    storage.updateProfile({ preferredSpeechRate: r });
+    showToast(`🎚 Đã đặt tốc độ giọng Cô Emma: ${r}x`, 'Áp dụng ngay trên toàn bộ ứng dụng!');
     renderMain();
     return;
   }
