@@ -5,6 +5,16 @@ import { ZH_LIVE_CLASSES } from './data/live-classes-zh.js';
 import { ZH_LISTENING_DRILLS } from './data/listening-drills-zh.js';
 import { ZH_SCENARIOS, ZH_REFLEX_PROMPTS } from './data/conversations-zh.js';
 import { ZH_GAME_STAGES } from './data/game-zh.js';
+import {
+  HSK3_ROADMAP_DAYS,
+  HSK3_ALL_VOCAB,
+  HSK3_PHONEME_DRILLS,
+  HSK3_LIVE_CLASSES,
+  HSK3_LISTENING_DRILLS,
+  HSK3_SCENARIOS,
+  HSK3_REFLEX_PROMPTS,
+  HSK3_GAME_STAGES,
+} from './data/hsk3-pack.js';
 import { zhSpeechEngine } from './engine/speech-zh.js';
 import { scoreMandarinSpeech } from './engine/scorer-zh.js';
 import { zhStorage } from './engine/storage-zh.js';
@@ -26,7 +36,16 @@ import { playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js
 const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
 
+function loadSavedHskLevel() {
+  try {
+    const saved = localStorage.getItem('huaspeak_hsk_level');
+    if (saved === 'hsk3' || saved === 'hsk4') return saved;
+  } catch (_) {}
+  return 'hsk3';
+}
+
 const ui = {
+  hskLevel: loadSavedHskLevel(), // 'hsk3' | 'hsk4'
   tab: 'conversation',
   convSubMode: 'classroom', // classroom | listening | scenarios | reflex | game
 
@@ -91,7 +110,7 @@ const ui = {
   gameLastRecordingUrl: null,
 
   // Luyện 4 thanh điệu
-  activeDrillId: ZH_PHONEME_DRILLS[0].id,
+  activeDrillId: '',
   activePhraseIdx: 0,
   customPhrase: '',
   studioListening: false,
@@ -115,6 +134,59 @@ const ui = {
   modalScore: null,
   modalRecordingUrl: null,
 };
+
+function isHsk3() {
+  return ui.hskLevel === 'hsk3';
+}
+function getHskTag() {
+  return isHsk3() ? 'HSK 3' : 'HSK 4';
+}
+function getActiveRoadmapDays() {
+  return isHsk3() ? HSK3_ROADMAP_DAYS : ZH_ROADMAP_DAYS;
+}
+function getActiveAllVocab() {
+  return isHsk3() ? HSK3_ALL_VOCAB : ZH_ALL_VOCAB;
+}
+function getActivePhonemeDrills() {
+  return isHsk3() ? HSK3_PHONEME_DRILLS : ZH_PHONEME_DRILLS;
+}
+function getActiveLiveClasses() {
+  return isHsk3() ? HSK3_LIVE_CLASSES : ZH_LIVE_CLASSES;
+}
+function getActiveListeningDrills() {
+  return isHsk3() ? HSK3_LISTENING_DRILLS : ZH_LISTENING_DRILLS;
+}
+function getActiveScenarios() {
+  return isHsk3() ? HSK3_SCENARIOS : ZH_SCENARIOS;
+}
+function getActiveReflexPrompts() {
+  return isHsk3() ? HSK3_REFLEX_PROMPTS : ZH_REFLEX_PROMPTS;
+}
+function getActiveGameStages() {
+  return isHsk3() ? HSK3_GAME_STAGES : ZH_GAME_STAGES;
+}
+function getDayDoneKey(dayNum) {
+  return isHsk3() ? `hsk3-${dayNum}` : dayNum;
+}
+
+function renderHskSwitcherBar() {
+  return `
+    <div class="auto-drop-banner" id="zh-hsk-level-bar" style="margin-bottom:14px;">
+      <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+        <strong style="font-size:13.5px; color:var(--navy-900);">
+          ${isHsk3() ? '📘 Đang học: Chương trình HSK 3 Tiêu chuẩn (20 bài · 100 từ · 5 lớp 1–1)' : '🎓 Đang học: Chương trình HSK 4 Trung cấp (28 ngày · 140 từ · 5 lớp 1–1)'}
+        </strong>
+        <span style="font-size:12px; color:var(--ink-secondary);">
+          ${isHsk3() ? 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 &amp; Bị động 被.' : 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài &amp; HSKK Trung cấp.'}
+        </span>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn ${isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="hsk3">📘 HSK 3 (20 bài)</button>
+        <button type="button" class="btn ${!isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="hsk4">🎓 HSK 4 (28 ngày)</button>
+      </div>
+    </div>
+  `;
+}
 
 const mainEl = document.getElementById('main-content');
 const toastContainer = document.getElementById('toast-container');
@@ -156,18 +228,32 @@ function updateChromeStats() {
   const dueEl = document.getElementById('nav-vocab-due');
   const mStreak = document.getElementById('mobile-streak-chip');
   const mXp = document.getElementById('mobile-xp-chip');
+  const brandName = document.getElementById('zh-brand-name');
+  const mobileBrand = document.getElementById('mobile-zh-brand');
+  const convLabel = document.getElementById('nav-conv-label');
+  const roadmapLabel = document.getElementById('nav-roadmap-label');
 
   const spoken = st.stats.todaySpokenTurns || 0;
   const goal = st.profile.dailySpokenGoal || 20;
   const pct = Math.min(100, Math.round((spoken / goal) * 100));
+  const activeVocab = getActiveAllVocab();
 
   if (streakEl) streakEl.textContent = `${st.stats.streak} ngày liên tiếp`;
   if (dailyEl) dailyEl.textContent = `${spoken} / ${goal} câu đã nói hôm nay`;
   if (barEl) barEl.style.width = `${pct}%`;
   if (voiceEl) voiceEl.textContent = zhSpeechEngine.getBestVoiceLabel();
-  if (dueEl) dueEl.textContent = String(zhStorage.getDueVocabIds(ZH_ALL_VOCAB).length);
+  if (dueEl) dueEl.textContent = String(zhStorage.getDueVocabIds(activeVocab).length);
   if (mStreak) mStreak.textContent = `🔥 ${st.stats.streak} ngày`;
   if (mXp) mXp.textContent = `🎙 ${spoken} câu`;
+
+  if (brandName) brandName.textContent = isHsk3() ? 'HuaSpeak HSK 3' : 'HuaSpeak HSK 4';
+  if (mobileBrand) mobileBrand.textContent = isHsk3() ? 'HuaSpeak HSK3' : 'HuaSpeak HSK4';
+  if (convLabel) convLabel.textContent = isHsk3() ? 'Giao tiếp HSK 3' : 'Giao tiếp HSK 4';
+  if (roadmapLabel) roadmapLabel.textContent = isHsk3() ? 'Lộ trình HSK 3 (20 bài)' : 'Lộ trình HSK 4 (28 ngày)';
+
+  document.querySelectorAll('#sidebar-hsk-switcher [data-set-hsk-level]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.setHskLevel === ui.hskLevel);
+  });
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.tab);
@@ -331,7 +417,8 @@ function renderCharMismatchFixes(wordResults = [], { dark = false } = {}) {
 
 // ==================== LỚP HỌC 1–1 TRỰC TUYẾN CÙNG CÔ LINH ====================
 function startLiveClass(classId) {
-  const cls = ZH_LIVE_CLASSES.find((c) => c.id === classId) || ZH_LIVE_CLASSES[0];
+  const classes = getActiveLiveClasses();
+  const cls = classes.find((c) => c.id === classId) || classes[0];
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening();
 
@@ -361,16 +448,18 @@ function startLiveClass(classId) {
 
 function renderClassroomLobby() {
   const st = zhStorage.getState();
+  const classes = getActiveLiveClasses();
   const completed = st.completedClasses || [];
-  const nextCls = ZH_LIVE_CLASSES.find((c) => !completed.includes(c.id)) || ZH_LIVE_CLASSES[0];
+  const completedInLevel = classes.filter((c) => completed.includes(c.id)).length;
+  const nextCls = classes.find((c) => !completed.includes(c.id)) || classes[0];
   const hasAi = Boolean(st.profile.geminiApiKey);
 
   return `
     <section class="hero-mission">
       <div style="display:flex; flex-direction:column; gap:14px;">
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <span class="chip chip-coral">🎓 Lớp 1–1 cùng Cô Linh (林老师)</span>
-          <span class="chip chip-navy">${completed.length} / ${ZH_LIVE_CLASSES.length} buổi đã học</span>
+          <span class="chip chip-coral">🎓 Lớp 1–1 ${getHskTag()} cùng Cô Linh (林老师)</span>
+          <span class="chip chip-navy">${completedInLevel} / ${classes.length} buổi đã học</span>
           ${hasAi ? '<span class="chip chip-good">🧠 Gia sư AI đang bật</span>' : ''}
         </div>
         <h2 style="font-size:23px; color:#fff; line-height:1.3;">
@@ -384,16 +473,16 @@ function renderClassroomLobby() {
             🎓 Vào lớp ngay: Buổi ${nextCls.number} →
           </button>
           <button type="button" class="btn btn-secondary" data-conv-mode="listening">
-            🎧 Tập Nghe → Trả lời (Bỏ chữ)
+            🎧 Tập Nghe ${getHskTag()} (Bỏ chữ)
           </button>
         </div>
       </div>
 
-      ${renderCoachStage({ badgeText: 'Cô Linh (林老师) · Sẵn sàng dạy 1–1' })}
+      ${renderCoachStage({ badgeText: `Cô Linh (林老师) · Sẵn sàng dạy 1–1 ${getHskTag()}` })}
     </section>
 
     <div class="scenario-grid">
-      ${ZH_LIVE_CLASSES.map((c) => {
+      ${classes.map((c) => {
         const isDone = completed.includes(c.id);
         return `
           <div class="scenario-card ${c.isOpenTutor ? 'featured' : ''}">
@@ -414,7 +503,7 @@ function renderClassroomLobby() {
 }
 
 function renderLiveClassroom() {
-  const cls = ZH_LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  const cls = getActiveLiveClasses().find((c) => c.id === ui.activeClassId);
   if (!cls) return renderClassroomLobby();
 
   const st = zhStorage.getState();
@@ -745,7 +834,7 @@ function renderLiveClassroom() {
 }
 
 async function handleLiveClassUserTurn(text, alternatives = null, recordingUrl = null, durationMs = 0) {
-  const cls = ZH_LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  const cls = getActiveLiveClasses().find((c) => c.id === ui.activeClassId);
   if (!cls || !String(text || '').trim()) return;
 
   const clean = String(text).trim();
@@ -855,7 +944,7 @@ async function handleLiveClassUserTurn(text, alternatives = null, recordingUrl =
 }
 
 function advanceLiveClassStep() {
-  const cls = ZH_LIVE_CLASSES.find((c) => c.id === ui.activeClassId);
+  const cls = getActiveLiveClasses().find((c) => c.id === ui.activeClassId);
   if (!cls) return;
   zhSpeechEngine.stopSpeaking();
 
@@ -903,8 +992,9 @@ function advanceLiveClassStep() {
 
 // ==================== LUYỆN NGHE → TRẢ LỜI (BỎ CHỮ) ====================
 function getActiveListeningList() {
-  if (ui.listenPack === 'all') return ZH_LISTENING_DRILLS;
-  return ZH_LISTENING_DRILLS.filter((d) => d.pack === ui.listenPack);
+  const all = getActiveListeningDrills();
+  if (ui.listenPack === 'all') return all;
+  return all.filter((d) => d.pack === ui.listenPack);
 }
 
 function goListeningDrill(delta) {
@@ -958,17 +1048,19 @@ function evaluateListeningReply(text, alternatives = null, recordingUrl = null, 
 }
 
 function renderBlindListeningView() {
+  const allDrills = getActiveListeningDrills();
   const list = getActiveListeningList();
-  const drill = list[ui.listenIdx % list.length] || ZH_LISTENING_DRILLS[0];
+  const drill = list[ui.listenIdx % list.length] || allDrills[0];
   const curNum = (ui.listenIdx % list.length) + 1;
   const revealedFull = ui.listenRevealLevel >= 2 || Boolean(ui.listenReplyResult);
+  const tag = getHskTag();
 
   return `
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">🎯 HSK 4 · Đời sống (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 HSK 4 · Công việc (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'trap' ? 'active' : ''}" data-listen-pack="trap">📝 Bẫy đề Nghe HSK 4 (5)</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${ZH_LISTENING_DRILLS.length})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">🎯 ${tag} · Đời sống (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 ${tag} · ${isHsk3() ? 'Học & Việc' : 'Công việc'} (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'trap' ? 'active' : ''}" data-listen-pack="trap">📝 Bẫy đề Nghe ${tag} (5)</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${allDrills.length})</button>
     </div>
 
     <section class="card" style="display:flex; flex-direction:column; gap:18px;">
@@ -1167,7 +1259,7 @@ function renderBlindListeningView() {
 
 // ==================== GỌI & NHẬP VAI 1–1 ====================
 function startScenario(scenarioId) {
-  const sc = ZH_SCENARIOS.find((s) => s.id === scenarioId);
+  const sc = getActiveScenarios().find((s) => s.id === scenarioId);
   if (!sc) return;
   zhSpeechEngine.stopSpeaking();
   ui.activeScenarioId = sc.id;
@@ -1225,7 +1317,7 @@ function generateFreeTalkReplyZh(userText) {
 function handleUserChatSubmit(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  const sc = ZH_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
+  const sc = getActiveScenarios().find((s) => s.id === ui.activeScenarioId);
   if (!sc) return;
 
   ui.chatInterim = '';
@@ -1267,7 +1359,7 @@ function handleUserChatSubmit(text) {
 }
 
 function renderActiveScenarioChat() {
-  const sc = ZH_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
+  const sc = getActiveScenarios().find((s) => s.id === ui.activeScenarioId);
   if (!sc) return '';
 
   const curHints = sc.isFreeTalk
@@ -1383,20 +1475,23 @@ function renderActiveScenarioChat() {
 
 // ==================== PHẢN XẠ 5 GIÂY ====================
 function getActiveReflexList() {
-  if (ui.reflexPack === 'all') return ZH_REFLEX_PROMPTS;
-  return ZH_REFLEX_PROMPTS.filter((p) => p.pack === ui.reflexPack);
+  const all = getActiveReflexPrompts();
+  if (ui.reflexPack === 'all') return all;
+  return all.filter((p) => p.pack === ui.reflexPack);
 }
 
 function renderReflexView() {
+  const allPrompts = getActiveReflexPrompts();
   const list = getActiveReflexList();
-  const prompt = list[ui.reflexIdx % list.length] || ZH_REFLEX_PROMPTS[0];
+  const prompt = list[ui.reflexIdx % list.length] || allPrompts[0];
+  const tag = getHskTag();
 
   return `
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.reflexPack === 'life' ? 'active' : ''}" data-reflex-pack="life">🎯 HSK 4A · Đời sống (5)</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'work' ? 'active' : ''}" data-reflex-pack="work">💼 HSK 4 · Công việc (5)</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'exam' ? 'active' : ''}" data-reflex-pack="exam">📝 HSK 4B & HSKK (5)</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'all' ? 'active' : ''}" data-reflex-pack="all">Tất cả (${ZH_REFLEX_PROMPTS.length})</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'life' ? 'active' : ''}" data-reflex-pack="life">🎯 ${isHsk3() ? 'HSK 3 · Đời sống (5)' : 'HSK 4A · Đời sống (5)'}</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'work' ? 'active' : ''}" data-reflex-pack="work">💼 ${tag} · ${isHsk3() ? 'Học & Việc' : 'Công việc'} (5)</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'exam' ? 'active' : ''}" data-reflex-pack="exam">📝 ${isHsk3() ? 'HSK 3 · Ngữ pháp & HSKK (5)' : 'HSK 4B & HSKK (5)'}</button>
+      <button type="button" class="drill-pill ${ui.reflexPack === 'all' ? 'active' : ''}" data-reflex-pack="all">Tất cả (${allPrompts.length})</button>
     </div>
 
     <section class="card" style="display:flex; flex-direction:column; gap:18px;">
@@ -1488,7 +1583,8 @@ function renderReflexView() {
 function renderGameView() {
   const st = zhStorage.getState();
   const g = st.game;
-  const stageObj = ZH_GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || ZH_GAME_STAGES[0];
+  const stages = getActiveGameStages();
+  const stageObj = stages.find((s) => s.stage === ui.gameStageNum) || stages[0];
   const totalStars = Object.values(g.stageStars || {}).reduce((a, b) => a + b, 0);
   const res = ui.gameLastResult;
 
@@ -1497,7 +1593,7 @@ function renderGameView() {
       <div class="game-hud">
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <span class="chip chip-coral">${esc(stageObj.arena)}</span>
-          <span class="chip chip-navy">⭐ ${totalStars} / ${ZH_GAME_STAGES.length * 3} sao</span>
+          <span class="chip chip-navy">⭐ ${totalStars} / ${stages.length * 3} sao</span>
           <span class="chip chip-good">🔥 Chuỗi đúng: ${g.combo || 0}</span>
         </div>
         <div class="hearts-row" title="Lượt thử trong màn">
@@ -1561,7 +1657,7 @@ function renderGameView() {
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 ${ui.gameLastRecordingUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-play-recording="${esc(ui.gameLastRecordingUrl)}">▶ Nghe giọng chị</button>` : ''}
                 ${
-                  res.passed && stageObj.stage < ZH_GAME_STAGES.length
+                  res.passed && stageObj.stage < stages.length
                     ? `<button type="button" class="btn btn-coral btn-sm" data-select-game-stage="${stageObj.stage + 1}">Màn ${stageObj.stage + 1} →</button>`
                     : ''
                 }
@@ -1574,9 +1670,9 @@ function renderGameView() {
       }
 
       <div>
-        <h3 style="font-size:15.5px; color:var(--navy-900); margin-bottom:10px;">🗺 Bản đồ 12 màn chinh phục Tiếng Trung</h3>
+        <h3 style="font-size:15.5px; color:var(--navy-900); margin-bottom:10px;">🗺 Bản đồ 12 màn chinh phục ${getHskTag()}</h3>
         <div class="stage-map-grid">
-          ${ZH_GAME_STAGES.map((s) => {
+          ${stages.map((s) => {
             const unlocked = s.stage <= (g.unlockedStage || 1);
             const stars = g.stageStars?.[s.stage] || 0;
             const active = s.stage === ui.gameStageNum;
@@ -1606,6 +1702,8 @@ function renderConversationView() {
   const st = zhStorage.getState();
   const spokenToday = st.stats.todaySpokenTurns || 0;
   const spokenGoal = st.profile.dailySpokenGoal || 20;
+  const scenarios = getActiveScenarios();
+  const tag = getHskTag();
 
   if (ui.activeScenarioId) {
     return renderActiveScenarioChat();
@@ -1619,7 +1717,7 @@ function renderConversationView() {
   } else if (ui.convSubMode === 'scenarios') {
     bodyHtml = `
       <div class="scenario-grid">
-        ${ZH_SCENARIOS.map((sc) => {
+        ${scenarios.map((sc) => {
           const done = st.completedScenarios.includes(sc.id);
           return `
             <div class="scenario-card ${sc.featured ? 'featured' : ''}">
@@ -1644,11 +1742,13 @@ function renderConversationView() {
   }
 
   return `
+    ${renderHskSwitcherBar()}
+
     <div class="page-header">
       <div>
-        <span class="eyebrow">Lộ trình Tiếng Trung Giản Thể HSK 4 (4A + 4B) · HSKK Trung cấp</span>
-        <h1>Học & Giao tiếp HSK 4 cùng Cô Linh (林老师)</h1>
-        <p class="page-sub">Luyện 1–1 trực tiếp với Cô Linh, <strong>tự động sửa lỗi chính tả & liên từ HSK 4 ngay khi nói</strong>, kết hợp luyện <strong>Nghe → Trả lời (Bỏ chữ)</strong> giải mã bẫy đề thi HSK 4.</p>
+        <span class="eyebrow">${isHsk3() ? 'Lộ trình Tiếng Trung Giản Thể HSK 3 Tiêu chuẩn (Bài 1–20) · HSKK Sơ-Trung cấp' : 'Lộ trình Tiếng Trung Giản Thể HSK 4 (4A + 4B) · HSKK Trung cấp'}</span>
+        <h1>Học &amp; Giao tiếp ${tag} cùng Cô Linh (林老师)</h1>
+        <p class="page-sub">Luyện 1–1 trực tiếp với Cô Linh, <strong>tự động sửa lỗi chính tả &amp; ngữ pháp ${tag} ngay khi nói</strong>, kết hợp luyện <strong>Nghe → Trả lời (Bỏ chữ)</strong> giải mã bẫy đề thi ${tag}.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button type="button" class="btn btn-secondary btn-sm" id="toggle-global-pinyin-btn">
@@ -1660,19 +1760,19 @@ function renderConversationView() {
 
     <div class="speaking-mode-bar" role="tablist">
       <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
-        🎓 Lớp HSK 4 (1–1)
+        🎓 Lớp ${tag} (1–1)
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
-        🎧 Nghe HSK 4 (Bỏ chữ)
+        🎧 Nghe ${tag} (Bỏ chữ)
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
-        📞 Nhập vai HSK 4 (${ZH_SCENARIOS.length})
+        📞 Nhập vai ${tag} (${scenarios.length})
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
         ⚡ Phản xạ HSKK
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
-        🎮 Game HSK 4
+        🎮 Game ${tag}
       </button>
     </div>
 
@@ -1680,25 +1780,36 @@ function renderConversationView() {
   `;
 }
 
-// ==================== TAB 2: LỘ TRÌNH 28 NGÀY CHUẨN HSK 4 ====================
+// ==================== TAB 2: LỘ TRÌNH CHUẨN HSK 3 (20 BÀI) & HSK 4 (28 NGÀY) ====================
 function renderRoadmapView() {
   const st = zhStorage.getState();
   const completed = st.completedDays || [];
-  const weeks = [
-    { num: 1, title: 'Tuần 1 (HSK 4A · Bài 1–6) · Tình cảm, Giao tiếp, Phỏng vấn & Tiêu dùng', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 1) },
-    { num: 2, title: 'Tuần 2 (HSK 4A · Bài 7–12) · Công việc, Áp lực, Sức khỏe & Du lịch', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 2) },
-    { num: 3, title: 'Tuần 3 (HSK 4B · Trọng tâm Ngữ pháp) · Cặp liên từ, Câu chữ 把 & Trình bày quan điểm', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 3) },
-    { num: 4, title: 'Tuần 4 (HSK 4B · Bài 16–20 & Ôn thi) · Văn hóa, Xã hội, Đối tác & Chinh phục HSK 4', days: ZH_ROADMAP_DAYS.filter((d) => d.week === 4) },
-  ];
+  const days = getActiveRoadmapDays();
+  const doneInLevel = days.filter((d) => completed.includes(getDayDoneKey(d.day))).length;
+  const weeks = isHsk3()
+    ? [
+        { num: 1, title: 'Tuần 1 (HSK 3 · Bài 1–5) · Kế hoạch, Bổ ngữ kết quả/xu hướng & Sức khỏe', days: days.filter((d) => d.week === 1) },
+        { num: 2, title: 'Tuần 2 (HSK 3 · Bài 6–10) · Bổ ngữ khả năng, Thời gian & Câu so sánh (比 / 一样)', days: days.filter((d) => d.week === 2) },
+        { num: 3, title: 'Tuần 3 (HSK 3 · Bài 11–15) · Làm chủ Câu chữ 把, Thói quen & 除了...以外', days: days.filter((d) => d.week === 3) },
+        { num: 4, title: 'Tuần 4 (HSK 3 · Bài 16–20) · Nếu...thì, Câu bị động 被 & Chinh phục HSK 3', days: days.filter((d) => d.week === 4) },
+      ]
+    : [
+        { num: 1, title: 'Tuần 1 (HSK 4A · Bài 1–6) · Tình cảm, Giao tiếp, Phỏng vấn & Tiêu dùng', days: days.filter((d) => d.week === 1) },
+        { num: 2, title: 'Tuần 2 (HSK 4A · Bài 7–12) · Công việc, Áp lực, Sức khỏe & Du lịch', days: days.filter((d) => d.week === 2) },
+        { num: 3, title: 'Tuần 3 (HSK 4B · Trọng tâm Ngữ pháp) · Cặp liên từ, Câu chữ 把 & Trình bày quan điểm', days: days.filter((d) => d.week === 3) },
+        { num: 4, title: 'Tuần 4 (HSK 4B · Bài 16–20 & Ôn thi) · Văn hóa, Xã hội, Đối tác & Chinh phục HSK 4', days: days.filter((d) => d.week === 4) },
+      ];
 
   return `
+    ${renderHskSwitcherBar()}
+
     <div class="page-header">
       <div>
-        <span class="eyebrow">Lộ trình 28 ngày chuẩn HSK 4 (4A + 4B) · 140 từ cốt lõi + 28 cấu trúc ngữ pháp</span>
-        <h1>Chinh phục HSK 4 mỗi ngày 15 phút cùng Cô Linh</h1>
-        <p class="page-sub">Mỗi ngày học trọn 5 từ vựng trọng tâm HSK 4, 1 cấu trúc ngữ pháp/liên từ và 1 câu thực chiến chấm điểm từng chữ Hán.</p>
+        <span class="eyebrow">${isHsk3() ? 'Lộ trình 20 bài chuẩn giáo trình HSK 3 · 100 từ cốt lõi + 20 cấu trúc ngữ pháp' : 'Lộ trình 28 ngày chuẩn HSK 4 (4A + 4B) · 140 từ cốt lõi + 28 cấu trúc ngữ pháp'}</span>
+        <h1>Chinh phục ${getHskTag()} mỗi ngày 15 phút cùng Cô Linh</h1>
+        <p class="page-sub">Mỗi ngày học trọn 5 từ vựng trọng tâm ${getHskTag()}, 1 cấu trúc ngữ pháp và 1 câu thực chiến chấm điểm từng chữ Hán.</p>
       </div>
-      <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${completed.length} / ${ZH_ROADMAP_DAYS.length} ngày</span>
+      <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} ${isHsk3() ? 'bài' : 'ngày'}</span>
     </div>
 
     ${weeks
@@ -1709,12 +1820,12 @@ function renderRoadmapView() {
         <div class="days-grid">
           ${w.days
             .map((d) => {
-              const isDone = completed.includes(d.day);
+              const isDone = completed.includes(getDayDoneKey(d.day));
               return `
                 <button type="button" class="day-card ${isDone ? 'completed' : ''}" data-open-day="${d.day}">
                   <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
-                    <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">Ngày ${d.day}</span>
-                    <span class="chip chip-coral zh-hanzi" style="font-size:11px; max-width:140px; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || 'HSK 4')}</span>
+                    <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}</span>
+                    <span class="chip chip-coral zh-hanzi" style="font-size:11px; max-width:140px; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || getHskTag())}</span>
                   </div>
                   <strong style="font-size:14px; color:var(--navy-900); margin-top:4px;">${esc(d.title)}</strong>
                   <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
@@ -1733,23 +1844,26 @@ function renderRoadmapView() {
 
 // ==================== TAB 3: LUYỆN 4 THANH ĐIỆU & PHÁT ÂM ====================
 function renderPronunciationView() {
-  const drill = ZH_PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || ZH_PHONEME_DRILLS[0];
+  const drills = getActivePhonemeDrills();
+  const drill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
   const phrase = drill.phrases[ui.activePhraseIdx % drill.phrases.length] || drill.phrases[0];
   const activeText = ui.customPhrase.trim() || phrase.hanzi;
   const activePinyin = ui.customPhrase.trim() ? '' : phrase.pinyin;
   const activeVi = ui.customPhrase.trim() ? 'Câu tiếng Trung chị tự nhập để luyện đọc' : phrase.vi;
 
   return `
+    ${renderHskSwitcherBar()}
+
     <div class="page-header">
       <div>
-        <span class="eyebrow">Phòng thu Luyện 4 Thanh điệu & Phát âm Chuẩn Bắc Kinh</span>
+        <span class="eyebrow">Phòng thu Luyện 4 Thanh điệu &amp; Phát âm Chuẩn Bắc Kinh (${getHskTag()})</span>
         <h1>Luyện phát âm Tiếng Trung từng chữ Hán</h1>
         <p class="page-sub">Chọn nhóm âm dễ nhầm với người Việt, nghe tốc độ thường hoặc chậm rồi bấm Micro để chấm từng chữ Hán xanh – vàng – đỏ.</p>
       </div>
     </div>
 
     <div class="drill-tabs">
-      ${ZH_PHONEME_DRILLS.map(
+      ${drills.map(
         (d) => `
         <button type="button" class="drill-pill ${d.id === drill.id ? 'active' : ''}" data-select-drill="${esc(d.id)}">
           ${esc(d.symbol)} · ${esc(d.name)}
@@ -1841,26 +1955,36 @@ function renderPronunciationView() {
 
 // ==================== TAB 4: TỪ VỰNG MỖI NGÀY (SRS) ====================
 function getFilteredVocab() {
-  const dueIds = new Set(zhStorage.getDueVocabIds(ZH_ALL_VOCAB));
+  const allVocab = getActiveAllVocab();
+  const dueIds = new Set(zhStorage.getDueVocabIds(allVocab));
   if (ui.vocabFilter === 'due') {
-    const due = ZH_ALL_VOCAB.filter((w) => dueIds.has(w.id));
-    return due.length ? due : ZH_ALL_VOCAB;
+    const due = allVocab.filter((w) => dueIds.has(w.id));
+    return due.length ? due : allVocab;
   }
-  if (ui.vocabFilter === 'all') return ZH_ALL_VOCAB;
-  return ZH_ALL_VOCAB.filter((w) => w.category === ui.vocabFilter);
+  if (ui.vocabFilter === 'all') return allVocab;
+  const filtered = allVocab.filter((w) => w.category === ui.vocabFilter);
+  return filtered.length ? filtered : allVocab;
 }
 
 function renderVocabView() {
+  const allVocab = getActiveAllVocab();
   const list = getFilteredVocab();
-  const word = list[ui.vocabCardIdx % list.length] || ZH_ALL_VOCAB[0];
-  const dueCount = zhStorage.getDueVocabIds(ZH_ALL_VOCAB).length;
-  const masteredCount = Object.values(zhStorage.getState().vocabSRS || {}).filter((v) => v.mastered).length;
+  const word = list[ui.vocabCardIdx % list.length] || allVocab[0];
+  const dueCount = zhStorage.getDueVocabIds(allVocab).length;
+  const allIds = new Set(allVocab.map((w) => w.id));
+  const masteredCount = Object.entries(zhStorage.getState().vocabSRS || {}).filter(
+    ([id, v]) => allIds.has(id) && v.mastered
+  ).length;
+  const prefix = isHsk3() ? 'hsk3' : 'hsk4';
+  const tag = getHskTag();
 
   return `
+    ${renderHskSwitcherBar()}
+
     <div class="page-header">
       <div>
-        <span class="eyebrow">Thẻ nhớ thông minh SRS · 140 từ Tiếng Trung Giản Thể</span>
-        <h1>Học từ vựng kèm Pinyin & Phát âm chuẩn</h1>
+        <span class="eyebrow">Thẻ nhớ thông minh SRS · ${allVocab.length} từ cốt lõi ${tag} (Tiếng Trung Giản Thể)</span>
+        <h1>Học từ vựng ${tag} kèm Pinyin &amp; Phát âm chuẩn</h1>
         <p class="page-sub">Bấm lật thẻ xem nghĩa và ví dụ thực tế, bấm Micro đọc thử rồi chọn mức độ ghi nhớ để hệ thống nhắc ôn đúng lúc.</p>
       </div>
       <div style="display:flex; gap:8px;">
@@ -1871,16 +1995,16 @@ function renderVocabView() {
 
     <div class="drill-tabs">
       <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">🔥 Cần ôn hôm nay (${dueCount})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-life' ? 'active' : ''}" data-vocab-filter="hsk4-life">🎯 HSK 4 Đời sống & Du lịch</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-work' ? 'active' : ''}" data-vocab-filter="hsk4-work">💼 HSK 4 Công việc & Đối tác</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-grammar' ? 'active' : ''}" data-vocab-filter="hsk4-grammar">🔗 HSK 4 Liên từ & Ngữ pháp</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'hsk4-exam' ? 'active' : ''}" data-vocab-filter="hsk4-exam">📝 HSK 4 Ôn thi & Xã hội</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${ZH_ALL_VOCAB.length})</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-life` ? 'active' : ''}" data-vocab-filter="${prefix}-life">🎯 ${tag} Đời sống &amp; Du lịch</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-work` ? 'active' : ''}" data-vocab-filter="${prefix}-work">💼 ${tag} ${isHsk3() ? 'Học tập &amp; Công sở' : 'Công việc &amp; Đối tác'}</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-grammar` ? 'active' : ''}" data-vocab-filter="${prefix}-grammar">🔗 ${tag} ${isHsk3() ? 'Bổ ngữ &amp; 把/比' : 'Liên từ &amp; Ngữ pháp'}</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-exam` ? 'active' : ''}" data-vocab-filter="${prefix}-exam">📝 ${tag} ${isHsk3() ? 'Bị động 被 &amp; Ôn thi' : 'Ôn thi &amp; Xã hội'}</button>
+      <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${allVocab.length})</button>
     </div>
 
     <div class="flashcard-stage">
       <section class="card flashcard-front" style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:14px; padding:30px 24px;">
-        <span class="chip chip-navy">Thẻ ${(ui.vocabCardIdx % list.length) + 1} / ${list.length} · Ngày ${word.day}</span>
+        <span class="chip chip-navy">Thẻ ${(ui.vocabCardIdx % list.length) + 1} / ${list.length} · ${isHsk3() ? `Bài ${word.day}` : `Ngày ${word.day}`}</span>
         <div class="flashcard-word">${esc(word.hanzi)}</div>
         <div class="zh-pinyin" style="font-size:18px;">${esc(word.pinyin)}</div>
 
@@ -2074,7 +2198,7 @@ function closeLessonModal() {
 }
 
 function renderLessonModal() {
-  const dayObj = ZH_ROADMAP_DAYS.find((d) => d.day === ui.modalDayNum);
+  const dayObj = getActiveRoadmapDays().find((d) => d.day === ui.modalDayNum);
   if (!dayObj) return;
 
   const eyebrow = document.getElementById('lesson-modal-eyebrow');
@@ -2082,7 +2206,7 @@ function renderLessonModal() {
   const stepper = document.getElementById('lesson-stepper');
   const body = document.getElementById('lesson-modal-body');
 
-  if (eyebrow) eyebrow.textContent = `Ngày ${dayObj.day} · Tuần ${dayObj.week}`;
+  if (eyebrow) eyebrow.textContent = `${getHskTag()} · ${isHsk3() ? `Bài ${dayObj.day}` : `Ngày ${dayObj.day}`} · Tuần ${dayObj.week}`;
   if (title) title.textContent = dayObj.title;
 
   const steps = ['1. 5 Từ vựng hôm nay', '2. Luyện đọc câu chuẩn', '3. Hoàn thành ngày'];
@@ -2207,7 +2331,7 @@ function renderLessonModal() {
   });
 
   document.getElementById('modal-finish-btn')?.addEventListener('click', () => {
-    zhStorage.markDayComplete(dayObj.day, ui.modalScore?.overall || 86);
+    zhStorage.markDayComplete(getDayDoneKey(dayObj.day), ui.modalScore?.overall || 86);
     playPassFanfare();
     ui.modalStep = 2;
     renderLessonModal();
@@ -2508,9 +2632,10 @@ function bindViewHandlers() {
 
   // Game Nói chuẩn qua màn
   const gradeGame = (txt, alts = null, recUrl = null) => {
-    const stageObj = ZH_GAME_STAGES.find((s) => s.stage === ui.gameStageNum) || ZH_GAME_STAGES[0];
+    const stages = getActiveGameStages();
+    const stageObj = stages.find((s) => s.stage === ui.gameStageNum) || stages[0];
     const scored = scoreMandarinSpeech(stageObj.targetText, alts || [{ transcript: txt, confidence: 0.92 }], stageObj.targetPinyin);
-    const attempt = zhStorage.recordGameAttempt(stageObj.stage, scored.overall, stageObj.passThreshold, ZH_GAME_STAGES.length);
+    const attempt = zhStorage.recordGameAttempt(stageObj.stage, scored.overall, stageObj.passThreshold, stages.length);
     if (scored.weakWords.length) zhStorage.recordWeakWords(scored.weakWords);
     if (attempt.passed) {
       playPassFanfare();
@@ -2575,7 +2700,8 @@ function bindViewHandlers() {
       renderMain();
       return;
     }
-    const drill = ZH_PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || ZH_PHONEME_DRILLS[0];
+    const drills = getActivePhonemeDrills();
+    const drill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
     const phrase = drill.phrases[ui.activePhraseIdx % drill.phrases.length] || drill.phrases[0];
     const targetText = ui.customPhrase.trim() || phrase.hanzi;
     const targetPy = ui.customPhrase.trim() ? '' : phrase.pinyin;
@@ -2748,15 +2874,54 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (target.dataset.setHskLevel) {
+    const nextLv = target.dataset.setHskLevel === 'hsk4' ? 'hsk4' : 'hsk3';
+    if (nextLv !== ui.hskLevel) {
+      zhSpeechEngine.stopSpeaking();
+      zhSpeechEngine.stopListening();
+      ui.hskLevel = nextLv;
+      try {
+        localStorage.setItem('huaspeak_hsk_level', nextLv);
+      } catch (_) {}
+      // Reset active sub-views cleanly when switching HSK 3 <-> HSK 4
+      ui.activeClassId = null;
+      ui.activeScenarioId = null;
+      ui.listenIdx = 0;
+      ui.listenRevealLevel = 0;
+      ui.listenPickedIntent = null;
+      ui.listenReplyResult = null;
+      ui.listenCorrection = null;
+      ui.reflexIdx = 0;
+      ui.reflexResult = null;
+      ui.reflexCorrection = null;
+      ui.gameStageNum = 1;
+      ui.gameLastResult = null;
+      ui.activeDrillId = '';
+      ui.activePhraseIdx = 0;
+      ui.vocabFilter = 'due';
+      ui.vocabCardIdx = 0;
+      ui.vocabFlipped = false;
+      renderMain();
+      showToast(
+        nextLv === 'hsk3' ? '📘 Đã chuyển sang HSK 3 Tiêu chuẩn!' : '🎓 Đã chuyển sang HSK 4 Trung cấp!',
+        nextLv === 'hsk3'
+          ? '20 bài lộ trình · 100 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 3.'
+          : '28 ngày lộ trình · 140 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 4.'
+      );
+    }
+    return;
+  }
+
   if (target.dataset.convMode) {
     zhSpeechEngine.stopSpeaking();
     zhSpeechEngine.stopListening();
     ui.convSubMode = target.dataset.convMode;
     ui.activeScenarioId = null;
     if (ui.convSubMode !== 'classroom') ui.activeClassId = null;
+    const stages = getActiveGameStages();
     if (ui.convSubMode === 'game') {
       const unlocked = zhStorage.getState().game?.unlockedStage || 1;
-      ui.gameStageNum = Math.min(ZH_GAME_STAGES.length, unlocked);
+      ui.gameStageNum = Math.min(stages.length, unlocked);
       ui.gameLastResult = null;
       ui.gameHearts = 3;
     }
@@ -2770,7 +2935,7 @@ document.addEventListener('click', (e) => {
       const p = list[ui.reflexIdx % list.length];
       if (p) setTimeout(() => zhSpeechEngine.speak(p.coachAsk), 220);
     } else if (ui.convSubMode === 'game') {
-      const s = ZH_GAME_STAGES.find((x) => x.stage === ui.gameStageNum);
+      const s = stages.find((x) => x.stage === ui.gameStageNum);
       if (s) setTimeout(() => zhSpeechEngine.speak(s.targetText), 240);
     }
     return;
@@ -2841,7 +3006,7 @@ document.addEventListener('click', (e) => {
       ui.gameHearts = 3;
       ui.gameInterim = '';
       renderMain();
-      const s = ZH_GAME_STAGES.find((x) => x.stage === num);
+      const s = getActiveGameStages().find((x) => x.stage === num);
       if (s) setTimeout(() => zhSpeechEngine.speak(s.targetText), 200);
     }
     return;

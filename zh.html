@@ -3,12 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>HuaSpeak HSK 4 · 华语四级 — Lộ trình HSK 4 & Giao tiếp Tiếng Trung Giản Thể</title>
+  <title>HuaSpeak HSK 3 &amp; 4 · 华语三级/四级 — Lộ trình HSK 3 → HSK 4 &amp; Giao tiếp Tiếng Trung</title>
   <meta
     name="description"
-    content="Trang học Tiếng Trung Giản Thể theo lộ trình HSK 4 (4A + 4B & HSKK Trung cấp): 140 từ vựng cốt lõi HSK 4, 28 cấu trúc ngữ pháp, lớp 1–1 cùng Cô Linh, luyện nghe bỏ chữ giải mã bẫy đề HSK 4 và tự động sửa lỗi chính tả khi nói."
+    content="Trang học Tiếng Trung Giản Thể chuẩn HSK 3 (20 bài · 100 từ cốt lõi) & HSK 4 (28 ngày · 140 từ cốt lõi): lớp 1–1 cùng Cô Linh, luyện nghe bỏ chữ giải mã bẫy đề HSK 3–4 và tự động sửa lỗi chính tả khi nói."
   />
   <meta name="theme-color" content="#143D36" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="HuaSpeak HSK 3-4" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon-zh.svg" />
   <link rel="apple-touch-icon" href="./assets/coach-lin.jpg" />
   <link rel="manifest" href="./manifest-zh.json" />
@@ -25,12 +29,12 @@
 <body class="theme-zh">
   <div id="app-shell" class="app-shell">
     <!-- Thanh điều hướng Máy tính -->
-    <aside class="sidebar" aria-label="Điều hướng Tiếng Trung HSK 4">
+    <aside class="sidebar" aria-label="Điều hướng Tiếng Trung HSK 3 &amp; HSK 4">
       <div class="sidebar-brand">
-        <img src="./assets/icon-zh.svg" alt="Biểu tượng HuaSpeak HSK 4" class="brand-logo" width="40" height="40" />
+        <img src="./assets/icon-zh.svg" alt="Biểu tượng HuaSpeak HSK 3 &amp; 4" class="brand-logo" width="40" height="40" />
         <div class="brand-copy">
-          <span class="brand-name">HuaSpeak HSK4</span>
-          <span class="brand-tag">Lộ trình Tiếng Trung HSK 4</span>
+          <span class="brand-name" id="zh-brand-name">HuaSpeak HSK 3</span>
+          <span class="brand-tag" id="zh-brand-tag">Lộ trình HSK 3 &amp; HSK 4</span>
         </div>
       </div>
 
@@ -40,18 +44,24 @@
         <a href="./zh.html" class="lang-switch-btn active" id="switch-to-zh" aria-current="page">🇨🇳 Tiếng Trung</a>
       </div>
 
+      <!-- Chuyển cấp độ đào tạo: HSK 3 <-> HSK 4 -->
+      <div class="lang-switcher" id="sidebar-hsk-switcher" role="group" aria-label="Chọn cấp độ HSK" style="margin-top:-6px;">
+        <button type="button" class="lang-switch-btn active" data-set-hsk-level="hsk3" id="sidebar-hsk3-btn">📘 HSK 3</button>
+        <button type="button" class="lang-switch-btn" data-set-hsk-level="hsk4" id="sidebar-hsk4-btn">🎓 HSK 4</button>
+      </div>
+
       <nav class="nav-list" id="desktop-nav">
         <button class="nav-item active" data-tab="conversation" id="nav-conversation">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </span>
-          <span>Giao tiếp HSK 4</span>
+          <span id="nav-conv-label">Giao tiếp HSK 3</span>
         </button>
         <button class="nav-item" data-tab="roadmap" id="nav-roadmap">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
           </span>
-          <span>Lộ trình HSK 4 (28 ngày)</span>
+          <span id="nav-roadmap-label">Lộ trình HSK 3 (20 bài)</span>
         </button>
         <button class="nav-item" data-tab="pronunciation" id="nav-pronunciation">
           <span class="nav-icon" aria-hidden="true">
@@ -101,7 +111,7 @@
       <header class="mobile-header">
         <div class="mobile-brand">
           <img src="./assets/icon-zh.svg" alt="HuaSpeak Tiếng Trung" width="32" height="32" />
-          <span>HuaSpeak 中文</span>
+          <span id="mobile-zh-brand">HuaSpeak HSK3</span>
         </div>
         <div class="mobile-meta">
           <a href="./index.html" class="lang-mobile-pill" title="Chuyển sang trang Tiếng Anh">🇺🇸 Anh</a>
