@@ -1,9 +1,51 @@
 // HuaSpeak Daily — Động cơ Giọng đọc & Nhận diện Tiếng Trung Phổ Thông (zh-CN)
 // Ưu tiên giọng Neural / HD tiếng Trung chuẩn Bắc Kinh + tùy chọn OpenAI TTS siêu tự nhiên
 
-const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+const SpeechRecognitionAPI =
+  typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition || null : null;
 
 const ROBOTIC_BLOCKLIST = ['espeak', 'festival', 'flite', 'mbrola', 'pico', 'kal', 'cmu'];
+
+export function splitMandarinClauses(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  const raw = clean
+    .split(/(?<=[。！？；…，])/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!raw.length) return [clean];
+
+  // Gộp các mảnh ngắn (<=4 ký tự kết thúc bằng dấu phẩy) vào vế kế tiếp để tránh ngắt cụt lủn
+  const merged = [];
+  for (const part of raw) {
+    if (merged.length && merged[merged.length - 1].length <= 4 && merged[merged.length - 1].endsWith('，')) {
+      merged[merged.length - 1] += part;
+    } else {
+      merged.push(part);
+    }
+  }
+  return merged;
+}
+
+export function computeMandarinProsody(chunk, baseRate = 0.96) {
+  let rate = Math.min(1.22, Math.max(0.65, Number(baseRate) || 0.96));
+  let pitch = 1.02;
+
+  if (/哈哈|哇|太好了|天哪|绝了|太棒|超|！/u.test(chunk)) {
+    pitch = 1.06;
+    rate = Math.min(1.22, rate * 1.03);
+  } else if (/[？?]$|吗[？?]?$|呢[？?]?$|呀[？?]?$/u.test(chunk)) {
+    pitch = 1.05;
+  } else if (/辛苦|累|慢慢|别担心|没关系|哎呀/u.test(chunk)) {
+    pitch = 0.99;
+    rate = Math.max(0.68, rate * 0.96);
+  }
+
+  return {
+    rate: Number(rate.toFixed(2)),
+    pitch: Number(pitch.toFixed(2)),
+  };
+}
 
 function rankMandarinVoice(voice) {
   const name = (voice.name || '').toLowerCase();
@@ -57,7 +99,7 @@ class ChineseSpeechEngine {
     this.listeners = new Set();
 
     this.loadVoices();
-    if ('speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = () => this.loadVoices();
     }
   }
@@ -90,7 +132,7 @@ class ChineseSpeechEngine {
   }
 
   loadVoices(silent = false) {
-    if (!('speechSynthesis' in window)) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const all = window.speechSynthesis.getVoices() || [];
     const ranked = all
       .map((v) => ({ voice: v, score: rankMandarinVoice(v) }))
@@ -204,10 +246,13 @@ class ChineseSpeechEngine {
 
     this.stopSpeaking();
     const rate = options.rate !== undefined ? options.rate : this.speechRate;
+    const onEnd = typeof options.onEnd === 'function' ? options.onEnd : null;
 
     if (this.openaiApiKey) {
       try {
-        return await this.speakWithOpenAI(clean, rate);
+        const ok = await this.speakWithOpenAI(clean, rate);
+        if (ok && onEnd) onEnd();
+        return ok;
       } catch {
         // fallback xuống giọng trình duyệt zh-CN
       }
@@ -215,26 +260,27 @@ class ChineseSpeechEngine {
 
     if (!('speechSynthesis' in window)) return false;
 
-    // Tách theo dấu câu tiếng Trung để ngắt nghỉ tự nhiên như người bản xứ
-    const segments = clean
-      .split(/(?<=[。！？；，])/u)
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const chunks = segments.length ? segments : [clean];
+    const chunks = splitMandarinClauses(clean);
     const voice = this.getSelectedVoice();
 
     this.isSpeaking = true;
     this.emit();
+    let completedNaturally = true;
 
     for (let i = 0; i < chunks.length; i++) {
-      if (!this.isSpeaking) break;
+      if (!this.isSpeaking) {
+        completedNaturally = false;
+        break;
+      }
+      const chunk = chunks[i];
+      const prosody = computeMandarinProsody(chunk, rate);
+
       await new Promise((resolve) => {
-        const utt = new SpeechSynthesisUtterance(chunks[i]);
+        const utt = new SpeechSynthesisUtterance(chunk);
         utt.lang = 'zh-CN';
         if (voice) utt.voice = voice;
-        utt.rate = Math.min(1.25, Math.max(0.62, rate));
-        utt.pitch = 1.02;
+        utt.rate = prosody.rate;
+        utt.pitch = prosody.pitch;
 
         let settled = false;
         const done = () => {
@@ -245,17 +291,22 @@ class ChineseSpeechEngine {
 
         utt.onend = done;
         utt.onerror = done;
-        setTimeout(done, Math.max(4500, chunks[i].length * 420));
+        setTimeout(done, Math.max(4500, chunk.length * 420));
         window.speechSynthesis.speak(utt);
       });
 
       if (i < chunks.length - 1 && this.isSpeaking) {
-        await new Promise((r) => setTimeout(r, 110));
+        const pauseMs = /[。！？；…]$/.test(chunk) ? 145 : 85;
+        await new Promise((r) => setTimeout(r, pauseMs));
       }
     }
 
+    const wasStillActive = this.isSpeaking;
     this.isSpeaking = false;
     this.emit();
+    if (completedNaturally && wasStillActive && onEnd) {
+      onEnd();
+    }
     return true;
   }
 

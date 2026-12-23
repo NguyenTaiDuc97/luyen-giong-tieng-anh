@@ -3542,6 +3542,7 @@ function renderConversationView() {
             `;
           })
           .join('')}
+        ${ui.chatThinking ? `<div class="chat-bubble coach"><div class="chat-text-vi">⏳ Coach Emma đang nghĩ câu đáp tự nhiên như người thật...</div></div>` : ''}
       </div>
 
       ${
@@ -3590,6 +3591,28 @@ function renderConversationView() {
               submitLabel: 'Gửi →',
               compact: true,
             })}
+          `
+      }
+
+      ${
+        st.profile.geminiApiKey
+          ? `<div class="inline-ai-active-pill">✨ AI Người thật (Gemini): ĐANG BẬT · Emma ứng biến 100% theo ý anh nói</div>`
+          : `
+            <details class="inline-ai-bar" id="chat-inline-ai-bar">
+              <summary class="inline-ai-bar-summary">
+                <span>✨ Bật AI Nói như người thật 100% (Miễn phí · 15 giây)</span>
+                <span style="font-size:11.5px; color:var(--ink-muted);">Mở cài nhanh ▾</span>
+              </summary>
+              <div class="inline-ai-bar-body">
+                <span>Hiện Emma đang chạy bộ não Offline thông minh. Muốn Emma <strong>ứng biến vô hạn như người Mỹ thật</strong> mọi chủ đề anh nói, chỉ cần dán 1 mã Gemini miễn phí:</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Lấy mã miễn phí (15s) ↗</a>
+                  <input type="password" id="chat-inline-gemini-input" class="text-input" style="flex:1; min-width:160px; padding:7px 10px; font-size:13px;" placeholder="Dán mã AIza... vào đây" />
+                  <button type="button" class="btn btn-coral btn-sm" id="chat-inline-gemini-save">Lưu & Bật AI</button>
+                </div>
+                <span style="font-size:11.5px; color:var(--ink-muted);">🎙 Mẹo giọng siêu thật: Dùng Edge (giọng <em>Aria/Ava Natural</em>) hoặc tải giọng <em>Ava Enhanced</em> trong Cài đặt iPhone.</span>
+              </div>
+            </details>
           `
       }
     </section>
@@ -4414,7 +4437,7 @@ function startScenario(scenarioId) {
   speakCoachTurnAndAutoListen(firstTurn.coach, sc.id);
 }
 
-function handleUserChatSubmit(rawText) {
+async function handleUserChatSubmit(rawText) {
   const text = String(rawText || '').trim();
   if (!text || ui.chatFinished) return;
 
@@ -4433,21 +4456,59 @@ function handleUserChatSubmit(rawText) {
   });
 
   if (sc.mode === 'freetalk') {
-    const reply = generateFreeTalkReply(text, ui.chatTurnIndex);
-    ui.chatMessages.push({
+    const geminiKey = (storage.getState().profile.geminiApiKey || '').trim();
+    const userMsg = {
       role: 'user',
       text,
       score: evalScore,
-      upgrade: reply.upgrade || null,
-    });
+      upgrade: null,
+    };
+    ui.chatMessages.push(userMsg);
+    ui.chatTurnIndex += 1;
+    ui.chatInterim = '';
+
+    if (geminiKey) {
+      ui.chatThinking = true;
+      renderMain();
+      scrollChatBottom();
+      const aiRes = await askLiveAITeacher({
+        geminiApiKey: geminiKey,
+        classTitle: sc.title,
+        roleContext: 'Natural daily 1-on-1 spoken English chat with a Vietnamese EV Director.',
+        history: ui.chatMessages.slice(-8).map((m) => ({ role: m.role, text: m.text })),
+        userText: text,
+        fallbackTurnIndex: ui.chatTurnIndex,
+      });
+      ui.chatThinking = false;
+      if (aiRes?.teacherReplyEn) {
+        if (aiRes.correction?.nativeUpgrade && aiRes.correction.nativeUpgrade !== text) {
+          userMsg.upgrade = {
+            original: text,
+            better: aiRes.correction.nativeUpgrade,
+            why: aiRes.correction.whyVi || 'Cách người Mỹ diễn đạt tự nhiên hơn.',
+          };
+        }
+        ui.chatMessages.push({
+          role: 'coach',
+          text: aiRes.teacherReplyEn,
+          vi: aiRes.teacherReplyVi || '',
+          hints: aiRes.hints || [],
+        });
+        renderMain();
+        scrollChatBottom();
+        speakCoachTurnAndAutoListen(aiRes.teacherReplyEn, sc.id);
+        return;
+      }
+    }
+
+    const reply = generateFreeTalkReply(text, ui.chatTurnIndex, ui.chatMessages);
+    userMsg.upgrade = reply.upgrade || null;
     ui.chatMessages.push({
       role: 'coach',
       text: reply.coach,
       vi: reply.vi,
       hints: reply.hints,
     });
-    ui.chatTurnIndex += 1;
-    ui.chatInterim = '';
     renderMain();
     scrollChatBottom();
     speakCoachTurnAndAutoListen(reply.coach, sc.id);
@@ -5722,6 +5783,17 @@ function bindViewSpecificHandlers() {
       return;
     }
     await startChatMic();
+  });
+
+  document.getElementById('chat-inline-gemini-save')?.addEventListener('click', () => {
+    const val = document.getElementById('chat-inline-gemini-input')?.value?.trim();
+    if (!val) {
+      showToast('Chưa có mã AI', 'Anh dán mã Gemini API Key (bắt đầu bằng AIza...) vào ô rồi bấm Lưu nhé!');
+      return;
+    }
+    storage.updateProfile({ geminiApiKey: val });
+    renderMain();
+    showToast('✨ Đã bật AI Người thật 100%!', 'Từ câu tiếp theo Emma sẽ ứng biến tự nhiên như người Mỹ thật!');
   });
 
   // Vocab handlers

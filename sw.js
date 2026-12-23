@@ -1,6 +1,6 @@
 // USpeak Daily — Lightweight Service Worker for Offline Caching & PWA Support
 
-const CACHE_NAME = 'uspeak-daily-v23';
+const CACHE_NAME = 'uspeak-daily-v24';
 const ASSETS = [
   './',
   './index.html',
@@ -56,6 +56,7 @@ const ASSETS = [
   './src/zh/engine/storage-zh.js',
   './src/zh/engine/reminders-zh.js',
   './src/zh/engine/ai-teacher-zh.js',
+  './src/zh/engine/natural-dialogue-zh.js',
 ];
 
 self.addEventListener('install', (event) => {

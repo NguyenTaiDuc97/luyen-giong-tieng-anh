@@ -4361,6 +4361,50 @@ body.focus-mode .main-content {
   justify-content: flex-start;
 }
 
+.inline-ai-bar {
+  border-radius: 12px;
+  border: 1px dashed rgba(20, 61, 54, 0.25);
+  background: rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+}
 
+.inline-ai-bar-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--navy-900);
+  list-style: none;
+  flex-wrap: wrap;
+}
 
+.inline-ai-bar-summary::-webkit-details-marker {
+  display: none;
+}
 
+.inline-ai-bar-body {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.inline-ai-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #166534;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  width: fit-content;
+}

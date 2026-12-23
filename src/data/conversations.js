@@ -739,16 +739,22 @@ export const CONVERSATION_SCENARIOS = [
   },
 ];
 
-// Smart Free-Talk Daily Coach responder (100% offline/client-side intelligence)
-export function generateFreeTalkReply(userText, turnIndex) {
+// Smart Free-Talk Daily Coach responder (100% offline/client-side intelligence with human empathy & non-repeating variants)
+export function generateFreeTalkReply(userText, turnIndex = 0, history = []) {
   const lower = (userText || '').toLowerCase();
+  const used = new Set((history || []).filter((m) => m.role === 'coach').map((m) => m.text));
+  const pickVariant = (list) => {
+    const fresh = list.filter((item) => !used.has(item.coach));
+    const pool = fresh.length ? fresh : list;
+    return pool[(Number(turnIndex) || 0) % pool.length];
+  };
 
   // Detect natural US phrasing upgrade suggestions based on common Vietnamese-English patterns
   let upgrade = null;
   if (/\bi am fine\b|\bi'm fine\b/.test(lower)) {
     upgrade = {
       original: 'I am fine',
-      better: 'I\'m doing pretty well, thanks!',
+      better: "I'm doing pretty well, thanks!",
       why: 'Người Mỹ ít dùng "I\'m fine" (nghe hơi khách sáo). Dùng "Pretty good" hoặc "Doing well" tự nhiên hơn nhiều.',
     };
   } else if (/\bvery busy\b|\bso busy\b/.test(lower)) {
@@ -760,7 +766,7 @@ export function generateFreeTalkReply(userText, turnIndex) {
   } else if (/\bi want to\b/.test(lower)) {
     upgrade = {
       original: 'I want to...',
-      better: 'I\'m hoping to... / I\'d love to...',
+      better: "I'm hoping to... / I'd love to...",
       why: 'Dùng "I\'d love to" hoặc đọc nối "I wanna" giúp câu nghe mềm mại và tự nhiên hơn.',
     };
   } else if (/\bvery good\b|\bvery nice\b/.test(lower)) {
@@ -772,101 +778,234 @@ export function generateFreeTalkReply(userText, turnIndex) {
   } else if (/\btired\b|\bexhausted\b/.test(lower)) {
     upgrade = {
       original: 'I am tired',
-      better: 'I\'m a bit worn out / ready to recharge',
+      better: "I'm a bit worn out / ready to recharge",
       why: '"Worn out" hoặc "ready to recharge" là cách diễn đạt rất tự nhiên của người Mỹ.',
+    };
+  } else if (/\bi very like\b/.test(lower)) {
+    upgrade = {
+      original: 'I very like...',
+      better: "I really like... / I'm a huge fan of...",
+      why: 'Không đặt "very" trước động từ! Nói "I really like..." hoặc "I\'m a huge fan of..." mới chuẩn Mỹ.',
     };
   } else if (lower.split(/\s+/).filter(Boolean).length < 5) {
     upgrade = {
       original: 'Câu trả lời hơi ngắn',
-      better: 'Thử mở rộng thêm 1 lý do với "because..." hoặc "and..."',
+      better: 'Thử mở rộng thêm 1 lý do với "because..." hoặc "actually..."',
       why: 'Trả lời 1–2 câu đầy đủ giúp luyện hơi thở, nối âm và ngữ điệu hiệu quả gấp đôi!',
     };
   }
 
-  // Context-aware conversational follow-ups
+  // Detect user asking Emma back ("How about you?", "What do you think?")
+  if (/(how about you|what about you|and you\??|how are you|what do you think|do you like)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Aww thanks for asking! I'm having a great day — just grabbed an iced latte and I'm pumped to chat with you. What's been on your mind today?",
+        vi: 'Ôi cảm ơn anh hỏi thăm nha! Hôm nay mình siêu vui — vừa làm ly iced latte và rất háo hức trò chuyện với anh. Hôm nay anh đang nghĩ gì nhiều nhất?',
+        hints: [
+          { level: 'Cơ bản', text: 'I am thinking about my work plan for this week.' },
+          { level: 'Tự nhiên', text: "Honestly, I'm juggling a few big meetings, so I could use a quick breather." },
+          { level: 'Chuẩn Mỹ', text: "My week's been pretty packed with showroom reviews, but I'm feeling good about our numbers." },
+        ],
+      },
+      {
+        coach: "Honestly, I'm doing awesome — chatting with you is always the best part of my day! How's your energy level holding up right now?",
+        vi: 'Thật lòng là mình siêu ổn — trò chuyện cùng anh lúc nào cũng là phần vui nhất trong ngày! Hiện tại năng lượng của anh thế nào rồi?',
+        hints: [
+          { level: 'Cơ bản', text: 'I feel a little tired, but I am still ready to practice.' },
+          { level: 'Tự nhiên', text: "A bit worn out from meetings, but talking in English actually wakes me up!" },
+          { level: 'Chuẩn Mỹ', text: "Pretty solid actually — I just had a strong coffee so I'm ready to roll." },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
+  }
+
+  // Context-aware conversational follow-ups with expressive human reactions
   if (/(\bev\b|\bevs\b|electric|vehicle|battery|charging|showroom|dealer|dealership|fleet|vinfast|\bsuv\b|test drive)/.test(lower)) {
-    return {
-      coach: 'The EV space is moving so fast right now! How are showroom test drives and customer demand looking for your electric models this week?',
-      vi: 'Thị trường xe điện đang phát triển cực nhanh! Tuần này lượng khách lái thử tại showroom và nhu cầu xe điện bên anh thế nào?',
-      hints: [
-        { level: 'Cơ bản', text: 'Customer demand is very strong and many people want to book a test drive.' },
-        { level: 'Tự nhiên', text: 'Showroom traffic is picking up fast, especially for our compact electric SUVs.' },
-        { level: 'Chuẩn Mỹ', text: 'Demand has been super solid — fast charging and our long battery warranty are really winning customers over.' },
-      ],
-      upgrade,
-    };
+    const picked = pickVariant([
+      {
+        coach: "Oh, the EV space is moving crazy fast right now! How are showroom test drives and customer demand looking for you guys this week?",
+        vi: 'Ồ, thị trường xe điện đang chạy nhanh điên đảo luôn! Tuần này lượng khách lái thử tại showroom và nhu cầu bên anh sao rồi?',
+        hints: [
+          { level: 'Cơ bản', text: 'Customer demand is very strong and many people want to book a test drive.' },
+          { level: 'Tự nhiên', text: 'Showroom traffic is picking up fast, especially for our compact electric SUVs.' },
+          { level: 'Chuẩn Mỹ', text: 'Demand has been super solid — fast charging and our long battery warranty are really winning customers over.' },
+        ],
+      },
+      {
+        coach: "Ooh I love hearing about the EV business! What's the number one question customers keep asking your sales team lately?",
+        vi: 'Ồ mình cực thích nghe chuyện ngành xe điện! Câu hỏi số 1 mà khách hàng hay hỏi đội sale bên anh dạo này là gì thế?',
+        hints: [
+          { level: 'Cơ bản', text: 'They usually ask about charging time and battery warranty.' },
+          { level: 'Tự nhiên', text: 'Mostly charging convenience and how far they can drive on a single charge.' },
+          { level: 'Chuẩn Mỹ', text: "Usually range anxiety and charging speed — once they try a quick test drive, they're totally sold!" },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
   }
 
   if (/(director|manager|manage|sales|revenue|target|kpi|budget|strategy|market|share|partner|margin|forecast)/.test(lower)) {
-    return {
-      coach: 'Spoken like a true Director! Balancing strategy and daily execution is no joke. What is the single biggest KPI or deal your team is focusing on this month?',
-      vi: 'Nói chuẩn phong thái Giám đốc luôn! Cân bằng giữa chiến lược và thực thi hằng ngày không hề đơn giản. Chỉ số KPI hay hợp đồng lớn nhất team anh đang tập trung tháng này là gì?',
-      hints: [
-        { level: 'Cơ bản', text: 'We are focusing on hitting our monthly sales target and growing revenue.' },
-        { level: 'Tự nhiên', text: 'Our top priority is boosting showroom conversion rates and closing new corporate fleet deals.' },
-        { level: 'Chuẩn Mỹ', text: 'We are focused on accelerating dealership execution and expanding our market share while protecting profit margins.' },
-      ],
-      upgrade,
-    };
+    const picked = pickVariant([
+      {
+        coach: "Spoken like a true Director! Balancing big-picture strategy and daily fire drills is no joke. What's the one big win you're chasing this month?",
+        vi: 'Nói chuẩn phong thái Giám đốc luôn! Cân bằng giữa chiến lược lớn và xử lý sự vụ hằng ngày không hề đơn giản. Thắng lợi lớn nhất anh đang nhắm tháng này là gì?',
+        hints: [
+          { level: 'Cơ bản', text: 'We are focusing on hitting our monthly sales target and growing revenue.' },
+          { level: 'Tự nhiên', text: 'Our top priority is boosting showroom conversion rates and closing new fleet deals.' },
+          { level: 'Chuẩn Mỹ', text: "We're focused on accelerating dealership execution and expanding market share while protecting our margins." },
+        ],
+      },
+      {
+        coach: "Man, leadership comes with a lot of moving parts! Do you feel like your team is aligned on the KPIs right now, or do you need to push a bit harder?",
+        vi: 'Trời ơi, làm lãnh đạo đúng là trăm thứ phải lo! Anh thấy đội ngũ hiện đã đồng lòng theo KPI chưa, hay vẫn phải thúc thêm chút nữa?',
+        hints: [
+          { level: 'Cơ bản', text: 'My team is working very hard to reach our goals.' },
+          { level: 'Tự nhiên', text: "They're super motivated, we just need tighter weekly follow-ups." },
+          { level: 'Chuẩn Mỹ', text: "Overall we're well aligned, though I'm coaching our branch leads to close deals faster." },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
   }
 
-  if (/(work|job|meeting|office|project|code|team|busy|boss|client)/.test(lower)) {
-    return {
-      coach: 'Sounds like work has been keeping you on your toes! What has been the most interesting part of your project lately?',
-      vi: 'Nghe có vẻ công việc đang giữ anh bận rộn suốt! Phần thú vị nhất trong dự án gần đây của anh là gì?',
-      hints: [
-        { level: 'Cơ bản', text: 'I am working on a new tool that helps my team save time.' },
-        { level: 'Tự nhiên', text: 'The best part is solving tough problems and seeing fast results.' },
-        { level: 'Chuẩn Mỹ', text: 'Honestly, automating our daily workflow has been super rewarding lately.' },
-      ],
-      upgrade,
-    };
+  if (/(tired|sleep|rest|stress|hard|long day|exhausted|burnout|overwhelmed|headache)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Oh man, I totally hear you — days like that really drain your battery! What's your favorite way to unplug once you finally get home?",
+        vi: 'Trời ơi mình hoàn toàn hiểu — những ngày như thế đúng là rút cạn năng lượng thật! Cách anh thích nhất để xả hơi khi về tới nhà là gì?',
+        hints: [
+          { level: 'Cơ bản', text: 'I like to take a shower, listen to music, and relax at home.' },
+          { level: 'Tự nhiên', text: "I usually work out, have dinner with my family, and watch something light." },
+          { level: 'Chuẩn Mỹ', text: "Honestly, grabbing dinner with my family and switching off my phone helps me recharge fast." },
+        ],
+      },
+      {
+        coach: "Oof, sounds like you've been running nonstop! Seriously, give yourself credit for still showing up to practice today. Are you getting a break this weekend?",
+        vi: 'Ui, nghe như anh chạy hết công suất không nghỉ luôn! Phải khen anh đấy, mệt thế mà vẫn vào luyện nói. Cuối tuần này anh có được nghỉ xả hơi không?',
+        hints: [
+          { level: 'Cơ bản', text: 'Yes, I plan to rest at home and spend time with my family.' },
+          { level: 'Tự nhiên', text: 'Hopefully! I want to sleep in a bit and grab a nice coffee.' },
+          { level: 'Chuẩn Mỹ', text: "Definitely — I'm planning a low-key weekend with my wife and zero work emails!" },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
   }
 
-  if (/(coffee|food|lunch|dinner|eat|breakfast|drink|restaurant)/.test(lower)) {
-    return {
-      coach: 'Ooh, now you are making me hungry! Are you more of a coffee person in the morning, and what is your go-to meal?',
-      vi: 'Ồ nghe anh nói làm tôi cũng đói theo! Buổi sáng anh hay uống cà phê không, và món ruột của anh là gì?',
-      hints: [
-        { level: 'Cơ bản', text: 'Yes, I drink coffee every morning and I love Vietnamese food.' },
-        { level: 'Tự nhiên', text: 'Definitely a coffee person! I usually grab an iced coffee to kick off my day.' },
-        { level: 'Chuẩn Mỹ', text: 'I cannot start my morning without iced coffee. For lunch, my go-to is pho or grilled rice.' },
-      ],
-      upgrade,
-    };
+  if (/(work|job|meeting|office|project|code|team|busy|boss|client|schedule|packed)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Whoa, sounds like work has been keeping you on your toes! Was it mostly back-to-back meetings today, or putting out fires?",
+        vi: 'Chà, nghe công việc xoay anh như chong chóng ấy nhỉ! Hôm nay chủ yếu họp liên miên hay xử lý việc phát sinh thế anh?',
+        hints: [
+          { level: 'Cơ bản', text: 'I had many meetings with my team and partners all day.' },
+          { level: 'Tự nhiên', text: "A mix of both — back-to-back meetings in the morning and client calls in the afternoon." },
+          { level: 'Chuẩn Mỹ', text: "Pretty much back-to-back syncs all day, though we actually made solid progress on our Q4 plan." },
+        ],
+      },
+      {
+        coach: "Haha I feel that — busy days fly by fast! What's been the most exciting part of your work lately?",
+        vi: 'Haha mình hiểu cảm giác đó — ngày bận rộn trôi vèo cái là hết! Phần hào hứng nhất trong công việc gần đây của anh là gì?',
+        hints: [
+          { level: 'Cơ bản', text: 'I enjoy helping my team solve problems and grow faster.' },
+          { level: 'Tự nhiên', text: 'Seeing our new projects actually launch and get great customer feedback.' },
+          { level: 'Chuẩn Mỹ', text: "Honestly, watching my managers step up and take ownership has been super rewarding." },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
   }
 
-  if (/(tired|sleep|rest|stress|hard|long day|weather|rain|hot)/.test(lower)) {
-    return {
-      coach: 'I totally hear you! It is so important to take a breather. How do you usually unwind after a long day?',
-      vi: 'Tôi hoàn toàn hiểu! Dành chút thời gian nghỉ ngơi rất quan trọng. Anh thường thư giãn thế nào sau một ngày dài?',
-      hints: [
-        { level: 'Cơ bản', text: 'I like to listen to music and relax at home.' },
-        { level: 'Tự nhiên', text: 'I usually work out, take a warm shower, and watch something light.' },
-        { level: 'Chuẩn Mỹ', text: 'I love going for an evening walk or practicing ten minutes of English to recharge.' },
-      ],
-      upgrade,
-    };
+  if (/(coffee|food|lunch|dinner|eat|breakfast|drink|restaurant|pho|tea|hungry)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Ooh, now you're making me hungry! Are you a strong Vietnamese iced coffee person in the morning, or do you switch it up?",
+        vi: 'Ồ nghe anh nói làm mình cũng đói theo! Buổi sáng anh thuộc team cà phê sữa đá đậm đặc hay hay đổi món thế?',
+        hints: [
+          { level: 'Cơ bản', text: 'Yes, I drink iced coffee every morning before work.' },
+          { level: 'Tự nhiên', text: "Definitely an iced coffee guy! I can't start my morning without it." },
+          { level: 'Chuẩn Mỹ', text: "I'm a huge fan of Vietnamese iced coffee — one cup in the morning and I'm ready to tackle anything." },
+        ],
+      },
+      {
+        coach: "Yum, that sounds so good right now! Do you usually grab lunch with your team or prefer a quick quiet break?",
+        vi: 'Ngon quá, nghe mà thèm luôn! Anh hay ăn trưa cùng team hay thích nghỉ nhanh yên tĩnh một mình?',
+        hints: [
+          { level: 'Cơ bản', text: 'I usually eat lunch with my colleagues near the office.' },
+          { level: 'Tự nhiên', text: 'Depends on the day — usually a quick bite with my team so we can catch up casually.' },
+          { level: 'Chuẩn Mỹ', text: "I love grabbing lunch with my managers — it's the easiest way to connect outside formal meetings." },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
   }
 
-  if (/(travel|trip|weekend|plan|hobby|gym|sport|run|movie|car|tech|english|learn)/.test(lower)) {
-    return {
-      coach: 'Love that energy! Having things you look forward to makes every week better. What is one goal you want to hit this month?',
-      vi: 'Thích nguồn năng lượng đó quá! Có điều để mong chờ làm tuần nào cũng vui hơn. Một mục tiêu anh muốn đạt được trong tháng này là gì?',
-      hints: [
-        { level: 'Cơ bản', text: 'My goal is to speak English more fluently every day.' },
-        { level: 'Tự nhiên', text: 'I want to stay consistent with my workouts and practice speaking daily.' },
-        { level: 'Chuẩn Mỹ', text: 'My biggest goal is to sound much more natural and confident in English conversations.' },
-      ],
-      upgrade,
-    };
+  if (/(family|wife|kids|child|son|daughter|home|parents|dinner together)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Aww, I love that! Family time really keeps you grounded when work gets crazy. What do you guys love doing together on weekends?",
+        vi: 'Ôi thích quá! Thời gian bên gia đình đúng là chỗ dựa tuyệt vời khi công việc bận rộn. Cuối tuần nhà anh hay làm gì cùng nhau?',
+        hints: [
+          { level: 'Cơ bản', text: 'We like to eat dinner out and go for a walk together.' },
+          { level: 'Tự nhiên', text: 'We usually grab coffee, try a new restaurant, and just relax together.' },
+          { level: 'Chuẩn Mỹ', text: "We love going on short weekend road trips or just cooking a big meal at home." },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
+  }
+
+  if (/(english|speak|listen|practice|accent|fluent|learn|pronunciation|elsa|improve)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Wait — you're already doing the hardest part, which is actually speaking out loud every single day! What feels trickier for you right now: catching fast speech or jumping in with a reply?",
+        vi: 'Khoan đã — anh đang làm tốt phần khó nhất rồi, đó là mở miệng nói mỗi ngày! Hiện tại anh thấy phần nào khó hơn: bắt kịp giọng nói nhanh hay bật ra câu trả lời?',
+        hints: [
+          { level: 'Cơ bản', text: 'Listening fast and replying quickly is still difficult for me.' },
+          { level: 'Tự nhiên', text: "Catching fast native speech is tough, so I'm training my ear every morning." },
+          { level: 'Chuẩn Mỹ', text: "Honestly, turning what I hear into an instant, natural reply — that's what I'm locking in right now." },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
+  }
+
+  if (/(travel|trip|weekend|plan|hobby|gym|sport|run|movie|car|tech|weather|rain|hot)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Ooh love that vibe! Having something fun to look forward to makes the whole week fly by. What's next on your bucket list?",
+        vi: 'Ồ thích năng lượng đó quá! Có điều vui để mong chờ làm cả tuần trôi nhẹ tênh. Điểm tiếp theo trong danh sách mong ước của anh là gì?',
+        hints: [
+          { level: 'Cơ bản', text: 'I want to travel with my family and practice speaking English.' },
+          { level: 'Tự nhiên', text: "I'm hoping to take a relaxing beach trip and stay consistent with my workouts." },
+          { level: 'Chuẩn Mỹ', text: "Top of my list is taking a road trip in an EV and speaking English effortlessly on international trips!" },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
+  }
+
+  if (/(thank|thanks|bye|goodbye|see you|good night)/.test(lower)) {
+    const picked = pickVariant([
+      {
+        coach: "Anytime! Seriously, you sounded super natural today — keep this momentum rolling and I'll catch you next session!",
+        vi: 'Không có gì đâu anh! Thật sự hôm nay anh nói nghe cực kỳ tự nhiên — cứ giữ đà này nhé, hẹn anh buổi tới!',
+        hints: [
+          { level: 'Cơ bản', text: 'Thanks Emma, see you tomorrow!' },
+          { level: 'Tự nhiên', text: 'Appreciate it Emma! Talk to you tomorrow.' },
+          { level: 'Chuẩn Mỹ', text: "Thanks a ton, Emma — I'll catch you tomorrow morning!" },
+        ],
+      },
+    ]);
+    return { ...picked, upgrade };
   }
 
   // Rotating engaging daily follow-up prompts
   const followUps = [
     {
-      coach: 'Awesome! Thanks for sharing that. By the way, what is one highlight from your week so far?',
-      vi: 'Tuyệt vời! Cảm ơn anh đã chia sẻ. Nhân tiện, một điểm nhấn thú vị trong tuần này của anh đến giờ là gì?',
+      coach: 'Oh nice, I love hearing that! By the way, what’s been the biggest highlight of your week so far?',
+      vi: 'Ồ hay quá, thích nghe anh kể lắm! Nhân tiện, điểm nhấn lớn nhất trong tuần này của anh đến giờ là gì?',
       hints: [
         { level: 'Cơ bản', text: 'The highlight of my week was finishing a big task at work.' },
         { level: 'Tự nhiên', text: 'Definitely starting this daily English speaking habit!' },

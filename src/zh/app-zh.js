@@ -36,6 +36,11 @@ import {
   offlineMandarinCorrection,
   askGeminiMandarinTeacher,
 } from './engine/ai-teacher-zh.js';
+import {
+  generateNaturalMandarinReply,
+  detectMandarinIntent,
+  suggestNativeMandarinUpgrade,
+} from './engine/natural-dialogue-zh.js';
 import { playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
 import {
   isHideCompletedEnabled,
@@ -66,6 +71,7 @@ const ui = {
   nativeTopicId: getTodayNativeTopic().id,
   nativeMessages: [],
   nativeTurnIdx: 0,
+  nativeDynamicHints: [],
   nativeListening: false,
   nativeInterim: '',
   nativeThinking: false,
@@ -1353,39 +1359,14 @@ function startScenario(scenarioId) {
 }
 
 function generateFreeTalkReplyZh(userText) {
-  const t = String(userText || '');
-  if (/奶茶|咖啡|喝|茶/u.test(t)) {
-    return {
-      hanzi: '哇，我也特别爱喝奶茶和咖啡！你平时喜欢少糖的还是正常甜呀？',
-      pinyin: 'Wā, wǒ yě tèbié ài hē nǎichá hé kāfēi! Nǐ píngshí xǐhuan shǎo táng de háishi zhèngcháng tián ya?',
-      vi: 'Oa, cô cũng mê trà sữa với cà phê lắm! Bình thường chị thích ít đường hay ngọt thường nhỉ?',
-    };
-  }
-  if (/买|衣服|逛街|裙|护肤|口红/u.test(t)) {
-    return {
-      hanzi: '逛街太开心啦！你最近买了什么好看的新衣服或者护肤品吗？',
-      pinyin: 'Guàngjiē tài kāixīn la! Nǐ zuìjìn mǎi le shénme hǎokàn de xīn yīfu huòzhě hùfūpǐn ma?',
-      vi: 'Đi mua sắm vui quá luôn! Gần đây chị có mua được váy áo hay mỹ phẩm nào ưng ý không?',
-    };
-  }
-  if (/旅游|上海|北京|杭州|丽江|酒店/u.test(t)) {
-    return {
-      hanzi: '去中国旅游一定会拍出好多美照！你最期待去逛哪个景点或者吃哪道美食呢？',
-      pinyin: 'Qù Zhōngguó lǚyóu yídìng huì pāichū hǎoduō měizhào! Nǐ zuì qīdài qù guàng nǎge jǐngdiǎn huòzhě chī nǎ dào měishí ne?',
-      vi: 'Đi du lịch Trung Quốc chắc chắn chụp được bao nhiêu ảnh đẹp! Chị háo hức nhất là đi điểm nào hay ăn món gì nhỉ?',
-    };
-  }
-  if (/家人|先生|孩子|周末|做饭/u.test(t)) {
-    return {
-      hanzi: '听起来真温馨幸福！周末和家人一起吃饭聊天是最放松的时光了。',
-      pinyin: 'Tīng qǐlái zhēn wēnxīn xìngfú! Zhōumò hé jiārén yìqǐ chīfàn liáotiān shì zuì fàngsōng de shíguāng le.',
-      vi: 'Nghe ấm áp hạnh phúc quá! Cuối tuần cùng gia đình ăn cơm trò chuyện là khoảng thời gian thư giãn nhất đấy.',
-    };
-  }
+  const res = generateNaturalMandarinReply({
+    userText,
+    history: ui.chatMessages,
+  });
   return {
-    hanzi: '说得很自然呀！你再多跟我聊聊细节好吗？今天还有什么让你开心的事？',
-    pinyin: 'Shuō de hěn zìrán ya! Nǐ zài duō gēn wǒ liáoliao xìjié hǎo ma? Jīntiān hái yǒu shénme ràng nǐ kāixīn de shì?',
-    vi: 'Nói tự nhiên quá nha! Chị kể thêm chi tiết cho Cô nghe được không? Hôm nay còn chuyện gì vui nữa không?',
+    hanzi: res.hanzi,
+    pinyin: res.pinyin,
+    vi: res.vi,
   };
 }
 
@@ -1798,6 +1779,59 @@ function ensureDailyNativeReady() {
   }
 }
 
+function startDailyNativeMic() {
+  zhSpeechEngine.stopSpeaking();
+  ui.nativeListening = true;
+  ui.nativeInterim = '';
+  renderMain();
+  zhSpeechEngine.startListening({
+    canvasEl: document.getElementById('native-waveform'),
+    onInterim: (txt) => {
+      ui.nativeInterim = txt;
+    },
+    onResult: (r) => {
+      ui.nativeListening = false;
+      handleDailyNativeSubmit(r.transcript, r.recordingUrl);
+    },
+    onError: (msg) => {
+      ui.nativeListening = false;
+      showToast('Thông báo Micro', msg);
+      renderMain();
+    },
+  });
+}
+
+function speakDailyNativeAndAutoListen(hanzi, topicId) {
+  const canAutoMic = zhStorage.getState().profile.handsFreeMode !== false;
+  zhSpeechEngine.speak(hanzi, {
+    rate: 0.98,
+    onEnd: () => {
+      if (
+        canAutoMic &&
+        zhStorage.getState().profile.handsFreeMode !== false &&
+        ui.tab === 'conversation' &&
+        ui.convSubMode === 'daily-native' &&
+        ui.nativeTopicId === topicId &&
+        !ui.nativeListening &&
+        !ui.nativeThinking
+      ) {
+        setTimeout(() => {
+          if (
+            zhStorage.getState().profile.handsFreeMode !== false &&
+            ui.tab === 'conversation' &&
+            ui.convSubMode === 'daily-native' &&
+            ui.nativeTopicId === topicId &&
+            !ui.nativeListening &&
+            !ui.nativeThinking
+          ) {
+            startDailyNativeMic();
+          }
+        }, 450);
+      }
+    },
+  });
+}
+
 function startDailyNativeTopic(topicId, autoSpeak = true) {
   const topic = ZH_DAILY_NATIVE_TOPICS.find((t) => t.id === topicId) || getTodayNativeTopic();
   zhSpeechEngine.stopSpeaking();
@@ -1805,6 +1839,7 @@ function startDailyNativeTopic(topicId, autoSpeak = true) {
   ui.convSubMode = 'daily-native';
   ui.nativeTopicId = topic.id;
   ui.nativeTurnIdx = 0;
+  ui.nativeDynamicHints = [];
   ui.nativeListening = false;
   ui.nativeThinking = false;
   ui.nativeInterim = '';
@@ -1818,7 +1853,31 @@ function startDailyNativeTopic(topicId, autoSpeak = true) {
   ];
   renderMain();
   if (autoSpeak) {
-    setTimeout(() => zhSpeechEngine.speak(topic.opener.hanzi, { rate: 0.98 }), 220);
+    setTimeout(() => speakDailyNativeAndAutoListen(topic.opener.hanzi, topic.id), 220);
+  }
+}
+
+function hasOverlapWithHints(userText, hints = []) {
+  const clean = String(userText || '').replace(/[\s，。！？,.!?]/gu, '');
+  if (!clean || !hints.length) return false;
+  for (const h of hints) {
+    const target = String(h.hanzi || '').replace(/[\s，。！？,.!?]/gu, '');
+    let hits = 0;
+    for (const ch of new Set(clean)) {
+      if (target.includes(ch)) hits += 1;
+    }
+    if (hits >= Math.min(3, Math.ceil(clean.length * 0.45))) return true;
+  }
+  return false;
+}
+
+function awardNativeTopicCompletionIfReady(topic) {
+  if (ui.nativeTurnIdx >= topic.turns.length && !ui.nativeCompletedIds.includes(topic.id)) {
+    ui.nativeCompletedIds.push(topic.id);
+    saveNativeCompletedIds();
+    zhStorage.addProgress({ xp: 35, minutes: 1, score: 92, spokenTurns: 0 });
+    playPassFanfare();
+    showToast('🎉 Hoàn thành Giao tiếp Bản xứ hôm nay!', '+35 XP · Chị nói ngày càng tự nhiên như người bản xứ rồi!');
   }
 }
 
@@ -1831,102 +1890,124 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
   ui.nativeInterim = '';
   ui.nativeListening = false;
   const curTurn = topic.turns[ui.nativeTurnIdx];
-  const correction = analyzeAndCorrectMandarin(clean, curTurn?.nativeUpgrade || null);
+  const suggestedUpgrade = suggestNativeMandarinUpgrade(clean, curTurn?.nativeUpgrade || null);
+  const correction = analyzeAndCorrectMandarin(clean, suggestedUpgrade);
   const score = curTurn?.hints?.[0]
     ? scoreMandarinSpeech(curTurn.hints[0].hanzi, [{ transcript: clean, confidence: 0.92 }], curTurn.hints[0].pinyin)
     : null;
 
-  ui.nativeMessages.push({
+  const userMsg = {
     role: 'user',
     hanzi: clean,
     recordingUrl,
     correction,
-    nativeUpgrade: curTurn?.nativeUpgrade || null,
+    nativeUpgrade: suggestedUpgrade && correction?.nativeUpgrade !== suggestedUpgrade.hanzi ? suggestedUpgrade : null,
     score: score ? Math.max(score.overall, clean.length >= 6 ? 82 : score.overall) : 86,
-  });
-
+  };
+  ui.nativeMessages.push(userMsg);
   zhStorage.addProgress({ xp: 20, minutes: 1, score: 88, spokenTurns: 1 });
 
   const geminiKey = (zhStorage.getState().profile.geminiApiKey || '').trim();
-  if (curTurn) {
+
+  // Ưu tiên 1: Nếu chị đã bật AI Người thật (Gemini miễn phí) → Ứng biến sống động 100% ở MỌI lượt!
+  if (geminiKey) {
+    ui.nativeThinking = true;
+    renderMain();
+    setTimeout(() => {
+      const box = document.getElementById('native-chat-box');
+      if (box) box.scrollTop = box.scrollHeight;
+    }, 60);
+    try {
+      const aiRes = await askGeminiMandarinTeacher({
+        apiKey: geminiKey,
+        mode: 'native-daily',
+        topicTitle: `${topic.title} (${topic.tag})`,
+        userText: clean,
+        history: ui.nativeMessages.slice(-8).map((m) => ({ role: m.role, text: m.hanzi })),
+      });
+      ui.nativeThinking = false;
+      if (aiRes?.replyZh) {
+        if (aiRes.correction) userMsg.correction = aiRes.correction;
+        if (aiRes.nativeUpgradeObj) userMsg.nativeUpgrade = aiRes.nativeUpgradeObj;
+        ui.nativeTurnIdx += 1;
+        ui.nativeDynamicHints = aiRes.nextHints || [];
+        ui.nativeMessages.push({
+          role: 'coach',
+          hanzi: aiRes.replyZh,
+          pinyin: aiRes.replyPinyin || '',
+          vi: aiRes.replyVi || '',
+        });
+        awardNativeTopicCompletionIfReady(topic);
+        renderMain();
+        setTimeout(() => {
+          const box = document.getElementById('native-chat-box');
+          if (box) box.scrollTop = box.scrollHeight;
+          speakDailyNativeAndAutoListen(aiRes.replyZh, topic.id);
+        }, 140);
+        return;
+      }
+    } catch (_) {
+      ui.nativeThinking = false;
+    }
+  }
+
+  // Ưu tiên 2 (Offline thông minh): Nếu chị nói ý tự do/ngoài kịch bản HOẶC đã xong 3 lượt dẫn dắt
+  // → Cô Linh lắng nghe đúng ý chị vừa nói, phản ứng cảm xúc thật và nối lời tự nhiên!
+  const matchedIntent = detectMandarinIntent(clean);
+  const stayedOnScript = curTurn && hasOverlapWithHints(clean, curTurn.hints);
+
+  if (curTurn && (!matchedIntent || stayedOnScript)) {
     ui.nativeTurnIdx += 1;
+    ui.nativeDynamicHints = [];
     ui.nativeMessages.push({
       role: 'coach',
       hanzi: curTurn.coachReply.hanzi,
       pinyin: curTurn.coachReply.pinyin,
       vi: curTurn.coachReply.vi,
     });
-    if (ui.nativeTurnIdx >= topic.turns.length && !ui.nativeCompletedIds.includes(topic.id)) {
-      ui.nativeCompletedIds.push(topic.id);
-      saveNativeCompletedIds();
-      zhStorage.addProgress({ xp: 35, minutes: 1, score: 92, spokenTurns: 0 });
-      playPassFanfare();
-      showToast('🎉 Hoàn thành Giao tiếp Bản xứ hôm nay!', '+35 XP · Chị nói ngày càng tự nhiên như người bản xứ rồi!');
-    }
+    awardNativeTopicCompletionIfReady(topic);
     renderMain();
     setTimeout(() => {
       const box = document.getElementById('native-chat-box');
       if (box) box.scrollTop = box.scrollHeight;
-      zhSpeechEngine.speak(curTurn.coachReply.hanzi, { rate: 0.98 });
+      speakDailyNativeAndAutoListen(curTurn.coachReply.hanzi, topic.id);
     }, 140);
     return;
   }
 
-  // Open native follow-up after finishing scripted turns
-  if (geminiKey) {
-    ui.nativeThinking = true;
-    renderMain();
-    const aiRes = await askGeminiMandarinTeacher({
-      apiKey: geminiKey,
-      topicTitle: `Giao tiếp bản xứ hằng ngày: ${topic.title}`,
-      userText: clean,
-      history: ui.nativeMessages.slice(-6).map((m) => ({ role: m.role, text: m.hanzi })),
-    });
-    ui.nativeThinking = false;
-    if (aiRes?.coachZh) {
-      ui.nativeMessages.push({
-        role: 'coach',
-        hanzi: aiRes.coachZh,
-        pinyin: aiRes.coachPinyin || '',
-        vi: aiRes.coachVi || '',
-      });
-      renderMain();
-      setTimeout(() => {
-        const box = document.getElementById('native-chat-box');
-        if (box) box.scrollTop = box.scrollHeight;
-        zhSpeechEngine.speak(aiRes.coachZh, { rate: 0.98 });
-      }, 140);
-      return;
-    }
-  }
-
-  const followUps = [
-    {
-      hanzi: '哈哈说得太地道啦！跟你用中文聊天越来越顺畅了，你还想接着聊点儿啥？',
-      pinyin: 'Hāhā shuō de tài dìdào la! Gēn nǐ yòng Zhōngwén liáotiān yuèláiyuè shùnchàng le, nǐ hái xiǎng jiēzhe liáo diǎnr shá?',
-      vi: 'Haha nói bản xứ quá trời! Nói tiếng Trung với chị ngày càng mượt rồi, chị còn muốn tám thêm gì nữa không?',
-    },
-    {
-      hanzi: '哇，刚才这句语气超自然！每天像这样随口聊几分钟，很快就能脱口而出啦！',
-      pinyin: 'Wā, gāngcái zhè jù yǔqì chāo zìrán! Měitiān xiàng zhèyàng suíkǒu liáo jǐ fēnzhōng, hěn kuài jiù néng tuōkǒu érchū la!',
-      vi: 'Oa, ngữ điệu câu vừa rồi siêu tự nhiên! Mỗi ngày cứ trò chuyện thoải mái vài phút thế này, chẳng mấy chốc sẽ bật miệng nói trôi chảy!',
-    },
-  ];
-  const pick = followUps[ui.nativeMessages.length % followUps.length];
-  ui.nativeMessages.push({ role: 'coach', ...pick });
+  // Phản hồi tự nhiên theo đúng chủ đề & cảm xúc câu chị vừa nói (Offline Human Brain)
+  const natural = generateNaturalMandarinReply({
+    userText: clean,
+    history: ui.nativeMessages,
+    fallbackUpgrade: curTurn?.nativeUpgrade || null,
+  });
+  if (natural.nativeUpgrade) userMsg.nativeUpgrade = natural.nativeUpgrade;
+  ui.nativeTurnIdx += 1;
+  ui.nativeDynamicHints = natural.hints || [];
+  ui.nativeMessages.push({
+    role: 'coach',
+    hanzi: natural.hanzi,
+    pinyin: natural.pinyin,
+    vi: natural.vi,
+  });
+  awardNativeTopicCompletionIfReady(topic);
   renderMain();
   setTimeout(() => {
     const box = document.getElementById('native-chat-box');
     if (box) box.scrollTop = box.scrollHeight;
-    zhSpeechEngine.speak(pick.hanzi, { rate: 0.98 });
+    speakDailyNativeAndAutoListen(natural.hanzi, topic.id);
   }, 140);
 }
 
 function renderDailyNativeView() {
   ensureDailyNativeReady();
+  const st = zhStorage.getState();
+  const handsFree = st.profile.handsFreeMode !== false;
+  const hasGeminiKey = Boolean((st.profile.geminiApiKey || '').trim());
   const topic = getActiveNativeTopic();
   const todayTopic = getTodayNativeTopic();
   const curTurn = topic.turns[ui.nativeTurnIdx];
+  const activeHints = ui.nativeDynamicHints?.length ? ui.nativeDynamicHints : curTurn?.hints || [];
   const finishedAllTurns = ui.nativeTurnIdx >= topic.turns.length;
   const currentIdx = ZH_DAILY_NATIVE_TOPICS.findIndex((t) => t.id === topic.id);
   const nextTopic = ZH_DAILY_NATIVE_TOPICS[(currentIdx + 1) % ZH_DAILY_NATIVE_TOPICS.length];
@@ -1962,6 +2043,9 @@ function renderDailyNativeView() {
           <p style="font-size:13px; color:var(--ink-secondary); margin:0;">${esc(topic.subtitle)}</p>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="native-toggle-handsfree-btn" title="Tự mở Micro sau khi Cô Linh nói xong để tám chuyện liền mạch như gọi điện">
+            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay'}
+          </button>
           <button type="button" class="btn ${ui.nativeBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="native-toggle-blind-btn">
             ${ui.nativeBlindMode ? '🎧 Ẩn chữ: BẬT' : '🎧 Ẩn chữ'}
           </button>
@@ -1975,7 +2059,7 @@ function renderDailyNativeView() {
       ${
         topic.textbookVsNative?.length
           ? `
-            <details class="native-compare-drawer" open>
+            <details class="native-compare-drawer" ${ui.nativeTurnIdx === 0 ? 'open' : ''}>
               <summary class="native-compare-summary">
                 <span>✨ So sánh: Sách giáo khoa vs. Người Trung Quốc nói thật (${topic.textbookVsNative.length} mẫu)</span>
                 <span style="font-size:11.5px; color:var(--ink-muted);">Thu gọn / Mở</span>
@@ -2026,7 +2110,9 @@ function renderDailyNativeView() {
         listeningUser: ui.nativeListening,
         badgeText: ui.nativeBlindMode
           ? '🎧 Chế độ Luyện tai · Nghe Cô Linh nói bản xứ!'
-          : `☕ Cô Linh đang tám chuyện bản xứ · Lượt ${Math.min(ui.nativeTurnIdx + 1, topic.turns.length)}/${topic.turns.length}`,
+          : handsFree
+            ? `📞 Tám chuyện rảnh tay · Cô Linh tự mở Mic sau khi nói xong`
+            : `☕ Cô Linh đang tám chuyện bản xứ · Lượt ${Math.min(ui.nativeTurnIdx + 1, topic.turns.length)}/${topic.turns.length}`,
       })}
 
       <div class="chat-messages" id="native-chat-box">
@@ -2073,18 +2159,18 @@ function renderDailyNativeView() {
             `;
           })
           .join('')}
-        ${ui.nativeThinking ? `<div class="chat-bubble coach"><div class="chat-text-vi">⏳ Cô Linh đang nghĩ câu đáp tự nhiên...</div></div>` : ''}
+        ${ui.nativeThinking ? `<div class="chat-bubble coach"><div class="chat-text-vi">⏳ Cô Linh đang nghĩ câu đáp tự nhiên như người thật...</div></div>` : ''}
       </div>
 
       ${
-        curTurn?.hints?.length
+        activeHints.length
           ? `
             <div class="reply-coach-card" id="native-reply-hints">
               <div class="reply-coach-head">
-                <strong>💬 Gợi ý đáp tự nhiên như người bản xứ (Nghe mẫu rồi bật Mic nói theo!):</strong>
+                <strong>💬 Gợi ý đáp tự nhiên như người bản xứ (hoặc chị cứ nói bất kỳ ý gì chị muốn!):</strong>
               </div>
               <div class="reply-coach-list">
-                ${curTurn.hints
+                ${activeHints
                   .map(
                     (h, idx) => `
                   <div class="reply-coach-option ${idx === 0 ? 'primary' : ''}">
@@ -2106,14 +2192,18 @@ function renderDailyNativeView() {
               </div>
             </div>
           `
-          : finishedAllTurns
-            ? `
-              <div class="all-clear-banner" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; text-align:left;">
-                <span>🎉 Tuyệt vời! Chị đã hoàn thành hội thoại bản xứ "${esc(topic.tag)}" — chị vẫn có thể nói tiếp tự do hoặc sang chủ đề tiếp theo!</span>
-                <button type="button" class="btn btn-coral btn-sm" data-start-native-topic="${esc(nextTopic.id)}">☕ Chủ đề tiếp: ${esc(nextTopic.tag)} →</button>
-              </div>
-            `
-            : ''
+          : ''
+      }
+
+      ${
+        finishedAllTurns
+          ? `
+            <div class="all-clear-banner" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; text-align:left;">
+              <span>🎉 Tuyệt vời! Chị đã hoàn thành hội thoại bản xứ "${esc(topic.tag)}" — chị vẫn có thể tám tiếp tự do hoặc sang chủ đề tiếp theo!</span>
+              <button type="button" class="btn btn-coral btn-sm" data-start-native-topic="${esc(nextTopic.id)}">☕ Chủ đề tiếp: ${esc(nextTopic.tag)} →</button>
+            </div>
+          `
+          : ''
       }
 
       <div class="mic-stage" style="padding:8px 0 2px;">
@@ -2132,7 +2222,9 @@ function renderDailyNativeView() {
               ? ui.nativeInterim
                 ? `Đang nghe: "${esc(ui.nativeInterim)}"`
                 : 'Nói tự nhiên như đang tám chuyện với bạn thân người Trung Quốc!'
-              : 'Bấm Micro nói tiếng Trung đáp lại Cô Linh (tự động sửa lỗi & gợi ý câu bản xứ)'
+              : handsFree
+                ? '📞 Chế độ Rảnh tay đang BẬT — nói thoải mái bất cứ chủ đề nào, Cô Linh sẽ hiểu & đáp tự nhiên!'
+                : 'Bấm Micro nói tiếng Trung đáp lại Cô Linh (tự động sửa lỗi & gợi ý câu bản xứ)'
           }
         </p>
       </div>
@@ -2142,12 +2234,34 @@ function renderDailyNativeView() {
           type="text"
           id="native-text-input"
           class="text-input zh-hanzi"
-          placeholder="Hoặc gõ câu tiếng Trung trả lời Cô Linh..."
+          placeholder="Hoặc gõ bất kỳ câu tiếng Trung nào để tám chuyện với Cô Linh..."
           value="${esc(ui.nativeInterim)}"
         />
         <button type="button" class="btn btn-coral" id="native-text-submit">Gửi →</button>
         ${lastCoach ? `<button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(lastCoach.hanzi)}" title="Nghe lại câu Cô Linh vừa nói">🔊</button>` : ''}
       </div>
+
+      ${
+        hasGeminiKey
+          ? `<div class="inline-ai-active-pill">✨ AI Người thật (Gemini): ĐANG BẬT · Cô Linh ứng biến 100% theo mọi câu chị nói</div>`
+          : `
+            <details class="inline-ai-bar" id="native-inline-ai-bar">
+              <summary class="inline-ai-bar-summary">
+                <span>✨ Bật AI Nói như người thật 100% (Miễn phí · 15 giây)</span>
+                <span style="font-size:11.5px; color:var(--ink-muted);">Mở cài nhanh ▾</span>
+              </summary>
+              <div class="inline-ai-bar-body">
+                <span>Hiện Cô Linh đang chạy bộ não Offline thông minh (tự bắt cảm xúc & chủ đề). Muốn Cô Linh <strong>tám chuyện ứng biến vô hạn như bạn thân người Bắc Kinh thật</strong>, chỉ cần dán 1 mã Gemini miễn phí:</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Lấy mã miễn phí (15s) ↗</a>
+                  <input type="password" id="native-inline-gemini-input" class="text-input" style="flex:1; min-width:160px; padding:7px 10px; font-size:13px;" placeholder="Dán mã AIza... vào đây" />
+                  <button type="button" class="btn btn-coral btn-sm" id="native-inline-gemini-save">Lưu & Bật AI</button>
+                </div>
+                <span style="font-size:11.5px; color:var(--ink-muted);">🎙 Mẹo giọng siêu thật: Dùng Edge (giọng <em>Xiaoxiao Natural</em>) hoặc tải giọng <em>Tingting Enhanced</em> trong Cài đặt iPhone.</span>
+              </div>
+            </details>
+          `
+      }
     </section>
 
     <details class="archive-drawer" style="margin-top:4px;">
@@ -2955,6 +3069,29 @@ function bindViewHandlers() {
   });
 
   // Giao tiếp Bản xứ Mỗi ngày
+  document.getElementById('native-toggle-handsfree-btn')?.addEventListener('click', () => {
+    const cur = zhStorage.getState().profile.handsFreeMode !== false;
+    zhStorage.updateProfile({ handsFreeMode: !cur });
+    renderMain();
+    showToast(
+      !cur ? '📞 Đã bật Tám chuyện rảnh tay!' : 'Đã tắt tự bật Micro',
+      !cur
+        ? 'Sau khi Cô Linh nói xong, Micro sẽ tự mở để chị trò chuyện liền mạch như gọi điện.'
+        : 'Chị tự bấm nút Micro khi muốn nói.'
+    );
+  });
+
+  document.getElementById('native-inline-gemini-save')?.addEventListener('click', () => {
+    const val = document.getElementById('native-inline-gemini-input')?.value?.trim();
+    if (!val) {
+      showToast('Chưa có mã AI', 'Chị dán mã Gemini API Key (bắt đầu bằng AIza...) vào ô rồi bấm Lưu nhé!');
+      return;
+    }
+    zhStorage.updateProfile({ geminiApiKey: val });
+    renderMain();
+    showToast('✨ Đã bật AI Người thật 100%!', 'Từ câu tiếp theo Cô Linh sẽ ứng biến sống động như người Bắc Kinh thật!');
+  });
+
   document.getElementById('native-toggle-blind-btn')?.addEventListener('click', () => {
     ui.nativeBlindMode = !ui.nativeBlindMode;
     renderMain();
@@ -2988,25 +3125,7 @@ function bindViewHandlers() {
       renderMain();
       return;
     }
-    zhSpeechEngine.stopSpeaking();
-    ui.nativeListening = true;
-    ui.nativeInterim = '';
-    renderMain();
-    zhSpeechEngine.startListening({
-      canvasEl: document.getElementById('native-waveform'),
-      onInterim: (txt) => {
-        ui.nativeInterim = txt;
-      },
-      onResult: (r) => {
-        ui.nativeListening = false;
-        handleDailyNativeSubmit(r.transcript, r.recordingUrl);
-      },
-      onError: (msg) => {
-        ui.nativeListening = false;
-        showToast('Thông báo Micro', msg);
-        renderMain();
-      },
-    });
+    startDailyNativeMic();
   });
 
   // Lớp học 1–1

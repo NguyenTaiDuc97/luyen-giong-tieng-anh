@@ -438,23 +438,49 @@ export function offlineMandarinCorrection(userText, fallbackUpgrade = null) {
   return analyzeAndCorrectMandarin(userText, fallbackUpgrade);
 }
 
-export async function askGeminiMandarinTeacher({ apiKey, classContext, history = [], userText }) {
+export async function askGeminiMandarinTeacher({
+  apiKey,
+  classContext = '',
+  topicTitle = '',
+  mode = 'hsk',
+  history = [],
+  userText,
+}) {
   if (!apiKey) return null;
 
-  const systemPrompt = [
-    'Bạn là Cô Linh (林老师), giáo viên luyện thi HSK 4 & HSKK Trung cấp 1-1 cực kỳ ấm áp, tỉ mỉ sửa lỗi chính tả chữ Hán, lượng từ và ngữ pháp HSK 4 cho học viên nữ người Việt Nam.',
-    'QUY TẮC TUYỆT ĐỐI: Chỉ dùng Tiếng Trung Giản thể (简体中文) trình độ HSK 4 + Pinyin có dấu thanh đầy đủ + giải thích bằng Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng bất kỳ từ tiếng Anh nào.',
-    `Bối cảnh buổi học HSK 4: ${classContext}`,
-    'Hãy kiểm tra kỹ câu học viên nói xem có sai chính tả chữ Hán (来不及/即使/因为), sai lượng từ, sai cặp liên từ HSK 4 (不仅...而且 / 虽然...但是 / 只有...才 / 只要...就 / 既然...就 / 无论...都), hay đặt sai vị trí 没/别 trong câu chữ 把 không.',
-    'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
-    '{"replyZh":"câu Cô Linh đáp lại ngắn gọn tự nhiên 1-2 câu bằng chữ Hán giản thể","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa sạch lỗi chính tả và ngữ pháp","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"từ hoặc cụm sai","right":"từ hoặc cụm đúng","reasonVi":"giải thích ngắn gọn bằng tiếng Việt"}],"nativeUpgrade":"câu nâng cấp tự nhiên nhất chuẩn khẩu ngữ Trung Quốc","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"nhận xét ngắn gọn bằng tiếng Việt","keyExpr":"1 cụm khẩu ngữ hay nhất kèm nghĩa Việt"}',
-  ].join('\n');
+  const contextLabel = classContext || topicTitle || 'Giao tiếp tiếng Trung đời sống hằng ngày';
+  const isNativeDaily = mode === 'native-daily';
+
+  const systemPrompt = isNativeDaily
+    ? [
+        'Bạn là Cô Linh (小琳), một người bạn thân 28 tuổi gốc Bắc Kinh/Thượng Hải siêu duyên dáng, ấm áp, đang ngồi uống trà sữa/cà phê tám chuyện tiếng Trung đời thường cùng chị (học viên nữ người Việt Nam).',
+        'QUY TẮC NÓI NHƯ NGƯỜI THẬT (QUAN TRỌNG NHẤT):',
+        '1. Phản ứng cảm xúc thật TRƯỚC KHI trả lời (ví dụ: 哎呀 / 哇塞 / 真的假的 / 哈哈太懂你了 / 可不是嘛 / 说得太对了).',
+        '2. Dùng khẩu ngữ đời thường tự nhiên, giàu trợ từ ngữ khí (呀 / 呢 / 吧 / 啦 / 嘛 / 哈 / 儿化音 vừa phải). TUYỆT ĐỐI KHÔNG nói giọng sách giáo khoa cứng nhắc hay liệt kê dài dòng.',
+        '3. Chỉ trả lời 1–2 câu ngắn gọn như hội thoại miệng thật ngoài đời, kết thúc bằng 1 câu hỏi mở tự nhiên để chị dễ nói tiếp.',
+        '4. Chỉ dùng Tiếng Trung Giản thể (简体中文) + Pinyin có dấu thanh đầy đủ + Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng tiếng Anh.',
+        `Chủ đề đang tám chuyện: ${contextLabel}`,
+        'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
+        '{"replyZh":"1-2 câu phản hồi khẩu ngữ tự nhiên như người bản xứ thật","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt tự nhiên cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa lỗi (nếu có)","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"cụm sai","right":"cụm đúng","reasonVi":"giải thích cực ngắn bằng tiếng Việt"}],"nativeUpgrade":"cách người bản xứ Trung Quốc sẽ nói lại ý của chị cho thật mượt & đời thường","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"1 câu giải thích ngắn gọn vì sao cách nói bản xứ nghe hay hơn","keyExpr":"1 cụm khẩu ngữ vàng kèm nghĩa Việt","nextHints":[{"hanzi":"gợi ý trả lời tiếp dễ & tự nhiên","pinyin":"Pinyin","vi":"nghĩa Việt"},{"hanzi":"gợi ý trả lời tiếp thân mật bản xứ","pinyin":"Pinyin","vi":"nghĩa Việt"}]}',
+      ].join('\n')
+    : [
+        'Bạn là Cô Linh (林老师), giáo viên luyện thi HSK 3–4 & giao tiếp bản xứ 1-1 cực kỳ ấm áp, nói chuyện tự nhiên như người thật, tỉ mỉ sửa lỗi chính tả chữ Hán, lượng từ và ngữ pháp cho học viên nữ người Việt Nam.',
+        'QUY TẮC TUYỆT ĐỐI: Chỉ dùng Tiếng Trung Giản thể (简体中文) + Pinyin có dấu thanh đầy đủ + giải thích bằng Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng bất kỳ từ tiếng Anh nào.',
+        'PHONG CÁCH NÓI: Phản hồi tự nhiên, gần gũi như người thật (dùng 哎呀/哇/哈哈 và trợ từ 呀/呢/吧/啦), ngắn gọn 1–2 câu nói miệng kèm 1 câu hỏi mở để học viên phản xạ tiếp.',
+        `Bối cảnh buổi học: ${contextLabel}`,
+        'Hãy kiểm tra kỹ câu học viên nói xem có sai chính tả chữ Hán (来不及/即使/因为), sai lượng từ, sai cặp liên từ (不仅...而且 / 虽然...但是 / 只有...才 / 只要...就 / 既然...就 / 无论...都), hay đặt sai vị trí 没/别 trong câu chữ 把 không.',
+        'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
+        '{"replyZh":"câu Cô Linh đáp lại ngắn gọn tự nhiên 1-2 câu bằng chữ Hán giản thể","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa sạch lỗi chính tả và ngữ pháp","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"từ hoặc cụm sai","right":"từ hoặc cụm đúng","reasonVi":"giải thích ngắn gọn bằng tiếng Việt"}],"nativeUpgrade":"câu nâng cấp tự nhiên nhất chuẩn khẩu ngữ Trung Quốc","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"nhận xét ngắn gọn bằng tiếng Việt","keyExpr":"1 cụm khẩu ngữ hay nhất kèm nghĩa Việt","nextHints":[{"hanzi":"gợi ý trả lời dễ","pinyin":"Pinyin","vi":"nghĩa Việt"},{"hanzi":"gợi ý trả lời bản xứ","pinyin":"Pinyin","vi":"nghĩa Việt"}]}',
+      ].join('\n');
 
   const contents = [
-    ...history.slice(-6).map((m) => ({
-      role: m.role === 'coach' ? 'model' : 'user',
-      parts: [{ text: m.text }],
-    })),
+    ...history
+      .slice(-8)
+      .filter((m) => m && (m.text || m.hanzi))
+      .map((m) => ({
+        role: m.role === 'coach' ? 'model' : 'user',
+        parts: [{ text: m.text || m.hanzi }],
+      })),
     { role: 'user', parts: [{ text: userText }] },
   ];
 
@@ -466,7 +492,7 @@ export async function askGeminiMandarinTeacher({ apiKey, classContext, history =
       system_instruction: { parts: [{ text: systemPrompt }] },
       contents,
       generationConfig: {
-        temperature: 0.5,
+        temperature: isNativeDaily ? 0.78 : 0.6,
         responseMimeType: 'application/json',
       },
     }),
@@ -475,13 +501,24 @@ export async function askGeminiMandarinTeacher({ apiKey, classContext, history =
   if (!res.ok) throw new Error('Gemini API error');
   const data = await res.json();
   const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const parsed = JSON.parse(rawText);
+  const parsed = JSON.parse(rawText.replace(/^```json\s*|\s*```$/g, '').trim());
   const mistakes = Array.isArray(parsed.mistakes) ? parsed.mistakes.filter((m) => m && m.wrong && m.right) : [];
+  const nextHints = Array.isArray(parsed.nextHints)
+    ? parsed.nextHints.filter((h) => h && h.hanzi).slice(0, 2)
+    : [];
 
   return {
-    replyZh: parsed.replyZh || '说得很好！你再多说一句好吗？',
-    replyPinyin: parsed.replyPinyin || 'Shuō de hěn hǎo! Nǐ zài duō shuō yí jù hǎo ma?',
-    replyVi: parsed.replyVi || 'Chị nói tốt lắm! Chị nói thêm một câu nữa nhé?',
+    replyZh: parsed.replyZh || '哇，说得太自然啦！你再跟我多聊聊呗？',
+    replyPinyin: parsed.replyPinyin || 'Wā, shuō de tài zìrán la! Nǐ zài gēn wǒ duō liáoliao bei?',
+    replyVi: parsed.replyVi || 'Oa, nói tự nhiên quá trời! Chị kể thêm cho mình nghe đi?',
+    nextHints,
+    nativeUpgradeObj: parsed.nativeUpgrade
+      ? {
+          hanzi: parsed.nativeUpgrade,
+          pinyin: parsed.nativePinyin || '',
+          whyVi: parsed.whyVi || 'Cách diễn đạt bản xứ tự nhiên hơn.',
+        }
+      : null,
     correction: {
       whatYouSaid: userText,
       correctedSentence: parsed.correctedSentence || parsed.nativeUpgrade || userText,
