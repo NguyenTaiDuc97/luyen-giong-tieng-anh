@@ -54,6 +54,14 @@ import {
   renderScaffoldMaskBox,
   renderReplyCoachCard,
 } from './engine/listening-scaffold.js';
+import {
+  isHideCompletedEnabled,
+  toggleHideCompleted,
+  isItemArchived,
+  archiveItem,
+  restoreItem,
+  renderArchiveDrawer,
+} from './engine/archive-store.js';
 
 function loadSavedScaffoldLevel() {
   try {
@@ -1165,7 +1173,9 @@ function renderRoadmapView() {
     <section class="roadmap-browser">
       <div class="roadmap-browser-head">
         <strong style="font-size:15px; color:var(--navy-900);">📅 Chọn Tuần học (${ROADMAP_WEEKS.length} tuần · ${ALL_DAYS.length} ngày)</strong>
-        <span style="font-size:12px; color:var(--ink-muted);">Vuốt ngang để chọn nhanh</span>
+        <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('en') ? 'active' : ''}" data-toggle-hide-completed="en">
+          ${isHideCompletedEnabled('en') ? '🧹 Tự cất bài xong: BẬT' : '👀 Đang hiện cả bài xong'}
+        </button>
       </div>
       <div class="week-selector-bar h-scroll-strip" role="tablist" aria-label="Chọn tuần lộ trình">
         ${ROADMAP_WEEKS.map((w) => {
@@ -1186,42 +1196,78 @@ function renderRoadmapView() {
 
     ${visibleWeeks
       .map((w) => {
+        const activeDays = [];
+        const archivedDays = [];
+        for (const d of w.days) {
+          const isDone = st.roadmap.completedDays.includes(d.day);
+          const archKey = `day-${d.day}`;
+          if (isItemArchived('en', archKey, isDone)) {
+            archivedDays.push({
+              archiveKey: archKey,
+              openValue: String(d.day),
+              title: `Ngày ${d.day} · ${d.title}`,
+              meta: isDone ? '✓ Đã hoàn thành tốt' : '📦 Đã cất gọn',
+            });
+          } else {
+            activeDays.push({ d, isDone, archKey });
+          }
+        }
+
         return `
           <section class="week-block">
             <div class="week-head">
               <h3>${esc(w.title)}</h3>
               <p>${esc(w.goal)}</p>
             </div>
-            <div class="days-grid">
-              ${w.days
-                .map((d) => {
-                  const isDone = st.roadmap.completedDays.includes(d.day);
-                  const isCurrent = d.day === currentDayNum;
-                  const prog = st.roadmap.dayStepProgress[String(d.day)] || {};
-                  return `
-                    <button type="button" class="day-card ${isDone ? 'completed' : ''} ${isCurrent ? 'current' : ''}" data-open-day="${d.day}">
-                      <div class="day-card-top">
-                        <span class="day-num">Ngày ${d.day}</span>
-                        ${
-                          isDone
-                            ? '<span class="chip chip-good">✓ Xong</span>'
-                            : isCurrent
-                              ? '<span class="chip chip-coral">Hôm nay</span>'
-                              : `<span class="chip chip-muted">${d.durationMin}p</span>`
-                        }
-                      </div>
-                      <div class="day-title">${esc(d.title)}</div>
-                      <div class="day-focus">🎯 ${esc(d.focusSound)}</div>
-                      <div class="day-steps-dots">
-                        <span class="step-dot ${prog.vocab ? 'done' : ''}">1. Từ</span>
-                        <span class="step-dot ${prog.sentences ? 'done' : ''}">2. Câu</span>
-                        <span class="step-dot ${prog.roleplay ? 'done' : ''}">3. Nói</span>
-                      </div>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
+            ${
+              activeDays.length
+                ? `
+                  <div class="days-grid">
+                    ${activeDays
+                      .map(({ d, isDone, archKey }) => {
+                        const isCurrent = d.day === currentDayNum;
+                        const prog = st.roadmap.dayStepProgress[String(d.day)] || {};
+                        return `
+                          <div class="day-card ${isDone ? 'completed' : ''} ${isCurrent ? 'current' : ''}" role="button" tabindex="0" data-open-day="${d.day}">
+                            <div class="day-card-top">
+                              <span class="day-num">Ngày ${d.day}</span>
+                              <div style="display:flex; align-items:center; gap:5px;">
+                                ${
+                                  isDone
+                                    ? '<span class="chip chip-good">✓ Xong</span>'
+                                    : isCurrent
+                                      ? '<span class="chip chip-coral">Hôm nay</span>'
+                                      : `<span class="chip chip-muted">${d.durationMin}p</span>`
+                                }
+                                <button type="button" class="card-archive-btn" data-archive-item="${archKey}" data-archive-label="Ngày ${d.day}" title="Đã học vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                              </div>
+                            </div>
+                            <div class="day-title">${esc(d.title)}</div>
+                            <div class="day-focus">🎯 ${esc(d.focusSound)}</div>
+                            <div class="day-steps-dots">
+                              <span class="step-dot ${prog.vocab ? 'done' : ''}">1. Từ</span>
+                              <span class="step-dot ${prog.sentences ? 'done' : ''}">2. Câu</span>
+                              <span class="step-dot ${prog.roleplay ? 'done' : ''}">3. Nói</span>
+                            </div>
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                `
+                : `
+                  <div class="all-clear-banner">
+                    <span>🎉 Tuyệt vời! Anh đã hoàn thành / cất gọn toàn bộ tuần này.</span>
+                  </div>
+                `
+            }
+            ${renderArchiveDrawer({
+              title: 'Đã cất gọn trong tuần này',
+              items: archivedDays,
+              esc,
+              openActionAttr: 'data-open-day',
+              openLabel: '↺ Ôn lại',
+            })}
           </section>
         `;
       })
@@ -1727,29 +1773,67 @@ function renderLiveClassroom() {
         <button type="button" class="drill-pill ${ui.classFilter === 'ev' ? 'active' : ''}" data-class-filter="ev">⚡ EV & Pin (${evCount})</button>
         <button type="button" class="drill-pill ${ui.classFilter === 'biz' ? 'active' : ''}" data-class-filter="biz">💼 Giám đốc & CFO (${bizCount})</button>
         <button type="button" class="drill-pill ${ui.classFilter === 'life' ? 'active' : ''}" data-class-filter="life">☕ Đời sống Mỹ (${lifeCount})</button>
+        <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('en') ? 'active' : ''}" data-toggle-hide-completed="en" style="flex-shrink:0;">
+          ${isHideCompletedEnabled('en') ? '🧹 Tự cất lớp xong: BẬT' : '👀 Hiện cả lớp xong'}
+        </button>
       </div>
 
-      <section class="scenario-grid">
-        ${filteredClasses
-          .map((cls) => {
-            const isDone = completed.includes(cls.id);
-            return `
-              <button type="button" class="scenario-card ${cls.number <= 3 || cls.isOpenTutor ? 'featured' : ''}" data-start-class="${esc(cls.id)}">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                  <span class="chip ${cls.isOpenTutor ? 'chip-good' : 'chip-coral'}">${esc(cls.badge)}</span>
-                  ${isDone ? '<span class="chip chip-good">✓ Đã học</span>' : `<span class="chip chip-muted">⏱ ${esc(cls.duration)}</span>`}
-                </div>
-                <h3 style="font-size:16px; color:var(--navy-900);">${esc(cls.title)}</h3>
-                <p style="font-size:13px; color:var(--ink-secondary); flex:1;">${esc(cls.subtitle)}</p>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:700; color:var(--navy-800); padding-top:4px;">
-                  <span>${esc(cls.level)}</span>
-                  <span style="white-space:nowrap; flex-shrink:0;">Vào lớp →</span>
-                </div>
-              </button>
-            `;
-          })
-          .join('')}
-      </section>
+      ${(() => {
+        const activeClasses = [];
+        const archivedClasses = [];
+        for (const cls of filteredClasses) {
+          const isDone = completed.includes(cls.id);
+          const archKey = `class-${cls.id}`;
+          if (isItemArchived('en', archKey, isDone)) {
+            archivedClasses.push({
+              archiveKey: archKey,
+              openValue: cls.id,
+              title: `${cls.badge} · ${cls.title}`,
+              meta: isDone ? '✓ Đã hoàn thành lớp' : '📦 Đã cất gọn',
+            });
+          } else {
+            activeClasses.push({ cls, isDone, archKey });
+          }
+        }
+        return `
+          ${
+            activeClasses.length
+              ? `
+                <section class="scenario-grid">
+                  ${activeClasses
+                    .map(
+                      ({ cls, isDone, archKey }) => `
+                      <div class="scenario-card ${cls.number <= 3 || cls.isOpenTutor ? 'featured' : ''}" role="button" tabindex="0" data-start-class="${esc(cls.id)}">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                          <span class="chip ${cls.isOpenTutor ? 'chip-good' : 'chip-coral'}">${esc(cls.badge)}</span>
+                          <div style="display:flex; align-items:center; gap:5px;">
+                            ${isDone ? '<span class="chip chip-good">✓ Đã học</span>' : `<span class="chip chip-muted">⏱ ${esc(cls.duration)}</span>`}
+                            <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${esc(cls.badge)}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                          </div>
+                        </div>
+                        <h3 style="font-size:16px; color:var(--navy-900);">${esc(cls.title)}</h3>
+                        <p style="font-size:13px; color:var(--ink-secondary); flex:1;">${esc(cls.subtitle)}</p>
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:700; color:var(--navy-800); padding-top:4px;">
+                          <span>${esc(cls.level)}</span>
+                          <span style="white-space:nowrap; flex-shrink:0;">Vào lớp →</span>
+                        </div>
+                      </div>
+                    `
+                    )
+                    .join('')}
+                </section>
+              `
+              : `<div class="all-clear-banner"><span>🎉 Anh đã hoàn thành / cất gọn toàn bộ lớp trong mục này!</span></div>`
+          }
+          ${renderArchiveDrawer({
+            title: 'Đã cất gọn (Lớp 1–1 đã học tốt)',
+            items: archivedClasses,
+            esc,
+            openActionAttr: 'data-start-class',
+            openLabel: '↺ Vào ôn lại',
+          })}
+        `;
+      })()}
     `;
   }
 
@@ -3165,40 +3249,42 @@ function renderDailyUpgradesHub() {
 
     ${featureBody}
 
-    <section class="card" style="display:flex; flex-direction:column; gap:12px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-        <strong style="font-size:15px; color:var(--navy-900);">🗓 Lộ trình 30 ngày tự nâng cấp 08:00 sáng (4 giai đoạn)</strong>
-        <span style="font-size:12px; color:var(--ink-muted);">Tổng 430 bài Nghe + 30 công cụ</span>
-      </div>
-      <div class="drill-tabs h-scroll-strip" role="tablist">
-        ${EVOLUTION_PHASES.map(
-          (ph) => `
-          <button type="button" class="drill-pill ${activePhase === ph.id ? 'active' : ''}" data-upgrade-phase="${ph.id}">
-            ${esc(ph.label)}
-          </button>
-        `
-        ).join('')}
-      </div>
-      <div style="font-size:13px; font-weight:700; color:var(--coral-600);">
-        🎯 ${esc(EVOLUTION_PHASES.find((p) => p.id === activePhase)?.title || '')}
-      </div>
-      <div class="upgrade-timeline-grid">
-        ${phaseItems
-          .map((item) => {
-            const unlocked = item.day <= activeDay;
-            return `
-            <button type="button" class="upgrade-timeline-card ${unlocked ? 'unlocked' : 'locked'} ${item.featureId === selectedItem.featureId ? 'active' : ''}" data-select-upgrade="${esc(item.featureId)}">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                <span class="chip ${unlocked ? 'chip-good' : 'chip-muted'}">${unlocked ? '✓ Đã mở' : esc(item.unlockLabel)}</span>
-                <span style="font-size:11.5px; font-weight:700; color:var(--coral-600);">+${item.listeningAdded} bài Nghe</span>
-              </div>
-              <strong style="font-size:13.5px; color:var(--navy-900); text-align:left;">${item.icon} ${esc(item.title)}</strong>
+    <details class="archive-drawer" style="margin-top:4px;">
+      <summary class="archive-drawer-summary">
+        <span>🗓 <strong>Xem danh sách 30 công cụ tự nâng cấp</strong> (đang mở ${activeDay + 1}/31 · 430 bài Nghe)</span>
+        <span class="archive-drawer-hint">Bấm mở / thu gọn</span>
+      </summary>
+      <div style="display:flex; flex-direction:column; gap:12px; padding:12px 14px 14px;">
+        <div class="drill-tabs h-scroll-strip" role="tablist">
+          ${EVOLUTION_PHASES.map(
+            (ph) => `
+            <button type="button" class="drill-pill ${activePhase === ph.id ? 'active' : ''}" data-upgrade-phase="${ph.id}">
+              ${esc(ph.label)}
             </button>
-          `;
-          })
-          .join('')}
+          `
+          ).join('')}
+        </div>
+        <div style="font-size:13px; font-weight:700; color:var(--coral-600);">
+          🎯 ${esc(EVOLUTION_PHASES.find((p) => p.id === activePhase)?.title || '')}
+        </div>
+        <div class="upgrade-timeline-grid">
+          ${phaseItems
+            .map((item) => {
+              const unlocked = item.day <= activeDay;
+              return `
+              <button type="button" class="upgrade-timeline-card ${unlocked ? 'unlocked' : 'locked'} ${item.featureId === selectedItem.featureId ? 'active' : ''}" data-select-upgrade="${esc(item.featureId)}">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <span class="chip ${unlocked ? 'chip-good' : 'chip-muted'}">${unlocked ? '✓ Đã mở' : esc(item.unlockLabel)}</span>
+                  <span style="font-size:11.5px; font-weight:700; color:var(--coral-600);">+${item.listeningAdded} bài Nghe</span>
+                </div>
+                <strong style="font-size:13.5px; color:var(--navy-900); text-align:left;">${item.icon} ${esc(item.title)}</strong>
+              </button>
+            `;
+            })
+            .join('')}
+        </div>
       </div>
-    </section>
+    </details>
   `;
 }
 
@@ -3302,28 +3388,66 @@ function renderConversationView() {
               <button type="button" class="drill-pill ${ui.scenarioFilter === 'ev' ? 'active' : ''}" data-scenario-filter="ev">⚡ Giám đốc EV (${scEvCount})</button>
               <button type="button" class="drill-pill ${ui.scenarioFilter === 'biz' ? 'active' : ''}" data-scenario-filter="biz">💼 Công sở & CFO (${scBizCount})</button>
               <button type="button" class="drill-pill ${ui.scenarioFilter === 'life' ? 'active' : ''}" data-scenario-filter="life">☕ Đời sống Mỹ (${scLifeCount})</button>
+              <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('en') ? 'active' : ''}" data-toggle-hide-completed="en" style="flex-shrink:0;">
+                ${isHideCompletedEnabled('en') ? '🧹 Tự cất bài xong: BẬT' : '👀 Hiện cả bài xong'}
+              </button>
             </div>
 
-            <section class="scenario-grid">
-              ${filteredScenarios
-                .map(
-                  (sc) => `
-                <button type="button" class="scenario-card ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'featured' : ''}" data-start-scenario="${sc.id}">
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                    <span class="chip ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'chip-coral' : 'chip-navy'}">${esc(sc.badge)}</span>
-                    <span class="chip chip-muted">${esc(sc.duration)}</span>
-                  </div>
-                  <h3 style="font-size:16px; color:var(--navy-900);">${esc(sc.title)}</h3>
-                  <p style="font-size:13px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
-                  <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:4px;">
-                    <span>${esc(sc.level)}</span>
-                    <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu →</span>
-                  </div>
-                </button>
-              `
-                )
-                .join('')}
-            </section>
+            ${(() => {
+              const activeScenarios = [];
+              const archivedScenarios = [];
+              for (const sc of filteredScenarios) {
+                const archKey = `sc-${sc.id}`;
+                if (isItemArchived('en', archKey, false)) {
+                  archivedScenarios.push({
+                    archiveKey: archKey,
+                    openValue: sc.id,
+                    title: sc.title,
+                    meta: `${sc.badge} · 📦 Đã cất gọn`,
+                  });
+                } else {
+                  activeScenarios.push({ sc, archKey });
+                }
+              }
+              return `
+                ${
+                  activeScenarios.length
+                    ? `
+                      <section class="scenario-grid">
+                        ${activeScenarios
+                          .map(
+                            ({ sc, archKey }) => `
+                          <div class="scenario-card ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'featured' : ''}" role="button" tabindex="0" data-start-scenario="${sc.id}">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                              <span class="chip ${sc.mode === 'freetalk' || sc.id.startsWith('ev-') ? 'chip-coral' : 'chip-navy'}">${esc(sc.badge)}</span>
+                              <div style="display:flex; align-items:center; gap:5px;">
+                                <span class="chip chip-muted">${esc(sc.duration)}</span>
+                                <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${esc(sc.title)}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                              </div>
+                            </div>
+                            <h3 style="font-size:16px; color:var(--navy-900);">${esc(sc.title)}</h3>
+                            <p style="font-size:13px; color:var(--ink-secondary); flex:1;">${esc(sc.subtitle)}</p>
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12.5px; font-weight:600; color:var(--navy-800); padding-top:4px;">
+                              <span>${esc(sc.level)}</span>
+                              <span style="white-space:nowrap; flex-shrink:0;">Bắt đầu →</span>
+                            </div>
+                          </div>
+                        `
+                          )
+                          .join('')}
+                      </section>
+                    `
+                    : `<div class="all-clear-banner"><span>🎉 Anh đã cất gọn toàn bộ tình huống trong mục này!</span></div>`
+                }
+                ${renderArchiveDrawer({
+                  title: 'Đã cất gọn (Tình huống đã vững)',
+                  items: archivedScenarios,
+                  esc,
+                  openActionAttr: 'data-start-scenario',
+                  openLabel: '↺ Luyện lại',
+                })}
+              `;
+            })()}
           `
       }
     `;
@@ -6595,8 +6719,40 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  const target = e.target.closest('button, [data-tab]');
+  const target = e.target.closest('button, [data-tab], [data-open-day], [data-start-class], [data-start-scenario]');
   if (!target) return;
+
+  // Smart Archive: 1-tap tuck away mastered items or restore from archive drawer
+  if (target.dataset.archiveItem) {
+    e.stopPropagation();
+    archiveItem('en', target.dataset.archiveItem);
+    renderMain();
+    showToast(
+      `📦 Đã cất gọn "${target.dataset.archiveLabel || 'bài học'}"!`,
+      'Giao diện gọn hơn rồi — anh bấm mục "Đã cất gọn" bên dưới để mở ôn lại bất cứ lúc nào.'
+    );
+    return;
+  }
+
+  if (target.dataset.restoreArchive) {
+    e.stopPropagation();
+    restoreItem('en', target.dataset.restoreArchive);
+    renderMain();
+    showToast('↩ Đã đưa bài học trở lại danh sách chính!');
+    return;
+  }
+
+  if (target.dataset.toggleHideCompleted) {
+    const enabled = toggleHideCompleted('en');
+    renderMain();
+    showToast(
+      enabled ? '🧹 Đã bật Tự cất bài hoàn thành!' : '👀 Đang hiện cả bài đã học xong',
+      enabled
+        ? 'Các bài anh đã học xong sẽ tự cất vào ngăn "Đã cất gọn" cho đỡ rối mắt.'
+        : 'Tất cả bài đã học và chưa học đang hiển thị cùng nhau.'
+    );
+    return;
+  }
 
   // Navigation tabs
   if (target.dataset.tab) {

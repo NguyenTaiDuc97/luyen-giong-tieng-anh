@@ -32,6 +32,14 @@ import {
   askGeminiMandarinTeacher,
 } from './engine/ai-teacher-zh.js';
 import { playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
+import {
+  isHideCompletedEnabled,
+  toggleHideCompleted,
+  isItemArchived,
+  archiveItem,
+  restoreItem,
+  renderArchiveDrawer,
+} from '../engine/archive-store.js';
 
 const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
@@ -481,24 +489,68 @@ function renderClassroomLobby() {
       ${renderCoachStage({ badgeText: `Cô Linh (林老师) · Sẵn sàng dạy 1–1 ${getHskTag()}` })}
     </section>
 
-    <div class="scenario-grid">
-      ${classes.map((c) => {
-        const isDone = completed.includes(c.id);
-        return `
-          <div class="scenario-card ${c.isOpenTutor ? 'featured' : ''}">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <span class="chip ${isDone ? 'chip-good' : 'chip-coral'}">${isDone ? '✓ Đã học' : esc(c.badge)}</span>
-              <span class="chip chip-muted">⏱ ${esc(c.duration)}</span>
-            </div>
-            <h3 style="font-size:16.5px; color:var(--navy-900);">${esc(c.title)}</h3>
-            <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(c.subtitle)}</p>
-            <button type="button" class="btn ${isDone ? 'btn-secondary' : 'btn-primary'} btn-sm" data-start-class="${esc(c.id)}">
-              ${isDone ? '↺ Học lại buổi này' : `Vào Buổi ${c.number} cùng Cô Linh →`}
-            </button>
-          </div>
-        `;
-      }).join('')}
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <strong style="font-size:14.5px; color:var(--navy-900);">🎓 Danh sách buổi học 1–1 ${getHskTag()}</strong>
+      <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
+        ${isHideCompletedEnabled('zh') ? '🧹 Tự cất lớp xong: BẬT' : '👀 Hiện cả lớp xong'}
+      </button>
     </div>
+
+    ${(() => {
+      const activeClasses = [];
+      const archivedClasses = [];
+      for (const c of classes) {
+        const isDone = completed.includes(c.id);
+        const archKey = `zh-class-${c.id}`;
+        if (isItemArchived('zh', archKey, isDone)) {
+          archivedClasses.push({
+            archiveKey: archKey,
+            openValue: c.id,
+            title: `${c.badge} · ${c.title}`,
+            meta: isDone ? '✓ Đã học tốt' : '📦 Đã cất gọn',
+          });
+        } else {
+          activeClasses.push({ c, isDone, archKey });
+        }
+      }
+      return `
+        ${
+          activeClasses.length
+            ? `
+              <div class="scenario-grid">
+                ${activeClasses
+                  .map(
+                    ({ c, isDone, archKey }) => `
+                  <div class="scenario-card ${c.isOpenTutor ? 'featured' : ''}">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                      <span class="chip ${isDone ? 'chip-good' : 'chip-coral'}">${isDone ? '✓ Đã học' : esc(c.badge)}</span>
+                      <div style="display:flex; align-items:center; gap:5px;">
+                        <span class="chip chip-muted">⏱ ${esc(c.duration)}</span>
+                        <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${esc(c.badge)}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                      </div>
+                    </div>
+                    <h3 style="font-size:16.5px; color:var(--navy-900);">${esc(c.title)}</h3>
+                    <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(c.subtitle)}</p>
+                    <button type="button" class="btn ${isDone ? 'btn-secondary' : 'btn-primary'} btn-sm" data-start-class="${esc(c.id)}">
+                      ${isDone ? '↺ Học lại buổi này' : `Vào Buổi ${c.number} cùng Cô Linh →`}
+                    </button>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            `
+            : `<div class="all-clear-banner"><span>🎉 Chị đã học vững / cất gọn toàn bộ lớp ${getHskTag()}!</span></div>`
+        }
+        ${renderArchiveDrawer({
+          title: `Đã cất gọn (Lớp ${getHskTag()} đã học tốt)`,
+          items: archivedClasses,
+          esc,
+          openActionAttr: 'data-start-class',
+          openLabel: '↺ Học lại',
+        })}
+      `;
+    })()}
   `;
 }
 
@@ -1715,25 +1767,64 @@ function renderConversationView() {
   } else if (ui.convSubMode === 'listening') {
     bodyHtml = renderBlindListeningView();
   } else if (ui.convSubMode === 'scenarios') {
+    const activeSc = [];
+    const archivedSc = [];
+    for (const sc of scenarios) {
+      const done = st.completedScenarios.includes(sc.id);
+      const archKey = `zh-sc-${sc.id}`;
+      if (isItemArchived('zh', archKey, done)) {
+        archivedSc.push({
+          archiveKey: archKey,
+          openValue: sc.id,
+          title: sc.title,
+          meta: done ? '✓ Đã luyện tốt' : '📦 Đã cất gọn',
+        });
+      } else {
+        activeSc.push({ sc, done, archKey });
+      }
+    }
     bodyHtml = `
-      <div class="scenario-grid">
-        ${scenarios.map((sc) => {
-          const done = st.completedScenarios.includes(sc.id);
-          return `
-            <div class="scenario-card ${sc.featured ? 'featured' : ''}">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:26px;">${sc.icon}</span>
-                <span class="chip ${done ? 'chip-good' : 'chip-coral'}">${done ? '✓ Đã luyện' : esc(sc.level)}</span>
-              </div>
-              <h3 style="font-size:16px; color:var(--navy-900);">${esc(sc.title)}</h3>
-              <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.desc)}</p>
-              <button type="button" class="btn ${sc.featured ? 'btn-coral' : 'btn-primary'} btn-sm" data-start-scenario="${esc(sc.id)}">
-                📞 Bắt đầu gọi 1–1 →
-              </button>
-            </div>
-          `;
-        }).join('')}
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+        <strong style="font-size:14.5px; color:var(--navy-900);">📞 Kịch bản Nhập vai ${tag}</strong>
+        <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
+          ${isHideCompletedEnabled('zh') ? '🧹 Tự cất bài xong: BẬT' : '👀 Hiện cả bài xong'}
+        </button>
       </div>
+      ${
+        activeSc.length
+          ? `
+            <div class="scenario-grid">
+              ${activeSc
+                .map(
+                  ({ sc, done, archKey }) => `
+                <div class="scenario-card ${sc.featured ? 'featured' : ''}">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <span style="font-size:26px;">${sc.icon}</span>
+                    <div style="display:flex; align-items:center; gap:5px;">
+                      <span class="chip ${done ? 'chip-good' : 'chip-coral'}">${done ? '✓ Đã luyện' : esc(sc.level)}</span>
+                      <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${esc(sc.title)}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                    </div>
+                  </div>
+                  <h3 style="font-size:16px; color:var(--navy-900);">${esc(sc.title)}</h3>
+                  <p style="font-size:13.5px; color:var(--ink-secondary); flex:1;">${esc(sc.desc)}</p>
+                  <button type="button" class="btn ${sc.featured ? 'btn-coral' : 'btn-primary'} btn-sm" data-start-scenario="${esc(sc.id)}">
+                    📞 Bắt đầu gọi 1–1 →
+                  </button>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          `
+          : `<div class="all-clear-banner"><span>🎉 Chị đã luyện vững / cất gọn toàn bộ tình huống ${tag}!</span></div>`
+      }
+      ${renderArchiveDrawer({
+        title: `Đã cất gọn (Nhập vai ${tag} đã vững)`,
+        items: archivedSc,
+        esc,
+        openActionAttr: 'data-start-scenario',
+        openLabel: '↺ Luyện lại',
+      })}
     `;
   } else if (ui.convSubMode === 'reflex') {
     bodyHtml = renderReflexView();
@@ -1809,35 +1900,69 @@ function renderRoadmapView() {
         <h1>Chinh phục ${getHskTag()} mỗi ngày 15 phút cùng Cô Linh</h1>
         <p class="page-sub">Mỗi ngày học trọn 5 từ vựng trọng tâm ${getHskTag()}, 1 cấu trúc ngữ pháp và 1 câu thực chiến chấm điểm từng chữ Hán.</p>
       </div>
-      <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} ${isHsk3() ? 'bài' : 'ngày'}</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} ${isHsk3() ? 'bài' : 'ngày'}</span>
+        <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
+          ${isHideCompletedEnabled('zh') ? '🧹 Tự cất bài xong: BẬT' : '👀 Hiện cả bài xong'}
+        </button>
+      </div>
     </div>
 
     ${weeks
-      .map(
-        (w) => `
+      .map((w) => {
+        const activeDays = [];
+        const archivedDays = [];
+        for (const d of w.days) {
+          const isDone = completed.includes(getDayDoneKey(d.day));
+          const archKey = `zh-day-${ui.hskLevel}-${d.day}`;
+          if (isItemArchived('zh', archKey, isDone)) {
+            archivedDays.push({
+              archiveKey: archKey,
+              openValue: String(d.day),
+              title: `${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`} · ${d.title}`,
+              meta: isDone ? '✓ Đã hoàn thành tốt' : '📦 Đã cất gọn',
+            });
+          } else {
+            activeDays.push({ d, isDone, archKey });
+          }
+        }
+        return `
       <section class="card" style="display:flex; flex-direction:column; gap:14px;">
         <h2 style="font-size:17.5px; color:var(--navy-900);">${esc(w.title)}</h2>
-        <div class="days-grid">
-          ${w.days
-            .map((d) => {
-              const isDone = completed.includes(getDayDoneKey(d.day));
-              return `
-                <button type="button" class="day-card ${isDone ? 'completed' : ''}" data-open-day="${d.day}">
-                  <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
-                    <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}</span>
-                    <span class="chip chip-coral zh-hanzi" style="font-size:11px; max-width:140px; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || getHskTag())}</span>
-                  </div>
-                  <strong style="font-size:14px; color:var(--navy-900); margin-top:4px;">${esc(d.title)}</strong>
-                  <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
-                  <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600); margin-top:auto;">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>
+        ${
+          activeDays.length
+            ? `
+              <div class="days-grid">
+                ${activeDays
+                  .map(
+                    ({ d, isDone, archKey }) => `
+                      <div class="day-card ${isDone ? 'completed' : ''}" role="button" tabindex="0" data-open-day="${d.day}">
+                        <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
+                          <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}</span>
+                          <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                        </div>
+                        <span class="chip chip-coral zh-hanzi" style="font-size:11px; align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || getHskTag())}</span>
+                        <strong style="font-size:14px; color:var(--navy-900); margin-top:2px;">${esc(d.title)}</strong>
+                        <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
+                        <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600); margin-top:auto;">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
+                      </div>
+                    `
+                  )
+                  .join('')}
+              </div>
+            `
+            : `<div class="all-clear-banner"><span>🎉 Tuyệt vời! Chị đã hoàn thành / cất gọn trọn tuần này!</span></div>`
+        }
+        ${renderArchiveDrawer({
+          title: 'Đã cất gọn trong tuần này',
+          items: archivedDays,
+          esc,
+          openActionAttr: 'data-open-day',
+          openLabel: '↺ Ôn lại',
+        })}
       </section>
-    `
-      )
+    `;
+      })
       .join('')}
   `;
 }
@@ -2866,8 +2991,39 @@ document.addEventListener('click', (e) => {
     return;
   }
 
-  const target = e.target.closest('button, [data-tab]');
+  const target = e.target.closest('button, [data-tab], [data-open-day]');
   if (!target) return;
+
+  if (target.dataset.archiveItem) {
+    e.stopPropagation();
+    archiveItem('zh', target.dataset.archiveItem);
+    renderMain();
+    showToast(
+      `📦 Đã cất gọn "${target.dataset.archiveLabel || 'bài học'}"!`,
+      'Giao diện gọn hơn rồi — chị bấm ngăn "Đã cất gọn" bên dưới để mở ôn lại bất cứ lúc nào.'
+    );
+    return;
+  }
+
+  if (target.dataset.restoreArchive) {
+    e.stopPropagation();
+    restoreItem('zh', target.dataset.restoreArchive);
+    renderMain();
+    showToast('↩ Đã đưa bài học trở lại danh sách chính!');
+    return;
+  }
+
+  if (target.dataset.toggleHideCompleted) {
+    const enabled = toggleHideCompleted('zh');
+    renderMain();
+    showToast(
+      enabled ? '🧹 Đã bật Tự cất bài hoàn thành!' : '👀 Đang hiện cả bài đã học xong',
+      enabled
+        ? 'Các bài chị đã học xong sẽ tự cất vào ngăn "Đã cất gọn" cho đỡ rối mắt.'
+        : 'Tất cả bài đã học và chưa học đang hiển thị cùng nhau.'
+    );
+    return;
+  }
 
   if (target.dataset.tab) {
     switchTab(target.dataset.tab);
