@@ -1,0 +1,61 @@
+name: Daily 8AM Auto-Upgrade (6-Day Listening & Speaking Drops)
+
+on:
+  schedule:
+    # 08:00 sáng mỗi ngày theo giờ Việt Nam (UTC+7 = 01:00 UTC)
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      target_day:
+        description: 'Tùy chọn: Ép mở tới Ngày (1-6). Để trống sẽ tự tăng 1 ngày theo lịch 8h sáng.'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  auto-upgrade-8am:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Apply scheduled 8:00 AM daily upgrade
+        env:
+          TARGET_DAY: ${{ inputs.target_day }}
+        run: node scripts/apply-daily-upgrade.mjs
+
+      - name: Syntax check updated files
+        run: |
+          node --check src/data/daily-upgrades-state.js
+          node --check src/data/listening-drills.js
+          node --check src/app.js
+          node --check sw.js
+
+      - name: Commit, push, and trigger GitHub Pages rebuild
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet; then
+            echo "No new daily upgrade to publish today."
+            exit 0
+          fi
+          git config user.name "USpeak Daily 8AM Bot"
+          git config user.email "actions@users.noreply.github.com"
+          DAY_NUM=$(node -e "import('./src/data/daily-upgrades-state.js').then(m => console.log(m.AUTO_UPGRADE_STATE.publishedDay))")
+          git add src/data/daily-upgrades-state.js sw.js
+          git commit -m "Auto 8AM Upgrade — Day ${DAY_NUM}/6 (+20 Blind Listening drills & new speaking tool)"
+          git push origin main
+          # Trigger legacy GitHub Pages rebuild immediately
+          gh api --method POST "repos/${{ github.repository }}/pages/builds" || true

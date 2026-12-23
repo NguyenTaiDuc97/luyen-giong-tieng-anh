@@ -4,7 +4,10 @@
 //   - Giải mã chính xác chỗ người Mỹ nối âm / nuốt âm khiến tai mình nghe không ra
 //   - Luyện kỹ năng bắt 3 từ khóa chính -> Xác nhận hiểu ý -> Bật Micro trả lời ngay!
 
-export const LISTENING_DRILLS = [
+import { DAY_0_LISTENING_DRILLS, DAILY_LISTENING_DROPS } from './listening-drills-drops.js';
+import { getActiveUpgradeDay } from './daily-upgrades-state.js';
+
+export const BASE_LISTENING_DRILLS = [
   // Pack 1: Giám đốc & Kinh doanh Xe điện (EV Executive)
   {
     id: 'ld-ev-1',
@@ -1026,4 +1029,14 @@ export const LISTENING_DRILLS = [
   },
 ];
 
+export function getActiveListeningDrills(dayOverride = null) {
+  const activeDay = dayOverride !== null ? Number(dayOverride) : getActiveUpgradeDay();
+  const list = [...BASE_LISTENING_DRILLS, ...DAY_0_LISTENING_DRILLS];
+  for (let d = 1; d <= Math.min(6, Math.max(0, activeDay)); d += 1) {
+    const drop = DAILY_LISTENING_DROPS[`day${d}`];
+    if (Array.isArray(drop)) list.push(...drop);
+  }
+  return list;
+}
 
+export const LISTENING_DRILLS = getActiveListeningDrills();

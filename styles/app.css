@@ -3773,3 +3773,51 @@ body.focus-mode .main-content {
     justify-content: center;
   }
 }
+
+/* ==================== 6-DAY 8:00 AM AUTO-UPGRADES HUB ==================== */
+.auto-drop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #eef6ff 0%, #fff4ee 100%);
+  border: 1px solid var(--navy-100);
+}
+
+.upgrade-timeline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.upgrade-timeline-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  text-align: left;
+  transition: border-color 0.16s, transform 0.14s, box-shadow 0.16s;
+}
+
+.upgrade-timeline-card:hover {
+  border-color: var(--navy-800);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
+}
+
+.upgrade-timeline-card.active {
+  border-color: var(--coral-500);
+  background: var(--coral-100);
+}
+
+.upgrade-timeline-card.locked {
+  opacity: 0.82;
+  background: var(--bg-inset);
+}
+

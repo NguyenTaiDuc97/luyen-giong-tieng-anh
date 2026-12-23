@@ -7,7 +7,22 @@ import {
 } from './data/conversations.js';
 import { GAME_ARENAS, GAME_STAGES } from './data/game.js';
 import { LIVE_CLASSES } from './data/live-classes.js';
-import { LISTENING_DRILLS } from './data/listening-drills.js';
+import { LISTENING_DRILLS, getActiveListeningDrills } from './data/listening-drills.js';
+import {
+  DAILY_UPGRADE_SCHEDULE,
+  getActiveUpgradeDay,
+  getNextDropCountdownVN,
+} from './data/daily-upgrades-state.js';
+import {
+  AMERICAN_STALL_OPENERS,
+  PRESSURE_QA_ROUNDS,
+  TWO_SECOND_CHALLENGES,
+  VI_TO_US_TEMPLATES,
+  buildPersonalWarmupDrills,
+  convertVietnameseWithAIOrOffline,
+  evaluateZeroHesitation,
+  upgradeVoiceDiaryEntry,
+} from './engine/daily-upgrades.js';
 import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
@@ -156,6 +171,36 @@ const ui = {
   classFilter: 'all', // all | ev | biz | life
   scenarioFilter: 'all', // all | ev | biz | life
   vocabAddOpen: false,
+  // 6-Day 8:00 AM Auto-Upgrades Hub state
+  activeUpgradeFeature: 'warmup60', // warmup60 | reflex2s | diary60 | driveRadio | vi2us | pressureQA | voiceReplay
+  warmupIdx: 0,
+  warmupCleared: [],
+  warmupScore: null,
+  warmupListening: false,
+  warmupInterim: '',
+  r2Idx: 0,
+  r2Countdown: 0,
+  r2Listening: false,
+  r2StartTs: 0,
+  r2Interim: '',
+  r2Result: null,
+  diaryListening: false,
+  diaryInterim: '',
+  diaryResult: null,
+  radioPlaying: false,
+  radioPack: 'all',
+  radioIdx: 0,
+  radioStepText: '',
+  vi2usInput: '',
+  vi2usLoading: false,
+  vi2usResult: null,
+  pqaIdx: 0,
+  pqaListening: false,
+  pqaInterim: '',
+  pqaFeedback: null,
+  replayListening: false,
+  replayInterim: '',
+  replayLastScore: null,
 };
 
 const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
@@ -2016,26 +2061,53 @@ function renderLiveClassroom() {
 }
 
 // ==================== BLIND LISTENING-TO-SPEAKING TRAINER (BỎ NHÌN CHỮ) ====================
+function getEffectiveUpgradeDay() {
+  try {
+    const p = new URLSearchParams(window.location.search).get('previewDay');
+    if (p !== null && p !== '' && !Number.isNaN(Number(p))) {
+      return Math.max(0, Math.min(6, Number(p)));
+    }
+  } catch (_) {}
+  return getActiveUpgradeDay();
+}
+
+function getEffectiveListeningDrills() {
+  return getActiveListeningDrills(getEffectiveUpgradeDay());
+}
+
 function getActiveListeningList() {
-  if (ui.listenPack === 'all') return LISTENING_DRILLS;
-  return LISTENING_DRILLS.filter((d) => d.pack === ui.listenPack);
+  const all = getEffectiveListeningDrills();
+  if (ui.listenPack === 'all') return all;
+  return all.filter((d) => d.pack === ui.listenPack);
 }
 
 function renderBlindListeningView() {
+  const allDrills = getEffectiveListeningDrills();
   const list = getActiveListeningList();
-  const drill = list[ui.listenIdx % list.length] || LISTENING_DRILLS[0];
+  const drill = list[ui.listenIdx % list.length] || allDrills[0];
   const curNum = (ui.listenIdx % list.length) + 1;
   const revealedFull = ui.listenRevealLevel >= 2 || Boolean(ui.listenReplyResult);
+  const activeDay = getEffectiveUpgradeDay();
+  const countdown = getNextDropCountdownVN(new Date(), activeDay);
 
-  const countPack = (p) => LISTENING_DRILLS.filter((d) => d.pack === p).length;
+  const countPack = (p) => allDrills.filter((d) => d.pack === p).length;
 
   return `
+    <div class="auto-drop-banner" id="listening-auto-drop-banner">
+      <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+        <strong style="font-size:13.5px; color:var(--navy-900);">✨ Kho Luyện Nghe Ẩn Chữ: ${allDrills.length} / 190 bài (Ngày ${activeDay}/6)</strong>
+        <span style="font-size:12px; color:var(--ink-secondary);">${esc(countdown.label)}</span>
+      </div>
+      <button type="button" class="btn btn-coral btn-sm" data-conv-mode="upgrades">✨ Lịch 8h sáng →</button>
+    </div>
+
     <div class="drill-tabs h-scroll-strip">
       <button type="button" class="drill-pill ${ui.listenPack === 'ev' ? 'active' : ''}" data-listen-pack="ev">⚡ EV (${countPack('ev')})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'phone' ? 'active' : ''}" data-listen-pack="phone">📞 Điện thoại/Zoom (${countPack('phone')})</button>
       <button type="button" class="drill-pill ${ui.listenPack === 'fast' ? 'active' : ''}" data-listen-pack="fast">🇺🇸 Nói lướt (${countPack('fast')})</button>
       <button type="button" class="drill-pill ${ui.listenPack === 'work' ? 'active' : ''}" data-listen-pack="work">💼 Công sở (${countPack('work')})</button>
       <button type="button" class="drill-pill ${ui.listenPack === 'life' ? 'active' : ''}" data-listen-pack="life">☕ Đời sống (${countPack('life')})</button>
-      <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${LISTENING_DRILLS.length})</button>
+      <button type="button" class="drill-pill ${ui.listenPack === 'all' ? 'active' : ''}" data-listen-pack="all">Tất cả (${allDrills.length})</button>
     </div>
 
     <section class="card" style="display:flex; flex-direction:column; gap:14px;">
@@ -2510,10 +2582,543 @@ function renderTurboSprintView() {
   `;
 }
 
+// ==================== 6-DAY 8:00 AM AUTO-UPGRADES HUB ====================
+function getSavedDiaryEntries() {
+  try {
+    return JSON.parse(localStorage.getItem('uspeak_voice_diary_v1') || '[]');
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveDiaryEntry(entry) {
+  const list = getSavedDiaryEntries();
+  list.unshift({ ...entry, id: `diary-${Date.now()}` });
+  try {
+    localStorage.setItem('uspeak_voice_diary_v1', JSON.stringify(list.slice(0, 14)));
+  } catch (_) {}
+}
+
+function getSavedBenchmarks() {
+  try {
+    return JSON.parse(localStorage.getItem('uspeak_voice_benchmarks_v1') || '[]');
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveVoiceBenchmark(entry) {
+  const list = getSavedBenchmarks();
+  list.unshift({ ...entry, id: `bm-${Date.now()}` });
+  try {
+    localStorage.setItem('uspeak_voice_benchmarks_v1', JSON.stringify(list.slice(0, 10)));
+  } catch (_) {}
+}
+
+function renderDailyUpgradesHub() {
+  const activeDay = getEffectiveUpgradeDay();
+  const countdown = getNextDropCountdownVN(new Date(), activeDay);
+  const allDrills = getEffectiveListeningDrills();
+  const selectedItem =
+    DAILY_UPGRADE_SCHEDULE.find((x) => x.featureId === ui.activeUpgradeFeature) || DAILY_UPGRADE_SCHEDULE[0];
+  const isSelectedUnlocked = selectedItem.day <= activeDay;
+
+  let featureBody = '';
+
+  if (!isSelectedUnlocked) {
+    featureBody = `
+      <section class="card" style="text-align:center; display:flex; flex-direction:column; gap:12px; align-items:center; padding:26px 18px;">
+        <div style="font-size:34px;">🔒</div>
+        <span class="chip chip-coral">${esc(selectedItem.unlockLabel)}</span>
+        <h3 style="font-size:19px; color:var(--navy-900);">${selectedItem.icon} ${esc(selectedItem.title)}</h3>
+        <div style="display:flex; flex-direction:column; gap:6px; max-width:520px; text-align:left; font-size:13.5px; color:var(--ink-secondary);">
+          ${selectedItem.highlights.map((h) => `<div>✅ ${esc(h)}</div>`).join('')}
+        </div>
+        <p style="font-size:13px; color:var(--ink-muted);">
+          Hệ thống GitHub Actions sẽ <strong>tự động nâng cấp lúc 08:00 sáng (giờ VN)</strong> mà anh không cần nhắc!
+        </p>
+        <button type="button" class="btn btn-primary btn-sm" data-select-upgrade="warmup60">← Quay lại tính năng đang mở hôm nay</button>
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'warmup60') {
+    const drills = buildPersonalWarmupDrills(storage);
+    const cur = drills[ui.warmupIdx % drills.length] || drills[0];
+    const clearedCount = ui.warmupCleared.length;
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-warmup60-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div>
+            <span class="chip chip-coral">🔥 Hôm nay · Khởi động 60 Giây</span>
+            <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">Tự Săn & Diệt 3 Lỗi Nói Cá Nhân (Đạt ≥ 85% để xóa lỗi)</h3>
+          </div>
+          <span class="chip ${clearedCount >= 3 ? 'chip-good' : 'chip-navy'}">✓ Đã diệt: ${clearedCount}/3</span>
+        </div>
+
+        <div class="drill-tabs h-scroll-strip">
+          ${drills
+            .map(
+              (d, i) => `
+            <button type="button" class="drill-pill ${i === ui.warmupIdx % drills.length ? 'active' : ''}" data-warmup-idx="${i}">
+              ${ui.warmupCleared.includes(d.id) ? '✓ ' : `${i + 1}. `}${esc(d.word)}
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+
+        <div class="coach-tip-box">
+          <strong>🎯 Điểm cần sửa ngay:</strong> ${esc(cur.trapVi)}<br />
+          <span style="font-family:var(--font-mono); font-size:12px; color:var(--navy-800);">${esc(cur.ipa)}</span>
+        </div>
+
+        ${renderElsaSpeakDock({
+          dockKey: 'warmup60',
+          micBtnId: 'warmup-mic-btn',
+          waveformId: 'warmup-waveform',
+          statusId: 'warmup-status',
+          listening: ui.warmupListening,
+          interim: ui.warmupInterim,
+          idleLabel: 'Chạm để đọc lại câu này (≥ 85% qua bài)',
+          listeningLabel: 'Đang chấm giọng Mỹ của anh...',
+          promptEyebrow: `Lỗi ${((ui.warmupIdx % drills.length) + 1)}/3 · ${cur.isPersonal ? 'Từ chính anh từng đọc lệch' : 'Lỗi Việt-Anh hay gặp'}`,
+          promptText: cur.sentence,
+          promptAudio: cur.sentence,
+          stepsTotal: drills.length,
+          stepActiveIdx: ui.warmupIdx % drills.length,
+          hintHtml: `<strong>💡 Cách đặt miệng:</strong> ${esc(cur.trapVi)}`,
+          inputId: 'warmup-text-input',
+          submitId: 'warmup-text-submit',
+          inputPlaceholder: 'Hoặc gõ lại câu vừa đọc để chấm nhanh...',
+          submitLabel: 'Chấm →',
+          compact: true,
+        })}
+
+        ${
+          ui.warmupScore
+            ? `
+              <div class="score-panel">
+                <div class="score-header">
+                  <div class="score-ring ${ui.warmupScore.overall >= 85 ? 'good' : 'fair'}">${ui.warmupScore.overall}%</div>
+                  <div style="flex:1;">
+                    <strong style="color:var(--navy-900);">
+                      ${ui.warmupScore.overall >= 85 ? '🎉 Đã diệt dứt điểm lỗi này!' : '🔁 Thử đọc rõ thêm 1 lần nữa đạt ≥ 85% nhé!'}
+                    </strong>
+                    <div style="font-size:13px; color:var(--ink-secondary);">Nghe được: "${esc(ui.warmupScore.bestTranscript)}"</div>
+                  </div>
+                  <button type="button" class="btn btn-coral btn-sm" id="warmup-next-btn">Lỗi tiếp theo →</button>
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'reflex2s') {
+    const ch = TWO_SECOND_CHALLENGES[ui.r2Idx % TWO_SECOND_CHALLENGES.length];
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-reflex2s-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div>
+            <span class="chip chip-coral">⏱ Ngày 1 · Phản xạ 2 Giây (Hết "À… Ừm…")</span>
+            <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">Nghe câu hỏi → Bật miệng ngay trong 2 giây!</h3>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="r2-prev-btn">← Câu trước</button>
+            <button type="button" class="btn btn-primary btn-sm" id="r2-next-btn">Câu tiếp →</button>
+          </div>
+        </div>
+
+        <div class="card-subtle" style="display:flex; flex-direction:column; gap:8px;">
+          <strong style="font-size:13px; color:var(--navy-900);">⚡ 6 Cụm câu giờ chuẩn Giám đốc Mỹ (bấm để nghe & dùng mở miệng ngay):</strong>
+          <div class="h-scroll-strip" style="gap:6px;">
+            ${AMERICAN_STALL_OPENERS.map(
+              (op) => `
+              <button type="button" class="ambience-pill" data-speak-normal="${esc(op.en)}" title="${esc(op.vi)}">
+                🔊 ${esc(op.en)}
+              </button>
+            `
+            ).join('')}
+          </div>
+        </div>
+
+        ${renderElsaSpeakDock({
+          dockKey: 'reflex2s',
+          micBtnId: 'r2-mic-btn',
+          waveformId: 'r2-waveform',
+          statusId: 'r2-status',
+          listening: ui.r2Listening,
+          interim: ui.r2Interim,
+          idleLabel: 'Bấm ▶ nghe câu hỏi → Chạm Mic bật miệng ngay!',
+          listeningLabel: '⏱ Đang đo tốc độ bật miệng & từ đệm...',
+          promptEyebrow: `Thử thách 2 giây · Câu ${(ui.r2Idx % TWO_SECOND_CHALLENGES.length) + 1}/${TWO_SECOND_CHALLENGES.length}`,
+          promptText: ch.partnerEn,
+          promptVi: ch.partnerVi,
+          promptAudio: ch.partnerEn,
+          stepsTotal: TWO_SECOND_CHALLENGES.length,
+          stepActiveIdx: ui.r2Idx % TWO_SECOND_CHALLENGES.length,
+          hintHtml: `<strong>💡 Mẫu bật miệng chuẩn Mỹ:</strong><br/><em>"${esc(ch.starterEn)}"</em>`,
+          inputId: 'r2-text-input',
+          submitId: 'r2-text-submit',
+          inputPlaceholder: 'Hoặc gõ câu mở miệng nhanh của anh...',
+          submitLabel: 'Chấm 2s →',
+          compact: true,
+        })}
+
+        ${
+          ui.r2Result
+            ? `
+              <div class="score-panel">
+                <div class="score-header">
+                  <div class="score-ring ${ui.r2Result.score >= 80 ? 'good' : 'fair'}">${ui.r2Result.score}%</div>
+                  <div style="flex:1;">
+                    <strong style="color:var(--navy-900);">${esc(ui.r2Result.verdict)}</strong>
+                    <div style="font-size:12.5px; color:var(--ink-secondary);">
+                      Từ đã nói: ${ui.r2Result.wordCount} · Từ đệm "um/uh": ${ui.r2Result.fillerCount} · Dùng câu mở Mỹ: ${ui.r2Result.usedProOpener ? '✓ Có' : 'Chưa'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'diary60') {
+    const entries = getSavedDiaryEntries();
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-diary60-card">
+        <div>
+          <span class="chip chip-coral">🎙 Ngày 2 · Nhật ký Nói 60 Giây cuối ngày</span>
+          <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">Kể tự do chuyện hôm nay → Nâng cấp thành 2 bản chuẩn Mỹ</h3>
+        </div>
+
+        ${renderElsaSpeakDock({
+          dockKey: 'diary60',
+          micBtnId: 'diary-mic-btn',
+          waveformId: 'diary-waveform',
+          statusId: 'diary-status',
+          listening: ui.diaryListening,
+          interim: ui.diaryInterim,
+          idleLabel: 'Chạm Mic kể tự do chuyện hôm nay (15–60 giây)',
+          listeningLabel: '🎙 Đang thu Nhật ký nói của anh... Chạm để nâng cấp',
+          hintHtml: '<strong>💡 Gợi ý kể 3 câu:</strong> Hôm nay ở công ty/showroom có gì nổi bật? Anh vừa xử lý việc gì? Ngày mai ưu tiên số 1 là gì?',
+          inputId: 'diary-text-input',
+          submitId: 'diary-text-submit',
+          inputPlaceholder: 'Hoặc gõ 2–3 câu tiếng Anh tóm tắt ngày hôm nay...',
+          submitLabel: 'Nâng cấp Mỹ →',
+          compact: true,
+        })}
+
+        ${
+          ui.diaryResult
+            ? `
+              <div class="card-subtle" style="display:flex; flex-direction:column; gap:10px;">
+                <strong style="color:var(--navy-900);">✨ 2 Phiên bản chuẩn Mỹ nâng cấp từ lời anh vừa kể:</strong>
+                ${renderEnglishCorrectionBlock(ui.diaryResult.correction, { dark: false, id: 'diary-correction' })}
+                <div class="meeting-script-card">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:12px; font-weight:700; color:#0077eb;">☕ BẢN 1 · TỰ NHIÊN HÀNG NGÀY</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(ui.diaryResult.casualUS)}">🔊 Nghe Mỹ</button>
+                  </div>
+                  <div style="font-size:14.5px; font-weight:600; color:var(--navy-900);">"${esc(ui.diaryResult.casualUS)}"</div>
+                </div>
+                <div class="meeting-script-card">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:12px; font-weight:700; color:var(--coral-600);">⚡ BẢN 2 · PHONG THÁI GIÁM ĐỐC MỸ</span>
+                    <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(ui.diaryResult.execUS)}">🔊 Nghe Mỹ</button>
+                  </div>
+                  <div style="font-size:14.5px; font-weight:600; color:var(--navy-900);">"${esc(ui.diaryResult.execUS)}"</div>
+                </div>
+              </div>
+            `
+            : ''
+        }
+
+        ${
+          entries.length
+            ? `
+              <div style="display:flex; flex-direction:column; gap:6px;">
+                <strong style="font-size:13.5px; color:var(--navy-900);">📓 Nhật ký đã lưu (${entries.length}):</strong>
+                ${entries
+                  .slice(0, 4)
+                  .map(
+                    (en) => `
+                  <div class="card-subtle" style="padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <div style="min-width:0;">
+                      <div style="font-size:11.5px; color:var(--ink-muted);">${esc(en.date)} · ${en.wordCount} từ</div>
+                      <div style="font-size:13px; color:var(--navy-900); font-weight:600;">"${esc(en.execUS)}"</div>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(en.execUS)}">🔊</button>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            `
+            : ''
+        }
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'driveRadio') {
+    const radioList =
+      ui.radioPack === 'all' ? allDrills : allDrills.filter((d) => d.pack === ui.radioPack);
+    const curDrill = radioList[ui.radioIdx % Math.max(1, radioList.length)] || allDrills[0];
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-radio-card">
+        <div>
+          <span class="chip chip-coral">🚗 Ngày 3 · Radio Lái xe 10 Phút (Auto-Play Rảnh tay)</span>
+          <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">Bấm 1 nút rồi cất điện thoại: Mỹ chuẩn → Dừng 3s nhại → Chậm → Tiếp bài!</h3>
+        </div>
+
+        <div class="drill-tabs h-scroll-strip">
+          <button type="button" class="drill-pill ${ui.radioPack === 'all' ? 'active' : ''}" data-radio-pack="all">Tất cả (${allDrills.length})</button>
+          <button type="button" class="drill-pill ${ui.radioPack === 'ev' ? 'active' : ''}" data-radio-pack="ev">⚡ EV</button>
+          <button type="button" class="drill-pill ${ui.radioPack === 'phone' ? 'active' : ''}" data-radio-pack="phone">📞 Điện thoại/Zoom</button>
+          <button type="button" class="drill-pill ${ui.radioPack === 'fast' ? 'active' : ''}" data-radio-pack="fast">🇺🇸 Nói lướt</button>
+        </div>
+
+        <div class="quick-start-banner" style="flex-direction:column; align-items:stretch; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="quick-start-eyebrow">${ui.radioPlaying ? `🔊 ${esc(ui.radioStepText || 'Đang phát tự động...')}` : '🎧 Sẵn sàng phát rảnh tay trên ô tô'}</span>
+            <span class="chip" style="background:rgba(255,255,255,0.16); color:#fff;">Bài ${(ui.radioIdx % Math.max(1, radioList.length)) + 1}/${radioList.length}</span>
+          </div>
+          <div style="font-size:16.5px; font-weight:700; line-height:1.45;">"${esc(curDrill.audioText)}"</div>
+          <div style="font-size:13.5px; color:#dbeafe;">${esc(curDrill.viTranscript)}</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn ${ui.radioPlaying ? 'btn-secondary' : 'btn-coral'}" id="radio-toggle-btn">
+              ${ui.radioPlaying ? '⏹ Dừng Radio' : '▶ Bật Radio Lái xe ngay'}
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="radio-next-btn">Bài tiếp ⏭</button>
+          </div>
+        </div>
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'vi2us') {
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-vi2us-card">
+        <div>
+          <span class="chip chip-coral">⚡ Ngày 4 · Dịch Ý Việt → 3 Câu Chuẩn Mỹ Trong 1 Giây</span>
+          <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">Nhập ý tiếng Việt → Ra ngay 3 sắc thái Mỹ để nói liền!</h3>
+        </div>
+
+        <div class="h-scroll-strip" style="gap:6px;">
+          ${VI_TO_US_TEMPLATES.map(
+            (t) => `
+            <button type="button" class="ambience-pill" data-vi2us-preset="${esc(t.intentLabel)}">${esc(t.intentLabel)}</button>
+          `
+          ).join('')}
+        </div>
+
+        <div class="custom-practice-row">
+          <input type="text" id="vi2us-input" class="text-input" placeholder="VD: Bên anh muốn chốt giao lô xe điện trước cuối tháng..." value="${esc(ui.vi2usInput)}" />
+          <button type="button" class="btn btn-coral" id="vi2us-convert-btn" ${ui.vi2usLoading ? 'disabled' : ''}>
+            ${ui.vi2usLoading ? '⏳ Đang chuyển...' : '⚡ Ra 3 câu Mỹ'}
+          </button>
+        </div>
+
+        ${
+          ui.vi2usResult
+            ? `
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <span class="chip chip-navy" style="align-self:flex-start;">🎯 ${esc(ui.vi2usResult.matchedTitle)}</span>
+                <div class="meeting-script-card">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:12px; font-weight:700; color:#16a34a;">😊 1. THÂN THIỆN / TỰ NHIÊN</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(ui.vi2usResult.friendly)}">🔊 Nghe</button>
+                  </div>
+                  <div style="font-size:14.5px; font-weight:700; color:var(--navy-900);">"${esc(ui.vi2usResult.friendly)}"</div>
+                </div>
+                <div class="meeting-script-card">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:12px; font-weight:700; color:#0077eb;">🤝 2. LỊCH SỰ / CHUYÊN NGHIỆP</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(ui.vi2usResult.polite)}">🔊 Nghe</button>
+                  </div>
+                  <div style="font-size:14.5px; font-weight:700; color:var(--navy-900);">"${esc(ui.vi2usResult.polite)}"</div>
+                </div>
+                <div class="meeting-script-card">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <span style="font-size:12px; font-weight:700; color:var(--coral-600);">⚡ 3. CHỐT CỨNG GIÁM ĐỐC</span>
+                    <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(ui.vi2usResult.executive)}">🔊 Nghe</button>
+                  </div>
+                  <div style="font-size:14.5px; font-weight:700; color:var(--navy-900);">"${esc(ui.vi2usResult.executive)}"</div>
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'pressureQA') {
+    const rd = PRESSURE_QA_ROUNDS[ui.pqaIdx % PRESSURE_QA_ROUNDS.length];
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-pqa-card">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div>
+            <span class="chip chip-coral">🔥 Ngày 5 · Phòng Chất vấn Áp lực Cao</span>
+            <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">${esc(rd.role)} (Vòng ${(ui.pqaIdx % PRESSURE_QA_ROUNDS.length) + 1}/${PRESSURE_QA_ROUNDS.length})</h3>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="pqa-prev-btn">← Trước</button>
+            <button type="button" class="btn btn-primary btn-sm" id="pqa-next-btn">Vòng tiếp →</button>
+          </div>
+        </div>
+
+        ${renderElsaSpeakDock({
+          dockKey: 'pressureQA',
+          micBtnId: 'pqa-mic-btn',
+          waveformId: 'pqa-waveform',
+          statusId: 'pqa-status',
+          listening: ui.pqaListening,
+          interim: ui.pqaInterim,
+          idleLabel: 'Chạm Mic phản biện bình tĩnh kiểu Giám đốc',
+          listeningLabel: '🔥 Đang chấm độ sắc bén & thuyết phục...',
+          promptEyebrow: rd.role,
+          promptText: rd.askEn,
+          promptVi: rd.askVi,
+          promptAudio: rd.askEn,
+          stepsTotal: PRESSURE_QA_ROUNDS.length,
+          stepActiveIdx: ui.pqaIdx % PRESSURE_QA_ROUNDS.length,
+          hintHtml: `<strong>💡 Chiến lược xử lý:</strong> ${esc(rd.strategyVi)}<br/><em>Mẫu CEO: "${esc(rd.sampleEn)}"</em>`,
+          inputId: 'pqa-text-input',
+          submitId: 'pqa-text-submit',
+          inputPlaceholder: 'Hoặc gõ câu phản biện tiếng Anh của anh...',
+          submitLabel: 'Phản biện →',
+          compact: true,
+        })}
+
+        ${
+          ui.pqaFeedback
+            ? `
+              <div class="score-panel">
+                <div class="score-header">
+                  <div class="score-ring ${ui.pqaFeedback.overall >= 80 ? 'good' : 'fair'}">${ui.pqaFeedback.overall}%</div>
+                  <div style="flex:1;">
+                    <strong style="color:var(--navy-900);">🎯 Độ thuyết phục: ${ui.pqaFeedback.overall}%</strong>
+                    <div style="font-size:13px; color:var(--ink-secondary);">Anh đáp: "${esc(ui.pqaFeedback.transcript)}"</div>
+                  </div>
+                </div>
+                ${renderEnglishCorrectionBlock(ui.pqaFeedback.correction, { dark: false, id: 'pqa-correction' })}
+                <div class="coach-tip-box">
+                  <strong>★ Mẫu đáp chốt hạ của Giám đốc Mỹ:</strong> "${esc(rd.sampleEn)}"
+                  <button type="button" class="btn btn-secondary btn-sm" style="margin-left:6px;" data-speak-normal="${esc(rd.sampleEn)}">🔊 Nghe</button>
+                </div>
+              </div>
+            `
+            : ''
+        }
+      </section>
+    `;
+  } else if (selectedItem.featureId === 'voiceReplay') {
+    const benchmarks = getSavedBenchmarks();
+    const benchmarkSentence =
+      'Good morning everyone! Our electric vehicle lineup delivered thirty percent growth this quarter, backed by a ten-year battery warranty and nationwide fast charging.';
+    featureBody = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;" id="upgrade-replay-card">
+        <div>
+          <span class="chip chip-coral">📈 Ngày 6 · So sánh Giọng Tuần 1 vs Tuần 2</span>
+          <h3 style="font-size:18px; color:var(--navy-900); margin-top:4px;">Ghi âm 1 câu chuẩn Giám đốc để nghe lại sự lột xác của chính mình!</h3>
+        </div>
+
+        ${renderElsaSpeakDock({
+          dockKey: 'voiceReplay',
+          micBtnId: 'replay-mic-btn',
+          waveformId: 'replay-waveform',
+          statusId: 'replay-status',
+          listening: ui.replayListening,
+          interim: ui.replayInterim,
+          idleLabel: 'Chạm Mic ghi lưu mốc giọng hôm nay',
+          listeningLabel: '🎙 Đang thu mốc giọng của anh...',
+          promptEyebrow: 'Câu chuẩn đo tiến bộ giọng Mỹ',
+          promptText: benchmarkSentence,
+          promptAudio: benchmarkSentence,
+          inputId: 'replay-text-input',
+          submitId: 'replay-text-submit',
+          inputPlaceholder: 'Hoặc gõ lại để lưu điểm chấm mốc...',
+          submitLabel: 'Lưu mốc →',
+          compact: true,
+        })}
+
+        ${
+          benchmarks.length
+            ? `
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <strong style="font-size:14px; color:var(--navy-900);">🏆 Các mốc tiến bộ giọng nói đã lưu (${benchmarks.length}):</strong>
+                ${benchmarks
+                  .map(
+                    (b, i) => `
+                  <div class="card-subtle" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <div>
+                      <strong style="color:var(--navy-900);">${i === 0 ? '🆕 Mốc mới nhất' : `Mốc #${benchmarks.length - i}`} · ${esc(b.date)}</strong>
+                      <div style="font-size:12.5px; color:var(--ink-secondary);">"${esc(b.transcript)}"</div>
+                    </div>
+                    <span class="chip ${b.score >= 85 ? 'chip-good' : 'chip-coral'}">ELSA: ${b.score}%</span>
+                  </div>
+                `
+                  )
+                  .join('')}
+              </div>
+            `
+            : `<p style="font-size:13px; color:var(--ink-muted);">Chưa có mốc nào — anh bấm Mic đọc câu trên để lưu Mốc #1 ngay hôm nay nhé!</p>`
+        }
+      </section>
+    `;
+  }
+
+  return `
+    <section class="quick-start-banner" id="daily-upgrades-banner">
+      <div class="quick-start-left">
+        <div class="quick-start-avatar" style="display:flex; align-items:center; justify-content:center; font-size:26px; background:rgba(255,255,255,0.16);">✨</div>
+        <div class="quick-start-copy">
+          <span class="quick-start-eyebrow">TỰ ĐỘNG CẬP NHẬT 08:00 SÁNG MỖI NGÀY (6 NGÀY LIÊN TIẾP)</span>
+          <strong>Đã mở Ngày ${activeDay}/6 · ${allDrills.length}/190 bài Luyện Nghe Ẩn Chữ</strong>
+          <span style="font-size:12.5px; color:#dbeafe;">${esc(countdown.label)}</span>
+        </div>
+      </div>
+      <div class="quick-start-actions">
+        <button type="button" class="btn btn-coral btn-sm" data-conv-mode="listening">🎧 Vào ${allDrills.length} bài Nghe →</button>
+      </div>
+    </section>
+
+    <div class="drill-tabs h-scroll-strip" role="tablist" aria-label="7 nâng cấp tự động 8 giờ sáng">
+      ${DAILY_UPGRADE_SCHEDULE.map((item) => {
+        const unlocked = item.day <= activeDay;
+        const isActive = item.featureId === selectedItem.featureId;
+        return `
+          <button type="button" class="drill-pill ${isActive ? 'active' : ''}" data-select-upgrade="${esc(item.featureId)}">
+            ${unlocked ? item.icon : '🔒'} ${esc(item.shortTitle)}
+          </button>
+        `;
+      }).join('')}
+    </div>
+
+    ${featureBody}
+
+    <section class="card" style="display:flex; flex-direction:column; gap:10px;">
+      <strong style="font-size:15px; color:var(--navy-900);">🗓 Lịch tự động nâng cấp 08:00 sáng (không cần anh nhắc)</strong>
+      <div class="upgrade-timeline-grid">
+        ${DAILY_UPGRADE_SCHEDULE.map((item) => {
+          const unlocked = item.day <= activeDay;
+          return `
+            <button type="button" class="upgrade-timeline-card ${unlocked ? 'unlocked' : 'locked'} ${item.featureId === selectedItem.featureId ? 'active' : ''}" data-select-upgrade="${esc(item.featureId)}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="chip ${unlocked ? 'chip-good' : 'chip-muted'}">${unlocked ? '✓ Đã mở' : esc(item.unlockLabel)}</span>
+                <span style="font-size:11.5px; font-weight:700; color:var(--coral-600);">+${item.listeningAdded} bài Nghe</span>
+              </div>
+              <strong style="font-size:14px; color:var(--navy-900); text-align:left;">${item.icon} ${esc(item.title)}</strong>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
 function renderConversationView() {
   const st = storage.getState();
   const spokenToday = st.stats.todaySpokenTurns || 0;
   const spokenGoal = st.profile.dailySpokenGoal || 20;
+  const activeListeningCount = getEffectiveListeningDrills().length;
+  const activeUpgradeDay = getEffectiveUpgradeDay();
 
   const classifyScenario = (sc) => {
     const hay = `${sc.id} ${sc.badge} ${sc.title} ${sc.subtitle}`.toLowerCase();
@@ -2550,14 +3155,17 @@ function renderConversationView() {
         <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
           🎓 Lớp 1–1 (${LIVE_CLASSES.length})
         </button>
+        <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
+          🎧 Nghe (${activeListeningCount})
+        </button>
+        <button type="button" class="mode-pill ${ui.convSubMode === 'upgrades' ? 'active' : ''}" data-conv-mode="upgrades">
+          ✨ Nâng cấp 8h (${activeUpgradeDay}/6)
+        </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'turbo' ? 'active' : ''}" data-conv-mode="turbo">
           🚀 Tăng tốc 5p
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'meetingprep' ? 'active' : ''}" data-conv-mode="meetingprep">
           📋 Họp 3p
-        </button>
-        <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
-          🎧 Nghe (${LISTENING_DRILLS.length})
         </button>
         <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
           📞 Nhập vai (${CONVERSATION_SCENARIOS.length})
@@ -2573,17 +3181,19 @@ function renderConversationView() {
       ${
         ui.convSubMode === 'classroom'
           ? renderLiveClassroom()
-          : ui.convSubMode === 'turbo'
-            ? renderTurboSprintView()
-            : ui.convSubMode === 'meetingprep'
-              ? renderMeetingPrepView()
-              : ui.convSubMode === 'listening'
-                ? renderBlindListeningView()
-                : ui.convSubMode === 'reflex'
-                  ? renderReflexGym()
-                  : ui.convSubMode === 'game'
-                    ? renderSpeakGame()
-                    : `
+          : ui.convSubMode === 'upgrades'
+            ? renderDailyUpgradesHub()
+            : ui.convSubMode === 'turbo'
+              ? renderTurboSprintView()
+              : ui.convSubMode === 'meetingprep'
+                ? renderMeetingPrepView()
+                : ui.convSubMode === 'listening'
+                  ? renderBlindListeningView()
+                  : ui.convSubMode === 'reflex'
+                    ? renderReflexGym()
+                    : ui.convSubMode === 'game'
+                      ? renderSpeakGame()
+                      : `
             <section class="quick-start-banner">
               <div class="quick-start-left">
                 <img src="./assets/coach-emma.jpg" alt="Coach Emma" class="quick-start-avatar" width="56" height="56" />
@@ -5198,6 +5808,352 @@ function bindViewSpecificHandlers() {
     };
     reader.readAsText(file);
   });
+  bindDailyUpgradeHandlers();
+}
+
+let radioTimerId = null;
+
+function stopDriveRadio() {
+  ui.radioPlaying = false;
+  ui.radioStepText = '';
+  if (radioTimerId) {
+    clearTimeout(radioTimerId);
+    radioTimerId = null;
+  }
+  speechEngine.stopSpeaking();
+}
+
+function playNextRadioCycle() {
+  if (!ui.radioPlaying) return;
+  const all = getEffectiveListeningDrills();
+  const list = ui.radioPack === 'all' ? all : all.filter((d) => d.pack === ui.radioPack);
+  const item = list[ui.radioIdx % Math.max(1, list.length)] || all[0];
+  if (!item) return;
+
+  ui.radioStepText = '1/3 · Đọc giọng Mỹ chuẩn (1.0x)...';
+  renderMain();
+  speechEngine.speak(item.audioText, {
+    rate: 1.0,
+    onEnd: () => {
+      if (!ui.radioPlaying) return;
+      ui.radioStepText = '2/3 · Dừng 3 giây cho anh nhại theo...';
+      renderMain();
+      radioTimerId = setTimeout(() => {
+        if (!ui.radioPlaying) return;
+        ui.radioStepText = '3/3 · Đọc chậm tách nối âm (0.76x)...';
+        renderMain();
+        speechEngine.speak(item.audioText, {
+          rate: 0.76,
+          onEnd: () => {
+            if (!ui.radioPlaying) return;
+            radioTimerId = setTimeout(() => {
+              if (!ui.radioPlaying) return;
+              ui.radioIdx += 1;
+              playNextRadioCycle();
+            }, 1400);
+          },
+        });
+      }, 3000);
+    },
+  });
+}
+
+function bindDailyUpgradeHandlers() {
+  // Day 0: Warmup 60s Mistake Loop
+  const gradeWarmup = (transcript, alternatives = []) => {
+    const drills = buildPersonalWarmupDrills(storage);
+    const cur = drills[ui.warmupIdx % drills.length];
+    if (!cur) return;
+    const res = scorePronunciation(cur.sentence, transcript, alternatives);
+    ui.warmupScore = res;
+    ui.warmupInterim = '';
+    if (res.overall >= 85 && !ui.warmupCleared.includes(cur.id)) {
+      ui.warmupCleared.push(cur.id);
+      playPassFanfare();
+      showToast('🎉 Đã diệt lỗi thành công!', `Đạt ${res.overall}% cho "${cur.word}"!`);
+    }
+    storage.recordActivity({ xp: 15, minutes: 1, spokenTurns: 1, score: res.overall, label: '60s Mistake Warmup' });
+    renderMain();
+  };
+
+  document.getElementById('warmup-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('warmup-text-input')?.value?.trim();
+    if (val) gradeWarmup(val, [val]);
+  });
+
+  document.getElementById('warmup-next-btn')?.addEventListener('click', () => {
+    ui.warmupIdx += 1;
+    ui.warmupScore = null;
+    ui.warmupInterim = '';
+    renderMain();
+  });
+
+  document.getElementById('warmup-mic-btn')?.addEventListener('click', async () => {
+    if (ui.warmupListening) {
+      speechEngine.stopListening();
+      ui.warmupListening = false;
+      renderMain();
+      return;
+    }
+    ui.warmupListening = true;
+    ui.warmupInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('warmup-waveform'),
+      onInterim: (txt) => {
+        ui.warmupInterim = txt;
+      },
+      onResult: ({ transcript, alternatives }) => {
+        ui.warmupListening = false;
+        if (transcript) gradeWarmup(transcript, alternatives);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.warmupListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Day 1: 2-Second Zero-Hesitation Drill
+  const gradeR2 = (transcript) => {
+    const latencyMs = ui.r2StartTs ? Math.max(800, Date.now() - ui.r2StartTs) : 2000;
+    ui.r2Result = evaluateZeroHesitation(transcript, latencyMs);
+    ui.r2Interim = '';
+    storage.recordActivity({ xp: 18, minutes: 1, spokenTurns: 1, score: ui.r2Result.score, label: '2s Reflex' });
+    if (ui.r2Result.score >= 80) playPassFanfare();
+    renderMain();
+  };
+
+  document.getElementById('r2-prev-btn')?.addEventListener('click', () => {
+    ui.r2Idx = (ui.r2Idx - 1 + TWO_SECOND_CHALLENGES.length) % TWO_SECOND_CHALLENGES.length;
+    ui.r2Result = null;
+    renderMain();
+  });
+  document.getElementById('r2-next-btn')?.addEventListener('click', () => {
+    ui.r2Idx = (ui.r2Idx + 1) % TWO_SECOND_CHALLENGES.length;
+    ui.r2Result = null;
+    renderMain();
+  });
+  document.getElementById('r2-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('r2-text-input')?.value?.trim();
+    if (val) gradeR2(val);
+  });
+  document.getElementById('r2-mic-btn')?.addEventListener('click', async () => {
+    if (ui.r2Listening) {
+      speechEngine.stopListening();
+      ui.r2Listening = false;
+      renderMain();
+      return;
+    }
+    ui.r2Listening = true;
+    ui.r2StartTs = Date.now();
+    ui.r2Interim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('r2-waveform'),
+      onInterim: (txt) => {
+        ui.r2Interim = txt;
+      },
+      onResult: ({ transcript }) => {
+        ui.r2Listening = false;
+        if (transcript) gradeR2(transcript);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.r2Listening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Day 2: 60s Daily Voice Diary
+  const submitDiary = (raw) => {
+    const res = upgradeVoiceDiaryEntry(raw);
+    ui.diaryResult = res;
+    ui.diaryInterim = '';
+    saveDiaryEntry(res);
+    storage.recordActivity({ xp: 25, minutes: 2, spokenTurns: 2, score: 88, label: '60s Voice Diary' });
+    playPassFanfare();
+    showToast('🎙 Đã lưu & nâng cấp Nhật ký nói!', 'Nghe 2 bản chuẩn Mỹ bên dưới nhé anh.');
+    renderMain();
+  };
+
+  document.getElementById('diary-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('diary-text-input')?.value?.trim();
+    if (val) submitDiary(val);
+  });
+  document.getElementById('diary-mic-btn')?.addEventListener('click', async () => {
+    if (ui.diaryListening) {
+      speechEngine.stopListening();
+      ui.diaryListening = false;
+      renderMain();
+      return;
+    }
+    ui.diaryListening = true;
+    ui.diaryInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('diary-waveform'),
+      onInterim: (txt) => {
+        ui.diaryInterim = txt;
+      },
+      onResult: ({ transcript }) => {
+        ui.diaryListening = false;
+        if (transcript) submitDiary(transcript);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.diaryListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Day 3: 10-Min Drive Radio
+  document.getElementById('radio-toggle-btn')?.addEventListener('click', () => {
+    if (ui.radioPlaying) {
+      stopDriveRadio();
+      renderMain();
+    } else {
+      ui.radioPlaying = true;
+      playNextRadioCycle();
+    }
+  });
+  document.getElementById('radio-next-btn')?.addEventListener('click', () => {
+    const wasPlaying = ui.radioPlaying;
+    stopDriveRadio();
+    ui.radioIdx += 1;
+    if (wasPlaying) {
+      ui.radioPlaying = true;
+      playNextRadioCycle();
+    } else {
+      renderMain();
+    }
+  });
+
+  // Day 4: Vietnamese -> 3 US Tones
+  const runVi2Us = async (textVal) => {
+    const clean = String(textVal || '').trim();
+    if (!clean) return;
+    ui.vi2usInput = clean;
+    ui.vi2usLoading = true;
+    renderMain();
+    const key = storage.getState().profile?.geminiApiKey || '';
+    ui.vi2usResult = await convertVietnameseWithAIOrOffline(clean, key);
+    ui.vi2usLoading = false;
+    renderMain();
+  };
+  document.getElementById('vi2us-input')?.addEventListener('input', (e) => {
+    ui.vi2usInput = e.target.value;
+  });
+  document.getElementById('vi2us-convert-btn')?.addEventListener('click', () => {
+    runVi2Us(document.getElementById('vi2us-input')?.value || ui.vi2usInput);
+  });
+
+  // Day 5: Tough Q&A Pressure Simulator
+  const gradePqa = (transcript) => {
+    const rd = PRESSURE_QA_ROUNDS[ui.pqaIdx % PRESSURE_QA_ROUNDS.length];
+    const evalObj = scoreOpenSpeech(transcript, [rd.sampleEn]);
+    const correction = analyzeTeacherCorrectionOffline(transcript, rd.sampleEn);
+    ui.pqaFeedback = { overall: evalObj.overall, transcript, correction };
+    ui.pqaInterim = '';
+    storage.recordActivity({ xp: 25, minutes: 2, spokenTurns: 1, score: evalObj.overall, label: 'Pressure Q&A' });
+    if (evalObj.overall >= 80) playPassFanfare();
+    renderMain();
+  };
+  document.getElementById('pqa-prev-btn')?.addEventListener('click', () => {
+    ui.pqaIdx = (ui.pqaIdx - 1 + PRESSURE_QA_ROUNDS.length) % PRESSURE_QA_ROUNDS.length;
+    ui.pqaFeedback = null;
+    renderMain();
+  });
+  document.getElementById('pqa-next-btn')?.addEventListener('click', () => {
+    ui.pqaIdx = (ui.pqaIdx + 1) % PRESSURE_QA_ROUNDS.length;
+    ui.pqaFeedback = null;
+    renderMain();
+  });
+  document.getElementById('pqa-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('pqa-text-input')?.value?.trim();
+    if (val) gradePqa(val);
+  });
+  document.getElementById('pqa-mic-btn')?.addEventListener('click', async () => {
+    if (ui.pqaListening) {
+      speechEngine.stopListening();
+      ui.pqaListening = false;
+      renderMain();
+      return;
+    }
+    ui.pqaListening = true;
+    ui.pqaInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('pqa-waveform'),
+      onInterim: (txt) => {
+        ui.pqaInterim = txt;
+      },
+      onResult: ({ transcript }) => {
+        ui.pqaListening = false;
+        if (transcript) gradePqa(transcript);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.pqaListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
+
+  // Day 6: Voice Progress Benchmark Replay
+  const saveReplay = (transcript, alternatives = []) => {
+    const benchmarkSentence =
+      'Good morning everyone! Our electric vehicle lineup delivered thirty percent growth this quarter, backed by a ten-year battery warranty and nationwide fast charging.';
+    const res = scorePronunciation(benchmarkSentence, transcript, alternatives);
+    saveVoiceBenchmark({
+      date: new Date().toLocaleDateString('vi-VN'),
+      score: res.overall,
+      transcript: res.bestTranscript || transcript,
+    });
+    ui.replayLastScore = res;
+    ui.replayInterim = '';
+    playPassFanfare();
+    showToast('📈 Đã lưu mốc tiến bộ giọng nói!', `Điểm ELSA mốc hôm nay: ${res.overall}%`);
+    renderMain();
+  };
+  document.getElementById('replay-text-submit')?.addEventListener('click', () => {
+    const val = document.getElementById('replay-text-input')?.value?.trim();
+    if (val) saveReplay(val, [val]);
+  });
+  document.getElementById('replay-mic-btn')?.addEventListener('click', async () => {
+    if (ui.replayListening) {
+      speechEngine.stopListening();
+      ui.replayListening = false;
+      renderMain();
+      return;
+    }
+    ui.replayListening = true;
+    ui.replayInterim = '';
+    renderMain();
+    await speechEngine.startListening({
+      canvas: document.getElementById('replay-waveform'),
+      onInterim: (txt) => {
+        ui.replayInterim = txt;
+      },
+      onResult: ({ transcript, alternatives }) => {
+        ui.replayListening = false;
+        if (transcript) saveReplay(transcript, alternatives);
+        else renderMain();
+      },
+      onError: (msg) => {
+        ui.replayListening = false;
+        showToast('Lưu ý Micro', msg);
+        renderMain();
+      },
+    });
+  });
 }
 
 // ==================== GLOBAL CLICK DELEGATION ====================
@@ -5225,7 +6181,43 @@ document.addEventListener('click', async (e) => {
 
   // Navigation tabs
   if (target.dataset.tab) {
+    stopDriveRadio();
     switchTab(target.dataset.tab);
+    return;
+  }
+
+  // Daily 8:00 AM Upgrades Hub selectors
+  if (target.dataset.selectUpgrade) {
+    stopDriveRadio();
+    ui.activeUpgradeFeature = target.dataset.selectUpgrade;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.warmupIdx !== undefined) {
+    ui.warmupIdx = Number(target.dataset.warmupIdx);
+    ui.warmupScore = null;
+    ui.warmupInterim = '';
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.radioPack) {
+    stopDriveRadio();
+    ui.radioPack = target.dataset.radioPack;
+    ui.radioIdx = 0;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.vi2usPreset) {
+    ui.vi2usInput = target.dataset.vi2usPreset;
+    const key = storage.getState().profile?.geminiApiKey || '';
+    ui.vi2usLoading = true;
+    renderMain();
+    ui.vi2usResult = await convertVietnameseWithAIOrOffline(ui.vi2usInput, key);
+    ui.vi2usLoading = false;
+    renderMain();
     return;
   }
 
