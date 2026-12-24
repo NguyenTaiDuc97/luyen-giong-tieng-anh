@@ -204,6 +204,7 @@ const ui = {
   classShowVi: true,
   classBlindMode: false,
   classListening: false,
+  classStopping: false,
   classThinking: false,
   classInterim: '',
   classTeacherSpeech: '',
@@ -4820,6 +4821,7 @@ function startClassMic() {
   }
 
   ui.classListening = true;
+  ui.classStopping = false;
   ui.classInterim = '';
   const canvas = document.getElementById('class-waveform');
 
@@ -4835,6 +4837,7 @@ function startClassMic() {
     },
     onResult: ({ transcript, alternatives, recordingUrl, durationMs }) => {
       ui.classListening = false;
+      ui.classStopping = false;
       syncClassMicDom(false, '');
       if (transcript) {
         handleLiveClassSpeech(transcript, { alternatives, recordingUrl, durationMs });
@@ -4842,10 +4845,12 @@ function startClassMic() {
     },
     onError: (msg) => {
       ui.classListening = false;
+      ui.classStopping = false;
       syncClassMicDom(false, '');
       showToast('Lưu ý Micro', msg);
     },
     onEnd: () => {
+      ui.classStopping = false;
       if (ui.classListening) {
         ui.classListening = false;
         syncClassMicDom(false, '');
@@ -4857,6 +4862,7 @@ function startClassMic() {
     syncClassMicDom(true, '');
   } else {
     ui.classListening = false;
+    ui.classStopping = false;
     syncClassMicDom(false, '');
   }
 }
@@ -6170,8 +6176,16 @@ function bindViewSpecificHandlers() {
 
   document.getElementById('class-mic-btn')?.addEventListener('click', () => {
     if (ui.classListening) {
+      if (ui.classStopping) {
+        ui.classStopping = false;
+        ui.classListening = false;
+        speechEngine.stopListening({ abort: true });
+        syncClassMicDom(false, '');
+        return;
+      }
+      ui.classStopping = true;
       const stEl = document.getElementById('class-mic-status');
-      if (stEl) stEl.textContent = '⚡ Đang gửi...';
+      if (stEl) stEl.textContent = ui.classInterim ? '⚡ Đang gửi...' : 'Đang dừng...';
       speechEngine.stopListening();
       return;
     }

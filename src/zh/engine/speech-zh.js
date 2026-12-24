@@ -89,6 +89,10 @@ class ChineseSpeechEngine {
     this.currentAudioEl = null;
     this.ttsCache = new Map();
     this.listeners = new Set();
+    this._listenSessionId = 0;
+    this._activeFlushStop = null;
+    this._activeAbortStop = null;
+    this._recWedged = false;
 
     this.loadVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -344,6 +348,48 @@ class ChineseSpeechEngine {
     }
   }
 
+  _createRecognitionInstance() {
+    const rec = new SpeechRecognitionAPI();
+    rec.lang = 'zh-CN';
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    rec.continuous = false;
+    return rec;
+  }
+
+  _clearRecognitionHandlers(rec) {
+    if (!rec) return;
+    try {
+      rec.onstart = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+    } catch {}
+  }
+
+  _abortActiveRecognitionOnly() {
+    this._listenSessionId += 1;
+    if (typeof this._activeAbortStop === 'function') {
+      const abortFn = this._activeAbortStop;
+      this._activeAbortStop = null;
+      this._activeFlushStop = null;
+      abortFn();
+      return;
+    }
+    this._activeFlushStop = null;
+    if (this.recognition) {
+      const oldRec = this.recognition;
+      this.recognition = null;
+      this._clearRecognitionHandlers(oldRec);
+      try {
+        oldRec.abort();
+      } catch {}
+      this._recWedged = true;
+      if (this._sharedRec === oldRec) this._sharedRec = null;
+    }
+    this.isListening = false;
+  }
+
   startListening({ onInterim, onResult, onError, onEnd, canvasEl, fastMode = false } = {}) {
     if (!SpeechRecognitionAPI) {
       onError?.('Trình duyệt này chưa hỗ trợ nhận diện giọng nói tiếng Trung. Chị dùng Chrome hoặc Edge, hoặc gõ câu tiếng Trung bên dưới nhé!');
@@ -351,33 +397,36 @@ class ChineseSpeechEngine {
     }
 
     this.stopSpeaking();
-    this.stopListening();
+    this._abortActiveRecognitionOnly();
 
+    const sessionId = ++this._listenSessionId;
     const startedAt = Date.now();
     this.recordedChunks = [];
     let recordingUrl = null;
     let rafId = null;
     let gotFinal = false;
     let delivered = false;
+    let ended = false;
+    let stopRequested = false;
+    let flushTimer = null;
     let latestInterim = '';
 
-    // Tái sử dụng cùng 1 phiên SpeechRecognition xuyên suốt buổi để tránh khởi tạo lại & giảm hỏi quyền lặp lại trên Safari
-    if (!this._sharedRec) {
-      this._sharedRec = new SpeechRecognitionAPI();
-      this._sharedRec.lang = 'zh-CN';
-      this._sharedRec.interimResults = true;
-      this._sharedRec.maxAlternatives = 3;
-      this._sharedRec.continuous = false;
+    // Tái sử dụng cùng 1 phiên SpeechRecognition khi phiên trước kết thúc sạch;
+    // nếu phiên trước bị treo/force-abort thì tạo instance mới để tránh InvalidStateError trên iOS Safari.
+    if (!this._sharedRec || this._recWedged) {
+      this._sharedRec = this._createRecognitionInstance();
+      this._recWedged = false;
     }
-    const rec = this._sharedRec;
-
-    this.recognition = rec;
-    this.isListening = true;
-    this.emit();
+    let rec = this._sharedRec;
 
     const cleanupMedia = async () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+        const mr = this.mediaRecorder;
+        this.mediaRecorder = null;
         await new Promise((resolve) => {
           let settled = false;
           const finish = () => {
@@ -386,16 +435,16 @@ class ChineseSpeechEngine {
             resolve();
           };
           const timer = setTimeout(finish, 220);
-          this.mediaRecorder.onstop = () => {
+          mr.onstop = () => {
             clearTimeout(timer);
             if (this.recordedChunks.length) {
-              const blob = new Blob(this.recordedChunks, { type: 'audio/webm' });
+              const blob = new Blob(this.recordedChunks, { type: mr.mimeType || 'audio/webm' });
               recordingUrl = URL.createObjectURL(blob);
             }
             finish();
           };
           try {
-            this.mediaRecorder.stop();
+            mr.stop();
           } catch {
             clearTimeout(timer);
             finish();
@@ -409,96 +458,256 @@ class ChineseSpeechEngine {
       }
     };
 
-    rec.onresult = async (event) => {
-      let interim = '';
-      const alternatives = [];
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        if (res.isFinal) {
-          gotFinal = true;
-          for (let j = 0; j < res.length; j++) {
-            const tr = (res[j].transcript || '').trim();
-            if (tr) {
-              alternatives.push({
-                transcript: tr,
-                confidence: res[j].confidence || 0.85,
-              });
-            }
-          }
-        } else {
-          interim += res[0].transcript;
-        }
-      }
+    const hasActiveRecorder = () => Boolean(this.mediaRecorder && this.mediaRecorder.state !== 'inactive');
 
-      if (interim) {
-        latestInterim = interim.trim();
-        onInterim?.(latestInterim);
+    const emitEndOnce = () => {
+      if (ended || sessionId !== this._listenSessionId) return;
+      ended = true;
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
       }
-
-      if (gotFinal && alternatives.length && !delivered) {
-        delivered = true;
-        const durationMs = Math.max(300, Date.now() - startedAt);
-        this.isListening = false;
-        this.emit();
-        await cleanupMedia();
-        onResult?.({
-          transcript: alternatives[0].transcript,
-          alternatives,
-          confidence: alternatives[0].confidence,
-          recordingUrl,
-          durationMs,
-        });
-        try {
-          rec.stop();
-        } catch {}
-      }
-    };
-
-    rec.onerror = async (event) => {
+      this._activeFlushStop = null;
+      this._activeAbortStop = null;
+      if (this.recognition === rec) this.recognition = null;
       this.isListening = false;
       this.emit();
-      await cleanupMedia();
-      if (event.error === 'no-speech') {
-        onError?.('Chưa nghe thấy giọng nói. Chị bấm Micro và nói to rõ tiếng Trung nhé!');
-      } else if (event.error === 'not-allowed') {
-        onError?.('Trình duyệt đang chặn Micro. Chị bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép Micro nhé.');
-      } else if (event.error !== 'aborted') {
-        onError?.(`Không nhận diện được giọng nói (${event.error}). Chị thử nói lại hoặc gõ bên dưới nhé.`);
-      }
-    };
-
-    rec.onend = async () => {
-      if (this.isListening) {
-        this.isListening = false;
-        this.emit();
-        await cleanupMedia();
-      }
-      if (!delivered && latestInterim) {
-        delivered = true;
-        const durationMs = Math.max(300, Date.now() - startedAt);
-        onResult?.({
-          transcript: latestInterim,
-          alternatives: [{ transcript: latestInterim, confidence: 0.78 }],
-          confidence: 0.78,
-          recordingUrl,
-          durationMs,
-        });
-      }
       onEnd?.();
     };
 
-    try {
-      rec.start();
-    } catch {
+    const deliverFinal = (alternatives, fallbackTranscript = '') => {
+      if (delivered || sessionId !== this._listenSessionId) return;
+      const cleanAlts = Array.isArray(alternatives)
+        ? alternatives.filter((a) => String(a?.transcript || '').trim())
+        : [];
+      const primary = cleanAlts[0]?.transcript || String(fallbackTranscript || '').trim();
+      if (!primary) return;
+
+      delivered = true;
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      const durationMs = Math.max(300, Date.now() - startedAt);
+      const finalAlts = cleanAlts.length ? cleanAlts : [{ transcript: primary, confidence: 0.78 }];
+      onResult?.({
+        transcript: primary,
+        alternatives: finalAlts,
+        confidence: finalAlts[0].confidence,
+        recordingUrl,
+        durationMs,
+      });
+    };
+
+    const bindHandlers = (targetRec) => {
+      targetRec.onstart = () => {
+        if (sessionId !== this._listenSessionId) return;
+        this.isListening = true;
+        this.emit();
+      };
+
+      targetRec.onresult = async (event) => {
+        if (sessionId !== this._listenSessionId) return;
+        let interim = '';
+        const alternatives = [];
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) {
+            gotFinal = true;
+            for (let j = 0; j < res.length; j++) {
+              const tr = (res[j].transcript || '').trim();
+              if (tr) {
+                alternatives.push({
+                  transcript: tr,
+                  confidence: res[j].confidence || 0.85,
+                });
+              }
+            }
+          } else {
+            interim += res[0].transcript;
+          }
+        }
+
+        if (interim) {
+          latestInterim = interim.trim();
+          onInterim?.(latestInterim);
+        }
+
+        if (gotFinal && alternatives.length && !delivered) {
+          if (flushTimer) {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+          }
+          this.isListening = false;
+          this.emit();
+          if (hasActiveRecorder()) {
+            await cleanupMedia();
+            if (sessionId !== this._listenSessionId) return;
+          }
+          deliverFinal(alternatives);
+          try {
+            targetRec.stop();
+          } catch {}
+          emitEndOnce();
+        }
+      };
+
+      targetRec.onerror = async (event) => {
+        if (sessionId !== this._listenSessionId) return;
+        if (flushTimer) {
+          clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        this.isListening = false;
+        this.emit();
+        if (hasActiveRecorder()) {
+          await cleanupMedia();
+          if (sessionId !== this._listenSessionId) return;
+        }
+        if (event.error === 'aborted') {
+          if (stopRequested && !delivered && latestInterim) {
+            deliverFinal([], latestInterim);
+          }
+          emitEndOnce();
+          return;
+        }
+        if (event.error === 'no-speech') {
+          onError?.('Chưa nghe thấy giọng nói. Chị bấm Micro và nói to rõ tiếng Trung nhé!');
+        } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          onError?.('Trình duyệt đang chặn Micro. Chị bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép Micro nhé.');
+        } else if (event.error === 'network') {
+          onError?.('Nhận diện giọng nói cần kết nối mạng ổn định trên Chrome/Safari.');
+        } else {
+          onError?.(`Không nhận diện được giọng nói (${event.error}). Chị thử nói lại hoặc gõ bên dưới nhé.`);
+        }
+        emitEndOnce();
+      };
+
+      targetRec.onend = async () => {
+        if (sessionId !== this._listenSessionId) return;
+        if (flushTimer) {
+          clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        if (this.isListening) {
+          this.isListening = false;
+          this.emit();
+        }
+        if (hasActiveRecorder()) {
+          await cleanupMedia();
+          if (sessionId !== this._listenSessionId) return;
+        }
+        if (!delivered && latestInterim) {
+          deliverFinal([], latestInterim);
+        }
+        emitEndOnce();
+      };
+    };
+
+    const forceResetAndFinish = async () => {
+      if (ended || sessionId !== this._listenSessionId) return;
+      this._recWedged = true;
+      this._clearRecognitionHandlers(rec);
+      try {
+        rec.abort();
+      } catch {}
+      if (this._sharedRec === rec) this._sharedRec = null;
+      if (hasActiveRecorder()) {
+        await cleanupMedia();
+        if (sessionId !== this._listenSessionId) return;
+      }
+      if (!delivered && latestInterim) {
+        deliverFinal([], latestInterim);
+      }
+      emitEndOnce();
+    };
+
+    this._activeFlushStop = () => {
+      if (ended || sessionId !== this._listenSessionId) return;
+      if (stopRequested) {
+        forceResetAndFinish();
+        return;
+      }
+      stopRequested = true;
+      try {
+        rec.stop();
+      } catch {
+        forceResetAndFinish();
+        return;
+      }
+      if (!flushTimer) {
+        // Nếu trình duyệt/iOS Safari nuốt hoặc trì hoãn onend sau khi bấm dừng,
+        // tự chốt interim (350ms) hoặc hủy sạch & trả nút Micro (750ms) để không bao giờ kẹt "Đang gửi...".
+        const waitMs = latestInterim ? 350 : 750;
+        flushTimer = setTimeout(() => {
+          flushTimer = null;
+          forceResetAndFinish();
+        }, waitMs);
+      }
+    };
+
+    this._activeAbortStop = () => {
+      delivered = true;
+      ended = true;
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      this._clearRecognitionHandlers(rec);
+      try {
+        rec.abort();
+      } catch {}
+      this._recWedged = true;
+      if (this._sharedRec === rec) this._sharedRec = null;
+      if (this.recognition === rec) this.recognition = null;
+      if (hasActiveRecorder()) {
+        cleanupMedia().catch(() => {});
+      }
       this.isListening = false;
       this.emit();
-      onError?.('Không thể khởi động Micro lúc này. Chị thử bấm lại nhé.');
-      return false;
+    };
+
+    bindHandlers(rec);
+    this.recognition = rec;
+    this.isListening = true;
+    this.emit();
+
+    let startedOk = false;
+    try {
+      rec.start();
+      startedOk = true;
+    } catch {
+      // Nếu instance tái sử dụng bị kẹt trạng thái trên Safari/iOS, tạo ngay instance mới và thử lại 1 lần
+      this._clearRecognitionHandlers(rec);
+      try {
+        rec.abort();
+      } catch {}
+      this._sharedRec = this._createRecognitionInstance();
+      rec = this._sharedRec;
+      this._recWedged = false;
+      bindHandlers(rec);
+      this.recognition = rec;
+      try {
+        rec.start();
+        startedOk = true;
+      } catch {
+        this._clearRecognitionHandlers(rec);
+        this._sharedRec = null;
+        this.recognition = null;
+        this._activeFlushStop = null;
+        this._activeAbortStop = null;
+        this.isListening = false;
+        this.emit();
+        onError?.('Không thể khởi động Micro lúc này. Chị thử bấm lại nhé.');
+        return false;
+      }
     }
+
+    if (!startedOk) return false;
 
     if (!fastMode && !this._isIOSDevice()) {
       this._ensureWarmMicStream().then((stream) => {
-        if (!stream || !this.isListening) return;
+        if (!stream || !this.isListening || sessionId !== this._listenSessionId) return;
         try {
           if (typeof MediaRecorder !== 'undefined') {
             this.mediaRecorder = new MediaRecorder(stream);
@@ -521,7 +730,7 @@ class ChineseSpeechEngine {
             const ctx = canvasEl.getContext('2d');
             const data = new Uint8Array(this.analyser.frequencyBinCount);
             const draw = () => {
-              if (!this.isListening || !ctx) return;
+              if (!this.isListening || sessionId !== this._listenSessionId || !ctx) return;
               this.analyser.getByteFrequencyData(data);
               ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
               const bars = 24;
@@ -546,14 +755,24 @@ class ChineseSpeechEngine {
     return true;
   }
 
-  stopListening() {
+  stopListening({ abort = false } = {}) {
+    if (abort) {
+      this._abortActiveRecognitionOnly();
+      this.emit();
+      return;
+    }
+    if (typeof this._activeFlushStop === 'function') {
+      this._activeFlushStop();
+      return;
+    }
     if (this.recognition) {
+      const oldRec = this.recognition;
+      this.recognition = null;
       try {
-        this.recognition.stop();
+        oldRec.stop();
       } catch {
         // ignore
       }
-      this.recognition = null;
     }
     this.isListening = false;
     this.emit();

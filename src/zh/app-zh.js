@@ -78,6 +78,7 @@ const ui = {
   nativeTurnIdx: 0,
   nativeDynamicHints: [],
   nativeListening: false,
+  nativeStopping: false,
   nativeInterim: '',
   nativeThinking: false,
   nativeShowVi: true,
@@ -100,6 +101,7 @@ const ui = {
   classTeacherPinyin: '',
   classTeacherVi: '',
   classListening: false,
+  classStopping: false,
   classInterim: '',
   classThinking: false,
   classLastScore: null,
@@ -1859,11 +1861,15 @@ function ensureDailyNativeReady() {
 }
 
 function startDailyNativeMic() {
+  if (ui.nativeListening) return;
   zhSpeechEngine.stopSpeaking();
   ui.nativeListening = true;
+  ui.nativeStopping = false;
   ui.nativeInterim = '';
   const btn = document.getElementById('native-mic-btn');
   const inp = document.getElementById('native-text-input');
+  const stEl = document.getElementById('native-mic-status');
+  const trEl = document.getElementById('zh-native-live-tr');
   const started = zhSpeechEngine.startListening({
     canvasEl: document.getElementById('native-waveform'),
     fastMode: true,
@@ -1871,23 +1877,52 @@ function startDailyNativeMic() {
       ui.nativeInterim = txt;
       const inputEl = document.getElementById('native-text-input');
       if (inputEl) inputEl.value = txt;
+      const liveSt = document.getElementById('native-mic-status');
+      if (liveSt) liveSt.textContent = 'Đang nghe... Chạm để gửi';
+      const liveTr = document.getElementById('zh-native-live-tr');
+      if (liveTr) {
+        liveTr.textContent = `"${txt}"`;
+        liveTr.classList.remove('hidden');
+      }
     },
     onResult: (r) => {
       ui.nativeListening = false;
-      handleDailyNativeSubmit(r.transcript, r.recordingUrl);
+      ui.nativeStopping = false;
+      if (r?.transcript && r.transcript.trim()) {
+        handleDailyNativeSubmit(r.transcript, r.recordingUrl);
+      } else {
+        renderMain();
+      }
     },
     onError: (msg) => {
       ui.nativeListening = false;
+      ui.nativeStopping = false;
       showToast('Thông báo Micro', msg);
       renderMain();
+    },
+    onEnd: () => {
+      ui.nativeStopping = false;
+      if (ui.nativeListening) {
+        ui.nativeListening = false;
+        renderMain();
+      }
     },
   });
   if (started && btn) {
     btn.classList.add('listening');
     btn.innerHTML = STOP_SVG;
+    if (stEl) {
+      stEl.classList.add('listening');
+      stEl.textContent = '🎙 Đang nghe... Chị cứ nói tiếng Trung luôn!';
+    }
+    if (trEl) {
+      trEl.textContent = '';
+      trEl.classList.add('hidden');
+    }
     if (inp) inp.placeholder = '🎙 Đang nghe chị nói tiếng Trung...';
   } else if (!started) {
     ui.nativeListening = false;
+    ui.nativeStopping = false;
     renderMain();
   }
 }
@@ -1927,12 +1962,13 @@ function speakDailyNativeAndAutoListen(hanzi, topicId) {
 function startDailyNativeTopic(topicId, autoSpeak = true) {
   const topic = ZH_DAILY_NATIVE_TOPICS.find((t) => t.id === topicId) || getTodayNativeTopic();
   zhSpeechEngine.stopSpeaking();
-  zhSpeechEngine.stopListening();
+  zhSpeechEngine.stopListening({ abort: true });
   ui.convSubMode = 'daily-native';
   ui.nativeTopicId = topic.id;
   ui.nativeTurnIdx = 0;
   ui.nativeDynamicHints = [];
   ui.nativeListening = false;
+  ui.nativeStopping = false;
   ui.nativeThinking = false;
   ui.nativeInterim = '';
   ui.nativeMessages = [
@@ -3116,6 +3152,12 @@ function renderLessonModal() {
         showToast('Thông báo Micro', msg);
         renderLessonModal();
       },
+      onEnd: () => {
+        if (ui.modalListening) {
+          ui.modalListening = false;
+          renderLessonModal();
+        }
+      },
     });
   });
 
@@ -3155,9 +3197,12 @@ function renderMain() {
 
 function switchTab(nextTab) {
   zhSpeechEngine.stopSpeaking();
-  zhSpeechEngine.stopListening();
+  zhSpeechEngine.stopListening({ abort: true });
   ui.tab = nextTab;
+  ui.nativeListening = false;
+  ui.nativeStopping = false;
   ui.classListening = false;
+  ui.classStopping = false;
   ui.listenListening = false;
   ui.chatListening = false;
   ui.reflexListening = false;
@@ -3258,8 +3303,16 @@ function bindViewHandlers() {
 
   document.getElementById('native-mic-btn')?.addEventListener('click', () => {
     if (ui.nativeListening) {
+      if (ui.nativeStopping) {
+        ui.nativeStopping = false;
+        ui.nativeListening = false;
+        zhSpeechEngine.stopListening({ abort: true });
+        renderMain();
+        return;
+      }
+      ui.nativeStopping = true;
       const stEl = document.getElementById('native-mic-status');
-      if (stEl) stEl.textContent = '⚡ Đang gửi...';
+      if (stEl) stEl.textContent = ui.nativeInterim ? '⚡ Đang gửi...' : 'Đang dừng...';
       zhSpeechEngine.stopListening();
       return;
     }
@@ -3269,6 +3322,9 @@ function bindViewHandlers() {
   // Lớp học 1–1
   document.getElementById('class-leave-btn')?.addEventListener('click', () => {
     zhSpeechEngine.stopSpeaking();
+    zhSpeechEngine.stopListening({ abort: true });
+    ui.classListening = false;
+    ui.classStopping = false;
     ui.activeClassId = null;
     renderMain();
   });
@@ -3327,12 +3383,22 @@ function bindViewHandlers() {
 
   document.getElementById('class-mic-btn')?.addEventListener('click', () => {
     if (ui.classListening) {
+      if (ui.classStopping) {
+        ui.classStopping = false;
+        ui.classListening = false;
+        zhSpeechEngine.stopListening({ abort: true });
+        renderMain();
+        return;
+      }
+      ui.classStopping = true;
       const stEl = document.getElementById('class-mic-status');
-      if (stEl) stEl.textContent = '⚡ Đang gửi...';
+      if (stEl) stEl.textContent = ui.classInterim ? '⚡ Đang gửi...' : 'Đang dừng...';
       zhSpeechEngine.stopListening();
       return;
     }
     ui.classListening = true;
+    ui.classStopping = false;
+    ui.classInterim = '';
     const btn = document.getElementById('class-mic-btn');
     const stEl = document.getElementById('class-mic-status');
     const trEl = document.getElementById('zh-class-live-tr');
@@ -3349,14 +3415,21 @@ function bindViewHandlers() {
       },
       onResult: (r) => {
         ui.classListening = false;
-        handleLiveClassUserTurn(r.transcript, r.alternatives, r.recordingUrl, r.durationMs);
+        ui.classStopping = false;
+        if (r?.transcript && r.transcript.trim()) {
+          handleLiveClassUserTurn(r.transcript, r.alternatives, r.recordingUrl, r.durationMs);
+        } else {
+          renderMain();
+        }
       },
       onError: (msg) => {
         ui.classListening = false;
+        ui.classStopping = false;
         showToast('Thông báo Micro', msg);
         renderMain();
       },
       onEnd: () => {
+        ui.classStopping = false;
         if (ui.classListening) {
           ui.classListening = false;
           renderMain();
@@ -3372,6 +3445,7 @@ function bindViewHandlers() {
       }
     } else if (!started) {
       ui.classListening = false;
+      ui.classStopping = false;
       renderMain();
     }
   });
@@ -3421,12 +3495,22 @@ function bindViewHandlers() {
       },
       onResult: (r) => {
         ui.listenListening = false;
-        evaluateListeningReply(r.transcript, r.alternatives, r.recordingUrl, r.durationMs);
+        if (r?.transcript && r.transcript.trim()) {
+          evaluateListeningReply(r.transcript, r.alternatives, r.recordingUrl, r.durationMs);
+        } else {
+          renderMain();
+        }
       },
       onError: (msg) => {
         ui.listenListening = false;
         showToast('Thông báo Micro', msg);
         renderMain();
+      },
+      onEnd: () => {
+        if (ui.listenListening) {
+          ui.listenListening = false;
+          renderMain();
+        }
       },
     });
   });
@@ -3434,6 +3518,8 @@ function bindViewHandlers() {
   // Gọi & Nhập vai 1–1
   document.getElementById('chat-back-btn')?.addEventListener('click', () => {
     zhSpeechEngine.stopSpeaking();
+    zhSpeechEngine.stopListening({ abort: true });
+    ui.chatListening = false;
     ui.activeScenarioId = null;
     renderMain();
   });
@@ -3475,12 +3561,22 @@ function bindViewHandlers() {
       },
       onResult: (r) => {
         ui.chatListening = false;
-        handleUserChatSubmit(r.transcript);
+        if (r?.transcript && r.transcript.trim()) {
+          handleUserChatSubmit(r.transcript);
+        } else {
+          renderMain();
+        }
       },
       onError: (msg) => {
         ui.chatListening = false;
         showToast('Thông báo Micro', msg);
         renderMain();
+      },
+      onEnd: () => {
+        if (ui.chatListening) {
+          ui.chatListening = false;
+          renderMain();
+        }
       },
     });
   });
@@ -3537,12 +3633,22 @@ function bindViewHandlers() {
       },
       onResult: (r) => {
         ui.reflexListening = false;
-        submitReflex(r.transcript, r.alternatives, r.recordingUrl);
+        if (r?.transcript && r.transcript.trim()) {
+          submitReflex(r.transcript, r.alternatives, r.recordingUrl);
+        } else {
+          renderMain();
+        }
       },
       onError: (msg) => {
         ui.reflexListening = false;
         showToast('Thông báo Micro', msg);
         renderMain();
+      },
+      onEnd: () => {
+        if (ui.reflexListening) {
+          ui.reflexListening = false;
+          renderMain();
+        }
       },
     });
   });
@@ -3598,6 +3704,12 @@ function bindViewHandlers() {
         showToast('Thông báo Micro', msg);
         renderMain();
       },
+      onEnd: () => {
+        if (ui.gameListening) {
+          ui.gameListening = false;
+          renderMain();
+        }
+      },
     });
   });
 
@@ -3645,6 +3757,12 @@ function bindViewHandlers() {
         showToast('Thông báo Micro', msg);
         renderMain();
       },
+      onEnd: () => {
+        if (ui.studioListening) {
+          ui.studioListening = false;
+          renderMain();
+        }
+      },
     });
   });
 
@@ -3677,6 +3795,12 @@ function bindViewHandlers() {
         ui.vocabListening = false;
         showToast('Thông báo Micro', msg);
         renderMain();
+      },
+      onEnd: () => {
+        if (ui.vocabListening) {
+          ui.vocabListening = false;
+          renderMain();
+        }
       },
     });
   });

@@ -238,6 +238,10 @@ class SpeechEngine {
     this.analyser = null;
     this.micStream = null;
     this.waveAnimId = null;
+    this._listenSessionId = 0;
+    this._activeFlushStop = null;
+    this._activeAbortStop = null;
+    this._recWedged = false;
 
     this.onVoicesReadyCallbacks = [];
     this.onSpeakingStateCallbacks = [];
@@ -729,6 +733,25 @@ class SpeechEngine {
     return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   }
 
+  _createRecognitionInstance(SpeechRec) {
+    const rec = new SpeechRec();
+    rec.lang = 'en-US';
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    return rec;
+  }
+
+  _clearRecognitionHandlers(rec) {
+    if (!rec) return;
+    try {
+      rec.onstart = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+    } catch (_) {}
+  }
+
   startListening({ canvas = null, fastMode = false, onInterim, onResult, onError, onEnd } = {}) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
@@ -741,145 +764,245 @@ class SpeechEngine {
     this.stopSpeaking();
     this._abortActiveRecognitionOnly();
 
-    // Tái sử dụng cùng 1 phiên SpeechRecognition xuyên suốt buổi để tránh khởi tạo lại & giảm hỏi quyền lặp lại trên Safari
-    if (!this._sharedRec) {
-      this._sharedRec = new SpeechRec();
-      this._sharedRec.lang = 'en-US';
-      this._sharedRec.continuous = false;
-      this._sharedRec.interimResults = true;
-      this._sharedRec.maxAlternatives = 3;
+    const sessionId = ++this._listenSessionId;
+
+    // Tái sử dụng cùng 1 phiên SpeechRecognition khi phiên trước kết thúc sạch;
+    // nếu phiên trước bị treo/force-abort thì tạo mới để tránh InvalidStateError trên Safari/iOS.
+    if (!this._sharedRec || this._recWedged) {
+      this._sharedRec = this._createRecognitionInstance(SpeechRec);
+      this._recWedged = false;
     }
-    const rec = this._sharedRec;
+    let rec = this._sharedRec;
 
     let finalAlternatives = [];
     let latestInterim = '';
     let speechStartTs = performance.now();
     let delivered = false;
+    let ended = false;
+    let stopRequested = false;
     let flushTimer = null;
 
     const deliverOnce = (recordingUrl = null) => {
-      if (delivered) return;
-      delivered = true;
+      if (ended || sessionId !== this._listenSessionId) return;
       if (flushTimer) {
         clearTimeout(flushTimer);
         flushTimer = null;
       }
+      this._activeFlushStop = null;
+      this._activeAbortStop = null;
+      if (this.recognition === rec) this.recognition = null;
       this.isListening = false;
-      const durationMs = speechStartTs ? Math.max(300, Math.round(performance.now() - speechStartTs)) : 0;
 
-      if (finalAlternatives.length) {
-        onResult?.({
-          transcript: finalAlternatives[0].transcript,
-          alternatives: finalAlternatives,
-          recordingUrl,
-          durationMs,
-        });
-      } else if (latestInterim) {
-        onResult?.({
-          transcript: latestInterim,
-          alternatives: [{ transcript: latestInterim, confidence: 0.8 }],
-          recordingUrl,
-          durationMs,
-        });
+      if (!delivered) {
+        delivered = true;
+        const durationMs = speechStartTs ? Math.max(300, Math.round(performance.now() - speechStartTs)) : 0;
+
+        if (finalAlternatives.length) {
+          onResult?.({
+            transcript: finalAlternatives[0].transcript,
+            alternatives: finalAlternatives,
+            recordingUrl,
+            durationMs,
+          });
+        } else if (latestInterim) {
+          onResult?.({
+            transcript: latestInterim,
+            alternatives: [{ transcript: latestInterim, confidence: 0.8 }],
+            recordingUrl,
+            durationMs,
+          });
+        }
       }
+      ended = true;
       onEnd?.();
     };
 
-    rec.onstart = () => {
-      this.isListening = true;
-      speechStartTs = performance.now();
+    const forceResetAndDeliver = () => {
+      if (ended || sessionId !== this._listenSessionId) return;
+      this._recWedged = true;
+      this._clearRecognitionHandlers(rec);
+      try {
+        rec.abort();
+      } catch (_) {}
+      if (this._sharedRec === rec) this._sharedRec = null;
+      if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+        this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl));
+      } else {
+        this._stopMicCapture();
+        deliverOnce(null);
+      }
     };
 
-    rec.onresult = (event) => {
-      if (!speechStartTs) speechStartTs = performance.now();
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        if (res.isFinal) {
-          finalAlternatives = [];
-          for (let j = 0; j < res.length; j++) {
-            const tr = (res[j].transcript || '').trim();
-            if (tr) {
-              finalAlternatives.push({
-                transcript: tr,
-                confidence: res[j].confidence || 0.88,
-              });
+    const bindHandlers = (targetRec) => {
+      targetRec.onstart = () => {
+        if (sessionId !== this._listenSessionId) return;
+        this.isListening = true;
+        speechStartTs = performance.now();
+      };
+
+      targetRec.onresult = (event) => {
+        if (sessionId !== this._listenSessionId) return;
+        if (!speechStartTs) speechStartTs = performance.now();
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) {
+            finalAlternatives = [];
+            for (let j = 0; j < res.length; j++) {
+              const tr = (res[j].transcript || '').trim();
+              if (tr) {
+                finalAlternatives.push({
+                  transcript: tr,
+                  confidence: res[j].confidence || 0.88,
+                });
+              }
             }
+          } else {
+            interim += res[0].transcript;
           }
-        } else {
-          interim += res[0].transcript;
         }
-      }
 
-      if (interim) {
-        latestInterim = interim.trim();
-        onInterim?.(latestInterim);
-      }
+        if (interim) {
+          latestInterim = interim.trim();
+          onInterim?.(latestInterim);
+        }
 
-      // Phản hồi ngay lập tức khi có kết quả cuối cùng — không phải chờ onend + MediaRecorder chậm 1-2 giây!
-      if (finalAlternatives.length && !delivered) {
-        this._stopMicCapture().then((recordingUrl) => {
-          deliverOnce(recordingUrl);
-        });
-        try {
-          rec.stop();
-        } catch (_) {}
-      }
-    };
+        // Phản hồi ngay lập tức khi có kết quả cuối cùng — không phải chờ onend + MediaRecorder chậm 1-2 giây!
+        if (finalAlternatives.length && !delivered) {
+          if (flushTimer) {
+            clearTimeout(flushTimer);
+            flushTimer = null;
+          }
+          if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+            this._stopMicCapture().then((recordingUrl) => {
+              deliverOnce(recordingUrl);
+            });
+          } else {
+            deliverOnce(null);
+          }
+          try {
+            targetRec.stop();
+          } catch (_) {}
+        }
+      };
 
-    rec.onerror = (event) => {
-      const code = event.error;
-      if (code === 'aborted') return;
-      this.isListening = false;
-      this._stopMicCapture();
-      let msg = 'Không nghe rõ giọng nói. Anh thử nói gần micro hơn một chút nhé.';
-      if (code === 'not-allowed' || code === 'service-not-allowed') {
-        msg = 'Trình duyệt chưa được cấp quyền Micro. Anh hãy nhấn biểu tượng ổ khóa / AA trên thanh địa chỉ và chọn "Cho phép Micro".';
-      } else if (code === 'no-speech') {
-        msg = 'Chưa nghe thấy giọng nói. Anh chạm nút Micro và nói luôn nhé!';
-      } else if (code === 'network') {
-        msg = 'Nhận diện giọng nói cần kết nối mạng ổn định trên Chrome/Safari.';
-      }
-      onError?.(msg);
-      if (!delivered) {
+      targetRec.onerror = (event) => {
+        if (sessionId !== this._listenSessionId) return;
+        if (flushTimer) {
+          clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        const code = event.error;
+        this.isListening = false;
+        this._stopMicCapture();
+        if (code === 'aborted') {
+          if (stopRequested && !delivered && latestInterim) {
+            deliverOnce(null);
+            return;
+          }
+          delivered = true;
+          deliverOnce(null);
+          return;
+        }
+        let msg = 'Không nghe rõ giọng nói. Anh thử nói gần micro hơn một chút nhé.';
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          msg = 'Trình duyệt chưa được cấp quyền Micro. Anh hãy nhấn biểu tượng ổ khóa / AA trên thanh địa chỉ và chọn "Cho phép Micro".';
+        } else if (code === 'no-speech') {
+          msg = 'Chưa nghe thấy giọng nói. Anh chạm nút Micro và nói luôn nhé!';
+        } else if (code === 'network') {
+          msg = 'Nhận diện giọng nói cần kết nối mạng ổn định trên Chrome/Safari.';
+        }
         delivered = true;
-        onEnd?.();
-      }
-    };
+        onError?.(msg);
+        deliverOnce(null);
+      };
 
-    rec.onend = () => {
-      if (delivered) return;
-      this.isListening = false;
-      this._stopMicCapture().then((recordingUrl) => {
-        deliverOnce(recordingUrl);
-      });
+      targetRec.onend = () => {
+        if (sessionId !== this._listenSessionId || ended) return;
+        this.isListening = false;
+        if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+          this._stopMicCapture().then((recordingUrl) => {
+            deliverOnce(recordingUrl);
+          });
+        } else {
+          deliverOnce(null);
+        }
+      };
     };
 
     this.recognition = rec;
     this._activeFlushStop = () => {
-      if (delivered) return;
+      if (ended || sessionId !== this._listenSessionId) return;
+      if (stopRequested) {
+        forceResetAndDeliver();
+        return;
+      }
+      stopRequested = true;
       try {
         rec.stop();
-      } catch (_) {}
-      // Nếu trình duyệt trì hoãn onend sau khi bấm dừng, tự chốt ngay interim sau 320ms
-      if (latestInterim && !flushTimer) {
+      } catch (_) {
+        forceResetAndDeliver();
+        return;
+      }
+      // Luôn đặt safety timeout (không phụ thuộc latestInterim) để tránh kẹt "Đang gửi..." khi Safari/iOS nuốt onend!
+      if (!flushTimer) {
+        const waitMs = latestInterim ? 350 : 750;
         flushTimer = setTimeout(() => {
-          if (!delivered) {
-            this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl));
-          }
-        }, 320);
+          flushTimer = null;
+          forceResetAndDeliver();
+        }, waitMs);
       }
     };
+
+    this._activeAbortStop = () => {
+      delivered = true;
+      ended = true;
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      this._clearRecognitionHandlers(rec);
+      try {
+        rec.abort();
+      } catch (_) {}
+      this._recWedged = true;
+      if (this._sharedRec === rec) this._sharedRec = null;
+      if (this.recognition === rec) this.recognition = null;
+      this.isListening = false;
+      this._stopMicCapture();
+    };
+
+    bindHandlers(rec);
 
     // Khởi động SpeechRecognition ĐỒNG BỘ ngay trong thao tác chạm (0ms delay, không bị iOS chặn user gesture!)
     try {
       this.isListening = true;
       rec.start();
     } catch (_) {
-      this.isListening = false;
-      this._stopMicCapture();
-      onError?.('Không thể khởi động Micro. Anh thử chạm lại nhé.');
-      return false;
+      // Nếu instance tái sử dụng bị kẹt trên Safari/iOS, tạo instance mới và thử lại 1 lần
+      this._clearRecognitionHandlers(rec);
+      try {
+        rec.abort();
+      } catch (_e) {}
+      this._sharedRec = this._createRecognitionInstance(SpeechRec);
+      rec = this._sharedRec;
+      this._recWedged = false;
+      bindHandlers(rec);
+      this.recognition = rec;
+      try {
+        this.isListening = true;
+        rec.start();
+      } catch (_e2) {
+        this._clearRecognitionHandlers(rec);
+        this._sharedRec = null;
+        this.recognition = null;
+        this._activeFlushStop = null;
+        this._activeAbortStop = null;
+        this.isListening = false;
+        this._stopMicCapture();
+        onError?.('Không thể khởi động Micro. Anh thử chạm lại nhé.');
+        return false;
+      }
     }
 
     // Trên iOS/iPadOS Safari: KHÔNG gọi getUserMedia song song với webkitSpeechRecognition
@@ -893,28 +1016,43 @@ class SpeechEngine {
   }
 
   _abortActiveRecognitionOnly() {
-    this._activeFlushStop = null;
-    if (this.recognition) {
-      try {
-        this.recognition.abort();
-      } catch (_) {}
-      this.recognition = null;
-    }
-    this.isListening = false;
-  }
-
-  stopListening() {
-    if (typeof this._activeFlushStop === 'function') {
-      const fn = this._activeFlushStop;
+    this._listenSessionId += 1;
+    if (typeof this._activeAbortStop === 'function') {
+      const fn = this._activeAbortStop;
+      this._activeAbortStop = null;
       this._activeFlushStop = null;
       fn();
       return;
     }
+    this._activeFlushStop = null;
     if (this.recognition) {
-      try {
-        this.recognition.stop();
-      } catch (_) {}
+      const oldRec = this.recognition;
       this.recognition = null;
+      this._clearRecognitionHandlers(oldRec);
+      try {
+        oldRec.abort();
+      } catch (_) {}
+      this._recWedged = true;
+      if (this._sharedRec === oldRec) this._sharedRec = null;
+    }
+    this.isListening = false;
+  }
+
+  stopListening({ abort = false } = {}) {
+    if (abort) {
+      this._abortActiveRecognitionOnly();
+      return;
+    }
+    if (typeof this._activeFlushStop === 'function') {
+      this._activeFlushStop();
+      return;
+    }
+    if (this.recognition) {
+      const oldRec = this.recognition;
+      this.recognition = null;
+      try {
+        oldRec.stop();
+      } catch (_) {}
     }
     this.isListening = false;
   }
