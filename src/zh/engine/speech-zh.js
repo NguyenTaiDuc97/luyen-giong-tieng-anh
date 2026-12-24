@@ -9,36 +9,28 @@ const ROBOTIC_BLOCKLIST = ['espeak', 'festival', 'flite', 'mbrola', 'pico', 'kal
 export function splitMandarinClauses(text) {
   const clean = String(text || '').trim();
   if (!clean) return [];
+  // Giữ câu ngắn/trung bình (<= 46 ký tự) đọc liền mạch 1 hơi cho tự nhiên, không bị khựng giữa dấu phẩy
+  if (clean.length <= 46) return [clean];
+
   const raw = clean
-    .split(/(?<=[。！？；…，])/u)
+    .split(/(?<=[。！？；…])/u)
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!raw.length) return [clean];
-
-  // Gộp các mảnh ngắn (<=4 ký tự kết thúc bằng dấu phẩy) vào vế kế tiếp để tránh ngắt cụt lủn
-  const merged = [];
-  for (const part of raw) {
-    if (merged.length && merged[merged.length - 1].length <= 4 && merged[merged.length - 1].endsWith('，')) {
-      merged[merged.length - 1] += part;
-    } else {
-      merged.push(part);
-    }
-  }
-  return merged;
+  return raw.length ? raw : [clean];
 }
 
-export function computeMandarinProsody(chunk, baseRate = 0.96) {
-  let rate = Math.min(1.22, Math.max(0.65, Number(baseRate) || 0.96));
-  let pitch = 1.02;
+export function computeMandarinProsody(chunk, baseRate = 0.92) {
+  let rate = Math.min(1.18, Math.max(0.68, Number(baseRate) || 0.92));
+  let pitch = 0.94; // Giọng trầm ấm, êm tai thay vì chói (1.02-1.06)
 
   if (/哈哈|哇|太好了|天哪|绝了|太棒|超|！/u.test(chunk)) {
-    pitch = 1.06;
-    rate = Math.min(1.22, rate * 1.03);
+    pitch = 0.97;
+    rate = Math.min(1.18, rate * 1.02);
   } else if (/[？?]$|吗[？?]?$|呢[？?]?$|呀[？?]?$/u.test(chunk)) {
-    pitch = 1.05;
+    pitch = 0.96;
   } else if (/辛苦|累|慢慢|别担心|没关系|哎呀/u.test(chunk)) {
-    pitch = 0.99;
-    rate = Math.max(0.68, rate * 0.96);
+    pitch = 0.91;
+    rate = Math.max(0.7, rate * 0.96);
   }
 
   return {
@@ -209,10 +201,10 @@ class ChineseSpeechEngine {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'tts-1',
-          voice: this.openaiVoice || 'nova',
+          model: 'tts-1-hd',
+          voice: this.openaiVoice || 'sage',
           input: text,
-          speed: Math.min(1.25, Math.max(0.65, speed)),
+          speed: Math.min(1.2, Math.max(0.7, speed)),
         }),
       });
       if (!res.ok) throw new Error('OpenAI TTS thất bại');

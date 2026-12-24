@@ -30,14 +30,17 @@ function defaultState() {
       dailyGoalMin: 15,
       dailySpokenGoal: 20,
       preferredVoice: '',
-      speechRate: 0.94,
-      speechPitch: 1.02,
+      voicePreset: 'warm-coach',
+      speechRate: 0.91,
+      speechPitch: 0.91,
       useNativeWordAudio: true,
       handsFreeCall: false,
-      aiTtsProvider: 'browser',
+      aiTtsProvider: 'browser', // 'browser' | 'gemini' | 'openai'
       aiTtsApiKey: '',
-      aiTtsVoice: 'nova',
+      aiTtsVoice: 'sage',
       geminiApiKey: '',
+      geminiTtsVoice: 'Sulafat',
+      voiceTuningVersion: 2,
       autoSpeakCoach: true,
     },
     stats: {
@@ -124,10 +127,22 @@ class StorageManager {
       if (!raw) return defaultState();
       const parsed = JSON.parse(raw);
       const base = defaultState();
+      const mergedProfile = { ...base.profile, ...(parsed.profile || {}) };
+      // One-time auto-upgrade from legacy bright/harsh pitch (1.02) to warm & fluent voice (0.91)
+      if (!parsed.profile || (parsed.profile.voiceTuningVersion || 0) < 2) {
+        if (typeof mergedProfile.speechPitch !== 'number' || mergedProfile.speechPitch >= 0.98) {
+          mergedProfile.speechPitch = 0.91;
+        }
+        if (typeof mergedProfile.speechRate !== 'number' || mergedProfile.speechRate === 0.94) {
+          mergedProfile.speechRate = 0.91;
+        }
+        mergedProfile.voicePreset = mergedProfile.voicePreset || 'warm-coach';
+        mergedProfile.voiceTuningVersion = 2;
+      }
       return {
         ...base,
         ...parsed,
-        profile: { ...base.profile, ...(parsed.profile || {}) },
+        profile: mergedProfile,
         stats: { ...base.stats, ...(parsed.stats || {}) },
         roadmap: { ...base.roadmap, ...(parsed.roadmap || {}) },
         vocab: { ...base.vocab, ...(parsed.vocab || {}) },

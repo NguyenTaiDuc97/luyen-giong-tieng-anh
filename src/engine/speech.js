@@ -7,79 +7,202 @@
 const ROBOTIC_VOICE_BLOCKLIST =
   /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Jester|Junior|Kathy|Organ|Ralph|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox|eSpeak|Festival/i;
 
-function scoreUSVoice(voice) {
+export const VOICE_PRESETS = {
+  'warm-coach': {
+    id: 'warm-coach',
+    label: 'Trầm ấm & Tự nhiên',
+    short: '🎙 Trầm ấm',
+    desc: 'Giọng trầm vừa, êm tai, trôi chảy tự nhiên như giáo viên Mỹ ngồi cạnh (Khuyên dùng).',
+    rate: 0.91,
+    pitch: 0.91,
+    genderPref: 'warm',
+    geminiVoice: 'Sulafat',
+    openaiVoice: 'sage',
+  },
+  'deep-exec': {
+    id: 'deep-exec',
+    label: 'Nam trầm Giám đốc',
+    short: '👔 Nam trầm',
+    desc: 'Chất giọng trầm sâu, điềm tĩnh, chuẩn phong thái lãnh đạo & đối tác Mỹ.',
+    rate: 0.89,
+    pitch: 0.85,
+    genderPref: 'male',
+    geminiVoice: 'Charon',
+    openaiVoice: 'onyx',
+  },
+  'smooth-podcast': {
+    id: 'smooth-podcast',
+    label: 'Podcast Êm dịu',
+    short: '🎧 Podcast êm',
+    desc: 'Nhịp chảy mượt mà, dễ nghe lâu không mệt tai — hợp luyện nghe phản xạ.',
+    rate: 0.93,
+    pitch: 0.94,
+    genderPref: 'female',
+    geminiVoice: 'Aoede',
+    openaiVoice: 'nova',
+  },
+  'clear-slow': {
+    id: 'clear-slow',
+    label: 'Chậm rõ từng âm',
+    short: '🐢 Chậm rõ',
+    desc: 'Chậm rãi, trầm ấm, tách rõ âm cuối và nối âm cho người mới bắt nhịp.',
+    rate: 0.80,
+    pitch: 0.92,
+    genderPref: 'warm',
+    geminiVoice: 'Kore',
+    openaiVoice: 'shimmer',
+  },
+};
+
+export const GEMINI_TTS_VOICES = [
+  { id: 'Sulafat', label: 'Sulafat — Nữ Mỹ trầm ấm, rất tự nhiên (Khuyên dùng)' },
+  { id: 'Charon', label: 'Charon — Nam Mỹ trầm sâu, điềm tĩnh kiểu Giám đốc' },
+  { id: 'Aoede', label: 'Aoede — Nữ Mỹ êm dịu, trôi chảy kiểu Podcast' },
+  { id: 'Kore', label: 'Kore — Rõ âm, chắc chắn, chuẩn giảng dạy' },
+  { id: 'Fenrir', label: 'Fenrir — Nam Mỹ dày giọng, giàu cảm xúc' },
+];
+
+export function scoreUSVoice(voice, presetId = 'warm-coach') {
   const name = voice.name || '';
   const lang = voice.lang || '';
   let score = 0;
 
-  // Must prefer en-US strongly
-  if (/^en[-_]US$/i.test(lang)) score += 60;
-  else if (/^en[-_]US/i.test(lang)) score += 50;
-  else if (/^en/i.test(lang)) score += 10;
+  if (/^en[-_]US$/i.test(lang)) score += 65;
+  else if (/^en[-_]US/i.test(lang)) score += 52;
+  else if (/^en/i.test(lang)) score += 8;
 
-  // Hard penalty for novelty / robotic voices
   if (ROBOTIC_VOICE_BLOCKLIST.test(name)) return -100;
 
-  // Tier S: True Neural / Online Natural voices (Edge, modern ChromeOS/Android/Windows)
-  if (/Ava.*(Online|Natural|Multilingual)/i.test(name)) score += 120;
-  else if (/Emma.*(Online|Natural|Multilingual)/i.test(name)) score += 118;
-  else if (/Jenny.*(Online|Natural)/i.test(name)) score += 115;
-  else if (/Aria.*(Online|Natural)/i.test(name)) score += 114;
-  else if (/Andrew.*(Online|Natural|Multilingual)/i.test(name)) score += 110;
-  else if (/Brian.*(Online|Natural|Multilingual)/i.test(name)) score += 108;
-  else if (/Guy.*(Online|Natural)/i.test(name)) score += 106;
-  else if (/Natural|Neural/i.test(name)) score += 105;
-  else if (/Online/i.test(name) && /Microsoft/i.test(name)) score += 98;
+  const preset = VOICE_PRESETS[presetId] || VOICE_PRESETS['warm-coach'];
 
-  // Tier A: Apple Premium / Enhanced / Siri Neural voices (iOS / macOS)
-  if (/Premium/i.test(name)) score += 96;
-  else if (/Enhanced/i.test(name)) score += 88;
-  else if (/Siri/i.test(name)) score += 85;
+  if (/Andrew.*(Online|Natural|Multilingual)/i.test(name)) score += preset.genderPref === 'male' ? 140 : 122;
+  else if (/Brian.*(Online|Natural|Multilingual)/i.test(name)) score += preset.genderPref === 'male' ? 136 : 116;
+  else if (/Ava.*(Online|Natural|Multilingual)/i.test(name)) score += preset.genderPref === 'male' ? 112 : 134;
+  else if (/Emma.*(Online|Natural|Multilingual)/i.test(name)) score += preset.genderPref === 'male' ? 110 : 130;
+  else if (/Aria.*(Online|Natural)/i.test(name)) score += 124;
+  else if (/Jenny.*(Online|Natural)/i.test(name)) score += 120;
+  else if (/Guy.*(Online|Natural)/i.test(name)) score += preset.genderPref === 'male' ? 128 : 108;
+  else if (/Natural|Neural/i.test(name)) score += 112;
+  else if (/Online/i.test(name) && /Microsoft/i.test(name)) score += 100;
 
-  // Warm American female/male flagship voices
-  if (/\b(Ava|Emma|Zoe|Samantha|Allison|Nicky|Aria|Jenny)\b/i.test(name)) score += 22;
-  else if (/\b(Alex|Evan|Nathan|Andrew|Guy)\b/i.test(name)) score += 16;
-  else if (/Google US English/i.test(name)) score += 45;
+  if (/Premium/i.test(name)) score += 118;
+  else if (/Enhanced/i.test(name)) score += 108;
+  else if (/Siri/i.test(name)) score += 104;
 
-  // Penalize legacy robotic desktop voices unless no neural voice exists
-  if (/Microsoft Zira|Microsoft David|Microsoft Mark/i.test(name)) score -= 35;
-  if (/Compact/i.test(name)) score -= 25;
+  const warmMale = /\b(Evan|Aaron|Nathan|Alex|Andrew|Brian|Guy|Daniel|Siri.*(2|4))\b/i.test(name);
+  const warmFemale = /\b(Ava|Zoe|Allison|Emma|Aria|Nicky|Jenny|Siri.*(1|3|5))\b/i.test(name);
 
-  // Slight bonus for cloud/remote service voices (usually higher quality neural models)
-  if (voice.localService === false) score += 12;
+  if (preset.genderPref === 'male') {
+    if (warmMale) score += 38;
+    else if (warmFemale) score += 14;
+  } else {
+    if (warmFemale) score += 34;
+    else if (warmMale) score += 24;
+  }
+
+  if (/Google US English/i.test(name)) score += 54;
+
+  if (/\bSamantha\b/i.test(name) && !/Enhanced|Premium/i.test(name)) score -= 8;
+  if (/Microsoft Zira|Microsoft David|Microsoft Mark/i.test(name)) score -= 42;
+  if (/Compact/i.test(name)) score -= 34;
+
+  if (voice.localService === false) score += 14;
 
   return score;
 }
 
 export function classifyVoiceQuality(voice) {
-  if (!voice) return { tier: 'standard', label: 'Giọng hệ thống' };
+  if (!voice) return { tier: 'standard', label: 'Giọng hệ thống (đã làm ấm)' };
   const s = scoreUSVoice(voice);
-  if (s >= 150) return { tier: 'neural', label: '★ Giọng AI Tự nhiên (Neural)' };
-  if (s >= 120) return { tier: 'hd', label: '★ Giọng Mỹ HD (Enhanced)' };
-  return { tier: 'standard', label: 'Giọng tiêu chuẩn trình duyệt' };
+  if (s >= 165) return { tier: 'neural', label: '★ Giọng AI Trầm Ấm (Neural)' };
+  if (s >= 130) return { tier: 'hd', label: '★ Giọng Mỹ HD (Enhanced/Siri)' };
+  return { tier: 'standard', label: 'Giọng thiết bị (chế độ trầm ấm)' };
 }
 
-function humanizeAmericanText(text) {
+export function humanizeAmericanText(text) {
   return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/[*_`#]+/g, '')
+    .replace(/\s*\/\s*/g, ' or ')
+    .replace(/\s+/g, ' ')
     .trim()
+    .replace(/\bdo not\b/gi, "don't")
+    .replace(/\bdoes not\b/gi, "doesn't")
+    .replace(/\bdid not\b/gi, "didn't")
+    .replace(/\bwill not\b/gi, "won't")
+    .replace(/\bwould not\b/gi, "wouldn't")
+    .replace(/\bcould not\b/gi, "couldn't")
+    .replace(/\bshould not\b/gi, "shouldn't")
+    .replace(/\bcannot\b/gi, "can't")
     .replace(/\bI am\b/g, "I'm")
+    .replace(/\bI will\b/g, "I'll")
+    .replace(/\bI would\b/g, "I'd")
+    .replace(/\bI have\b/g, "I've")
     .replace(/\bIt is\b/g, "It's")
     .replace(/\bLet us\b/g, "Let's")
     .replace(/\bWe are\b/g, "We're")
+    .replace(/\bWe will\b/g, "We'll")
     .replace(/\bYou are\b/g, "You're")
+    .replace(/\bYou will\b/g, "You'll")
     .replace(/\bThat is\b/g, "That's")
-    .replace(/\bdo not\b/gi, "don't")
-    .replace(/\bcannot\b/gi, "can't");
+    .replace(/\bThere is\b/g, "There's")
+    .replace(/\bWhat is\b/g, "What's")
+    .replace(/\bHere is\b/g, "Here's");
 }
 
-function splitIntoClauses(text) {
-  // Split long sentences cleanly at sentence-ending punctuation so Coach breathes naturally
-  const parts = String(text || '')
+export function splitIntoSmoothChunks(text, maxLen = 220) {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+
+  const sentences = clean
     .replace(/([.!?]+)\s+/g, '$1|SPLIT|')
     .split('|SPLIT|')
     .map((s) => s.trim())
     .filter(Boolean);
-  return parts.length ? parts : [String(text || '').trim()];
+
+  const chunks = [];
+  let buf = '';
+  for (const s of sentences) {
+    if (!buf) buf = s;
+    else if (buf.length + 1 + s.length <= maxLen) buf = `${buf} ${s}`;
+    else {
+      chunks.push(buf);
+      buf = s;
+    }
+  }
+  if (buf) chunks.push(buf);
+  return chunks.length ? chunks : [clean];
+}
+
+export function pcm16Base64ToWavUrl(base64Pcm, sampleRate = 24000) {
+  const binaryStr = atob(base64Pcm);
+  const pcmLen = binaryStr.length;
+  const buffer = new ArrayBuffer(44 + pcmLen);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcmLen, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcmLen, true);
+
+  const bytes = new Uint8Array(buffer, 44);
+  for (let i = 0; i < pcmLen; i++) bytes[i] = binaryStr.charCodeAt(i);
+
+  const blob = new Blob([buffer], { type: 'audio/wav' });
+  return URL.createObjectURL(blob);
 }
 
 class SpeechEngine {
@@ -87,10 +210,17 @@ class SpeechEngine {
     this.voices = [];
     this.usVoices = [];
     this.selectedVoiceName = null;
-    this.rate = 0.94;
-    this.pitch = 1.02;
+    this.voicePreset = 'warm-coach';
+    this.rate = 0.91;
+    this.pitch = 0.91;
     this.useNativeWordAudio = true;
-    this.aiTtsConfig = { provider: 'browser', apiKey: '', voice: 'nova' };
+    this.aiTtsConfig = {
+      provider: 'browser', // 'browser' | 'gemini' | 'openai'
+      apiKey: '',
+      voice: 'sage',
+      geminiApiKey: '',
+      geminiVoice: 'Sulafat',
+    };
 
     this.isSpeaking = false;
     this.isListening = false;
@@ -98,6 +228,7 @@ class SpeechEngine {
     this.currentAudio = null;
     this.dictAudioCache = new Map();
     this.aiAudioCache = new Map();
+    this.playbackAudioCtx = null;
 
     this.recognition = null;
     this.mediaRecorder = null;
@@ -112,29 +243,26 @@ class SpeechEngine {
     this.onSpeakingStateCallbacks = [];
     this.pulseTimer = null;
 
-    if ('speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       this._loadVoices();
       window.speechSynthesis.onvoiceschanged = () => this._loadVoices();
     }
   }
 
   _loadVoices() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const all = window.speechSynthesis.getVoices() || [];
     if (!all.length) return;
     this.voices = all;
 
     let us = all.filter((v) => /^en[-_]US/i.test(v.lang) && !ROBOTIC_VOICE_BLOCKLIST.test(v.name));
-    if (!us.length) {
-      us = all.filter((v) => /^en/i.test(v.lang) && !ROBOTIC_VOICE_BLOCKLIST.test(v.name));
-    }
-    if (!us.length) {
-      us = all.filter((v) => /^en/i.test(v.lang));
-    }
+    if (!us.length) us = all.filter((v) => /^en[-_]US/i.test(v.lang));
+    if (!us.length) us = all.filter((v) => /^en/i.test(v.lang) && !ROBOTIC_VOICE_BLOCKLIST.test(v.name));
+    if (!us.length) us = all.filter((v) => /^en/i.test(v.lang));
 
-    us.sort((a, b) => scoreUSVoice(b) - scoreUSVoice(a));
+    us.sort((a, b) => scoreUSVoice(b, this.voicePreset) - scoreUSVoice(a, this.voicePreset));
     this.usVoices = us;
 
-    // Auto-select top neural/natural voice if current choice isn't available
     if (us.length && (!this.selectedVoiceName || !us.some((v) => v.name === this.selectedVoiceName))) {
       this.selectedVoiceName = us[0].name;
     }
@@ -186,11 +314,29 @@ class SpeechEngine {
     this.selectedVoiceName = name;
   }
 
-  setProsody({ rate, pitch, useNativeWordAudio, aiTtsConfig } = {}) {
+  applyVoicePreset(presetId, { autoPickBestVoice = true } = {}) {
+    const preset = VOICE_PRESETS[presetId] || VOICE_PRESETS['warm-coach'];
+    this.voicePreset = preset.id;
+    this.rate = preset.rate;
+    this.pitch = preset.pitch;
+    if (this.usVoices.length) {
+      this.usVoices.sort((a, b) => scoreUSVoice(b, this.voicePreset) - scoreUSVoice(a, this.voicePreset));
+      if (autoPickBestVoice) {
+        this.selectedVoiceName = this.usVoices[0].name;
+      }
+    }
+    return preset;
+  }
+
+  setProsody({ rate, pitch, voicePreset, useNativeWordAudio, aiTtsConfig } = {}) {
+    if (voicePreset && VOICE_PRESETS[voicePreset]) this.voicePreset = voicePreset;
     if (typeof rate === 'number' && !Number.isNaN(rate)) this.rate = Math.min(1.2, Math.max(0.65, rate));
-    if (typeof pitch === 'number' && !Number.isNaN(pitch)) this.pitch = Math.min(1.2, Math.max(0.8, pitch));
+    if (typeof pitch === 'number' && !Number.isNaN(pitch)) this.pitch = Math.min(1.15, Math.max(0.76, pitch));
     if (typeof useNativeWordAudio === 'boolean') this.useNativeWordAudio = useNativeWordAudio;
     if (aiTtsConfig) this.aiTtsConfig = { ...this.aiTtsConfig, ...aiTtsConfig };
+    if (this.usVoices.length) {
+      this.usVoices.sort((a, b) => scoreUSVoice(b, this.voicePreset) - scoreUSVoice(a, this.voicePreset));
+    }
   }
 
   getActiveVoice() {
@@ -200,8 +346,11 @@ class SpeechEngine {
   }
 
   getActiveVoiceQuality() {
+    if (this.aiTtsConfig?.provider === 'gemini' && this.aiTtsConfig?.geminiApiKey) {
+      return { tier: 'neural', label: `★ Gemini Studio AI (${this.aiTtsConfig.geminiVoice || 'Sulafat'})` };
+    }
     if (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey) {
-      return { tier: 'neural', label: `★ Studio AI Voice (OpenAI ${this.aiTtsConfig.voice || 'nova'})` };
+      return { tier: 'neural', label: `★ OpenAI HD (${this.aiTtsConfig.voice || 'sage'})` };
     }
     return classifyVoiceQuality(this.getActiveVoice());
   }
@@ -262,36 +411,138 @@ class SpeechEngine {
     }
   }
 
-  // Optional OpenAI Studio Neural TTS (client-side user key only)
-  async _fetchOpenAITTS(text, speed = 1.0) {
-    const key = (this.aiTtsConfig?.apiKey || '').trim();
-    if (this.aiTtsConfig?.provider !== 'openai' || !key) return null;
+  // Tier 1A: Gemini 2.5 Flash Native Studio Audio TTS (warm, velvety, ultra-human!)
+  async _fetchGeminiTTS(text) {
+    const key = (this.aiTtsConfig?.geminiApiKey || '').trim();
+    if (this.aiTtsConfig?.provider !== 'gemini' || !key) return null;
 
-    const voice = this.aiTtsConfig.voice || 'nova';
-    const cacheKey = `${voice}|${speed}|${text}`;
+    const voiceName = this.aiTtsConfig.geminiVoice || VOICE_PRESETS[this.voicePreset]?.geminiVoice || 'Sulafat';
+    const cacheKey = `gemini|${voiceName}|${text}`;
     if (this.aiAudioCache.has(cacheKey)) return this.aiAudioCache.get(cacheKey);
 
     try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  {
+                    text: `Speak in a warm, calm, smooth, natural American English tone: ${text}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName },
+                },
+              },
+            },
+          }),
+        }
+      );
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inline?.data) return null;
+
+      let url = null;
+      if (/audio\/L16|pcm/i.test(inline.mimeType || '')) {
+        const rateMatch = String(inline.mimeType || '').match(/rate=(\d+)/);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+        url = pcm16Base64ToWavUrl(inline.data, sampleRate);
+      } else {
+        const bytes = Uint8Array.from(atob(inline.data), (c) => c.charCodeAt(0));
+        url = URL.createObjectURL(new Blob([bytes], { type: inline.mimeType || 'audio/mp3' }));
+      }
+
+      if (this.aiAudioCache.size > 40) {
+        const firstKey = this.aiAudioCache.keys().next().value;
+        this.aiAudioCache.delete(firstKey);
+      }
+      this.aiAudioCache.set(cacheKey, url);
+      return url;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Tier 1B: OpenAI Studio HD Neural TTS (tts-1-hd — velvety warm studio tone)
+  async _fetchOpenAITTS(text, speed = 0.94) {
+    const key = (this.aiTtsConfig?.apiKey || '').trim();
+    if (this.aiTtsConfig?.provider !== 'openai' || !key) return null;
+
+    const voice = this.aiTtsConfig.voice || 'sage';
+    const cacheKey = `oai|${voice}|${speed.toFixed(2)}|${text}`;
+    if (this.aiAudioCache.has(cacheKey)) return this.aiAudioCache.get(cacheKey);
+
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
       const res = await fetch('https://api.openai.com/v1/audio/speech', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${key}`,
           'Content-Type': 'application/json',
         },
+        signal: ctrl.signal,
         body: JSON.stringify({
-          model: 'tts-1',
+          model: 'tts-1-hd',
           voice,
           input: text,
-          speed: Math.min(1.25, Math.max(0.65, speed)),
+          speed: Math.min(1.2, Math.max(0.7, speed)),
         }),
       });
+      clearTimeout(timer);
       if (!res.ok) return null;
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
+      if (this.aiAudioCache.size > 40) {
+        const firstKey = this.aiAudioCache.keys().next().value;
+        this.aiAudioCache.delete(firstKey);
+      }
       this.aiAudioCache.set(cacheKey, url);
       return url;
     } catch (_) {
       return null;
+    }
+  }
+
+  _attachWarmthEQIfBlob(audio, url) {
+    if (typeof window === 'undefined' || !url || !url.startsWith('blob:')) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!this.playbackAudioCtx) this.playbackAudioCtx = new Ctx();
+      const ctx = this.playbackAudioCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+
+      const src = ctx.createMediaElementSource(audio);
+      const lowWarm = ctx.createBiquadFilter();
+      lowWarm.type = 'lowshelf';
+      lowWarm.frequency.value = 210;
+      lowWarm.gain.value = 2.5;
+
+      const hiSmooth = ctx.createBiquadFilter();
+      hiSmooth.type = 'highshelf';
+      hiSmooth.frequency.value = 4500;
+      hiSmooth.gain.value = -2.5;
+
+      src.connect(lowWarm);
+      lowWarm.connect(hiSmooth);
+      hiSmooth.connect(ctx.destination);
+    } catch (_) {
+      // Fallback transparently to direct audio output
     }
   }
 
@@ -301,6 +552,7 @@ class SpeechEngine {
       const audio = new Audio(url);
       audio.playbackRate = playbackRate;
       if ('preservesPitch' in audio) audio.preservesPitch = true;
+      this._attachWarmthEQIfBlob(audio, url);
       this.currentAudio = audio;
 
       audio.onplay = () => {
@@ -339,9 +591,27 @@ class SpeechEngine {
     const sessionId = this.speakSessionId;
     const effectiveRate = typeof rate === 'number' ? rate : this.rate;
     const effectivePitch = typeof pitch === 'number' ? pitch : this.pitch;
-    const spokenText = conversational && effectiveRate >= 0.82 ? humanizeAmericanText(rawText) : rawText;
+    const spokenText =
+      conversational && effectiveRate >= 0.8
+        ? humanizeAmericanText(rawText)
+        : rawText.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
 
-    // Tier 1: Optional Studio AI Neural TTS (OpenAI)
+    // Tier 1A: Studio AI Neural TTS — Gemini 2.5 Native Audio
+    if (this.aiTtsConfig?.provider === 'gemini' && this.aiTtsConfig?.geminiApiKey && !voiceOffset) {
+      const gemUrl = await this._fetchGeminiTTS(spokenText);
+      if (gemUrl && sessionId === this.speakSessionId) {
+        const played = await this._playAudioUrl(gemUrl, {
+          playbackRate: effectiveRate < 0.82 ? 0.86 : effectiveRate > 1.08 ? 1.08 : 1.0,
+          activeText: rawText,
+          sessionId,
+          onStart,
+          onEnd,
+        });
+        if (played) return;
+      }
+    }
+
+    // Tier 1B: Studio AI Neural TTS — OpenAI HD (tts-1-hd)
     if (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey && !voiceOffset) {
       const aiUrl = await this._fetchOpenAITTS(spokenText, effectiveRate);
       if (aiUrl && sessionId === this.speakSessionId) {
@@ -362,7 +632,7 @@ class SpeechEngine {
       const nativeUrl = await this._fetchNativeUSWordAudio(rawText);
       if (nativeUrl && sessionId === this.speakSessionId) {
         const played = await this._playAudioUrl(nativeUrl, {
-          playbackRate: effectiveRate < 0.8 ? 0.76 : 1.0,
+          playbackRate: effectiveRate < 0.8 ? 0.8 : 1.0,
           activeText: rawText,
           sessionId,
           onStart,
@@ -372,15 +642,15 @@ class SpeechEngine {
       }
     }
 
-    // Tier 3: Enhanced Neural/HD Browser Speech with clause breath pauses
-    if (!('speechSynthesis' in window)) {
+    // Tier 3: Smooth Continuous Warm Browser/iOS Speech (zero choppy pauses!)
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       if (onError) onError('Trình duyệt không hỗ trợ đọc giọng nói.');
       return;
     }
 
     if (sessionId !== this.speakSessionId) return;
 
-    const clauses = splitIntoClauses(spokenText);
+    const chunks = splitIntoSmoothChunks(spokenText, 220);
     const allUS = this.getUSVoices();
     const voice =
       voiceOffset > 0 && allUS.length > 1
@@ -388,22 +658,22 @@ class SpeechEngine {
         : this.getActiveVoice();
     let started = false;
 
-    const speakClause = (index) => {
+    const speakChunk = (index) => {
       if (sessionId !== this.speakSessionId) return;
-      if (index >= clauses.length) {
+      if (index >= chunks.length) {
         this._stopPulse();
         this._notifySpeaking(false, '', false);
         if (onEnd) onEnd();
         return;
       }
 
-      const clause = clauses[index];
-      const utter = new SpeechSynthesisUtterance(clause);
+      const chunk = chunks[index];
+      const utter = new SpeechSynthesisUtterance(chunk);
       utter.lang = 'en-US';
-      utter.rate = effectiveRate;
-      // Subtle expressive pitch lift on questions
-      const isQuestion = clause.endsWith('?');
-      utter.pitch = Math.min(1.2, Math.max(0.82, effectivePitch + (isQuestion ? 0.04 : 0)));
+      utter.rate = Math.min(1.18, Math.max(0.72, effectiveRate));
+      // Warm velvety pitch (never spikes into harsh metallic register!)
+      const isQuestion = chunk.endsWith('?');
+      utter.pitch = Math.min(1.04, Math.max(0.78, effectivePitch + (isQuestion ? 0.02 : 0)));
       if (voice) utter.voice = voice;
 
       utter.onstart = () => {
@@ -422,9 +692,8 @@ class SpeechEngine {
 
       utter.onend = () => {
         if (sessionId !== this.speakSessionId) return;
-        if (index + 1 < clauses.length) {
-          // Natural 160ms human breath pause between sentences
-          setTimeout(() => speakClause(index + 1), 160);
+        if (index + 1 < chunks.length) {
+          setTimeout(() => speakChunk(index + 1), 65);
         } else {
           this._stopPulse();
           this._notifySpeaking(false, '', false);
@@ -443,11 +712,11 @@ class SpeechEngine {
       window.speechSynthesis.speak(utter);
     };
 
-    speakClause(0);
+    speakChunk(0);
   }
 
   speakSlow(text, callbacks = {}) {
-    this.speak(text, { rate: 0.72, pitch: 1.0, conversational: false, ...callbacks });
+    this.speak(text, { rate: 0.78, pitch: Math.min(0.94, this.pitch), conversational: false, ...callbacks });
   }
 
   supportsRecognition() {

@@ -35,7 +35,7 @@ import {
   renderBootcamp15Card,
   renderExtendedUpgradeTool,
 } from './engine/daily-upgrades-30-ui.js';
-import { speechEngine, classifyVoiceQuality } from './engine/speech.js';
+import { speechEngine, classifyVoiceQuality, VOICE_PRESETS } from './engine/speech.js';
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
 import { reminderEngine, isValidEmail } from './engine/reminders.js';
@@ -84,6 +84,7 @@ import {
   renderProgressHubView,
   renderTodayHubView,
   renderTutorsHubView,
+  renderVoiceStudioModalHtml,
 } from './engine/elsa-suite-ui.js';
 
 function loadSavedScaffoldLevel() {
@@ -1121,10 +1122,14 @@ function syncShellMeta() {
 
   const activeVoice = speechEngine.getActiveVoice();
   if (voiceLabel) {
-    if (st.profile.aiTtsProvider === 'openai' && st.profile.aiTtsApiKey) {
-      voiceLabel.textContent = `Studio AI (${st.profile.aiTtsVoice || 'nova'})`;
+    if (st.profile.aiTtsProvider === 'gemini' && st.profile.geminiApiKey) {
+      voiceLabel.textContent = `Gemini AI (${st.profile.geminiTtsVoice || 'Sulafat'})`;
+    } else if (st.profile.aiTtsProvider === 'openai' && st.profile.aiTtsApiKey) {
+      voiceLabel.textContent = `OpenAI HD (${st.profile.aiTtsVoice || 'sage'})`;
     } else {
-      voiceLabel.textContent = activeVoice ? activeVoice.name.replace(/Microsoft |Google |Online \(Natural\) - /g, '') : 'US English (en-US)';
+      const preset = VOICE_PRESETS[st.profile.voicePreset || 'warm-coach'] || VOICE_PRESETS['warm-coach'];
+      const vName = activeVoice ? activeVoice.name.replace(/Microsoft |Google |Online \(Natural\) - /g, '') : 'US English';
+      voiceLabel.textContent = `${vName} · ${preset.short.replace(/^[^\s]+\s/, '')}`;
     }
   }
 
@@ -4259,18 +4264,18 @@ function renderRemindersView() {
         </div>
 
         <div class="form-group">
-          <label for="voice-rate-slider">Tốc độ nói tự nhiên của Coach Emma</label>
+          <label for="voice-rate-slider">Tốc độ nói trôi chảy của Coach Emma</label>
           <div class="range-row">
-            <input type="range" id="voice-rate-slider" min="0.75" max="1.15" step="0.02" value="${st.profile.speechRate ?? 0.94}" />
-            <span class="range-val" id="voice-rate-val">${Number(st.profile.speechRate ?? 0.94).toFixed(2)}x</span>
+            <input type="range" id="voice-rate-slider" min="0.76" max="1.12" step="0.02" value="${st.profile.speechRate ?? 0.91}" />
+            <span class="range-val" id="voice-rate-val">${Number(st.profile.speechRate ?? 0.91).toFixed(2)}x</span>
           </div>
         </div>
 
         <div class="form-group">
-          <label for="voice-pitch-slider">Độ ấm & tự nhiên của tông giọng</label>
+          <label for="voice-pitch-slider">Độ trầm ấm của tông giọng (thấp = trầm êm hơn)</label>
           <div class="range-row">
-            <input type="range" id="voice-pitch-slider" min="0.88" max="1.12" step="0.02" value="${st.profile.speechPitch ?? 1.02}" />
-            <span class="range-val" id="voice-pitch-val">${Number(st.profile.speechPitch ?? 1.02).toFixed(2)}</span>
+            <input type="range" id="voice-pitch-slider" min="0.78" max="1.04" step="0.02" value="${st.profile.speechPitch ?? 0.91}" />
+            <span class="range-val" id="voice-pitch-val">${Number(st.profile.speechPitch ?? 0.91).toFixed(2)}</span>
           </div>
         </div>
 
@@ -4280,33 +4285,36 @@ function renderRemindersView() {
         </label>
 
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
-          <button type="button" class="btn btn-primary btn-sm" id="audition-voice-btn">🔊 Nghe thử giọng Mỹ tự nhiên</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="audition-slow-btn">🐢 Nghe thử chậm</button>
+          <button type="button" class="btn btn-primary btn-sm" data-open-voice-studio="1">🎙 Mở Studio Giọng Trầm Ấm</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="audition-voice-btn">🔊 Nghe thử</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="audition-slow-btn">🐢 Nghe chậm</button>
         </div>
 
         <div class="voice-quality-tip">
-          <strong>💡 Bí quyết giọng Mỹ tự nhiên 99% như người thật (miễn phí):</strong><br />
-          • <strong>Trên máy tính/Android:</strong> Mở link bằng <strong>Microsoft Edge</strong> — có sẵn giọng AI <em>Microsoft Ava / Emma Online (Natural)</em> cực kỳ mượt mà.<br />
-          • <strong>Trên iPhone/Mac:</strong> Vào <em>Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Anh (Mỹ)</em> và tải giọng <strong>Ava (Cao cấp)</strong> hoặc <strong>Samantha (Nâng cao)</strong>.
+          <strong>💡 Bí quyết giọng Mỹ trầm ấm như người thật 100% (miễn phí):</strong><br />
+          • <strong>Trên iPhone/Mac:</strong> Vào <em>Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Anh (Mỹ)</em> và tải giọng <strong>Ava (Nâng cao)</strong> hoặc <strong>Evan (Nâng cao)</strong>.<br />
+          • <strong>Trên máy tính/Android:</strong> Mở bằng <strong>Microsoft Edge</strong> để có sẵn giọng Neural <em>Andrew / Ava Online (Natural)</em> cực trầm ấm.
         </div>
 
         <details class="card-subtle" style="margin-bottom:16px;">
-          <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">✨ Tùy chọn nâng cao: Giọng AI Phòng thu (OpenAI TTS)</summary>
+          <summary style="font-size:13px; font-weight:700; color:var(--navy-900); cursor:pointer;">✨ Tùy chọn nâng cao: Giọng AI Phòng thu (Gemini 2.5 / OpenAI HD)</summary>
           <div style="margin-top:12px;">
             <div class="form-group">
               <label for="ai-tts-provider">Chế độ giọng đọc</label>
               <select id="ai-tts-provider" class="select-input">
-                <option value="browser" ${st.profile.aiTtsProvider !== 'openai' ? 'selected' : ''}>Giọng Mỹ miễn phí của thiết bị + Thu âm từ vựng thật</option>
-                <option value="openai" ${st.profile.aiTtsProvider === 'openai' ? 'selected' : ''}>OpenAI Studio TTS (Giọng như người thật 100%)</option>
+                <option value="browser" ${st.profile.aiTtsProvider === 'browser' || !st.profile.aiTtsProvider ? 'selected' : ''}>Giọng Mỹ miễn phí của thiết bị (chế độ trầm ấm)</option>
+                <option value="gemini" ${st.profile.aiTtsProvider === 'gemini' ? 'selected' : ''}>Gemini 2.5 Studio Audio (Siêu trầm ấm — dùng key Gemini)</option>
+                <option value="openai" ${st.profile.aiTtsProvider === 'openai' ? 'selected' : ''}>OpenAI Studio HD (tts-1-hd — Như người thật)</option>
               </select>
             </div>
             <div class="form-group">
-              <label for="ai-tts-voice">Nhân vật giọng Mỹ (OpenAI)</label>
+              <label for="ai-tts-voice">Nhân vật giọng Mỹ (OpenAI HD)</label>
               <select id="ai-tts-voice" class="select-input">
-                <option value="nova" ${st.profile.aiTtsVoice === 'nova' ? 'selected' : ''}>Nova — Nữ Mỹ ấm áp, năng động (Khuyên dùng)</option>
+                <option value="sage" ${st.profile.aiTtsVoice === 'sage' ? 'selected' : ''}>Sage — Trầm ấm, tự nhiên nhất (Khuyên dùng)</option>
+                <option value="onyx" ${st.profile.aiTtsVoice === 'onyx' ? 'selected' : ''}>Onyx — Nam Mỹ trầm sâu, uy lực Giám đốc</option>
+                <option value="echo" ${st.profile.aiTtsVoice === 'echo' ? 'selected' : ''}>Echo — Nam Mỹ êm dịu</option>
+                <option value="nova" ${st.profile.aiTtsVoice === 'nova' ? 'selected' : ''}>Nova — Nữ Mỹ ấm áp, năng động</option>
                 <option value="shimmer" ${st.profile.aiTtsVoice === 'shimmer' ? 'selected' : ''}>Shimmer — Nữ Mỹ dịu dàng, rõ âm</option>
-                <option value="alloy" ${st.profile.aiTtsVoice === 'alloy' ? 'selected' : ''}>Alloy — Trung tính hiện đại</option>
-                <option value="echo" ${st.profile.aiTtsVoice === 'echo' ? 'selected' : ''}>Echo — Nam Mỹ trầm ấm</option>
               </select>
             </div>
             <div class="form-group">
@@ -5198,6 +5206,143 @@ function openJourneyModal() {
 
 function closeJourneyModal() {
   document.getElementById('journey-modal')?.classList.add('hidden');
+}
+
+function syncSpeechEngineFromStorage() {
+  const st = storage.getState();
+  const p = st.profile || {};
+  if (p.preferredVoice) {
+    speechEngine.setVoiceByName(p.preferredVoice);
+  }
+  speechEngine.setProsody({
+    voicePreset: p.voicePreset || 'warm-coach',
+    rate: p.speechRate ?? 0.91,
+    pitch: p.speechPitch ?? 0.91,
+    useNativeWordAudio: p.useNativeWordAudio !== false,
+    aiTtsConfig: {
+      provider: p.aiTtsProvider || 'browser',
+      voice: p.aiTtsVoice || 'sage',
+      apiKey: p.aiTtsApiKey || '',
+      geminiApiKey: p.geminiApiKey || '',
+      geminiVoice: p.geminiTtsVoice || 'Sulafat',
+    },
+  });
+}
+
+function openVoiceStudioModal() {
+  const modal = document.getElementById('voice-studio-modal');
+  const host = document.getElementById('voice-studio-modal-body');
+  if (!modal || !host) return;
+  const st = storage.getState();
+  const voices = speechEngine.getUSVoices();
+  const activeVoice = speechEngine.getActiveVoice();
+  const quality = speechEngine.getActiveVoiceQuality();
+  host.innerHTML = renderVoiceStudioModalHtml({
+    state: st,
+    voices,
+    activeVoice,
+    qualityLabel: quality.label,
+  });
+  modal.classList.remove('hidden');
+
+  const auditionSample = () => {
+    syncSpeechEngineFromStorage();
+    speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
+  };
+
+  document.getElementById('close-voice-studio-modal')?.addEventListener('click', closeVoiceStudioModal);
+
+  host.querySelectorAll('[data-pick-voice-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const presetId = btn.dataset.pickVoicePreset;
+      const preset = speechEngine.applyVoicePreset(presetId, { autoPickBestVoice: true });
+      const bestVoice = speechEngine.getActiveVoice();
+      storage.updateProfile({
+        voicePreset: preset.id,
+        speechRate: preset.rate,
+        speechPitch: preset.pitch,
+        preferredVoice: bestVoice ? bestVoice.name : '',
+        geminiTtsVoice: preset.geminiVoice,
+        aiTtsVoice: preset.openaiVoice,
+      });
+      syncShellMeta();
+      openVoiceStudioModal();
+      auditionSample();
+      showToast(`${preset.short} — ${preset.label}`, preset.desc);
+    });
+  });
+
+  const rateEl = document.getElementById('vs-rate-slider');
+  const rateVal = document.getElementById('vs-rate-val');
+  rateEl?.addEventListener('input', () => {
+    const val = Number(rateEl.value);
+    if (rateVal) rateVal.textContent = `${val.toFixed(2)}x`;
+    storage.updateProfile({ speechRate: val });
+    syncSpeechEngineFromStorage();
+  });
+
+  const pitchEl = document.getElementById('vs-pitch-slider');
+  const pitchVal = document.getElementById('vs-pitch-val');
+  pitchEl?.addEventListener('input', () => {
+    const val = Number(pitchEl.value);
+    if (pitchVal) pitchVal.textContent = val.toFixed(2);
+    storage.updateProfile({ speechPitch: val });
+    syncSpeechEngineFromStorage();
+  });
+
+  document.getElementById('vs-device-voice')?.addEventListener('change', (e) => {
+    const name = e.target.value;
+    storage.updateProfile({ preferredVoice: name });
+    speechEngine.setVoiceByName(name);
+    syncShellMeta();
+    auditionSample();
+  });
+
+  document.getElementById('vs-provider')?.addEventListener('change', (e) => {
+    storage.updateProfile({ aiTtsProvider: e.target.value });
+    syncSpeechEngineFromStorage();
+    syncShellMeta();
+    openVoiceStudioModal();
+  });
+
+  document.getElementById('vs-gemini-voice')?.addEventListener('change', (e) => {
+    storage.updateProfile({ geminiTtsVoice: e.target.value });
+    syncSpeechEngineFromStorage();
+    syncShellMeta();
+  });
+
+  document.getElementById('vs-oai-voice')?.addEventListener('change', (e) => {
+    storage.updateProfile({ aiTtsVoice: e.target.value });
+    syncSpeechEngineFromStorage();
+    syncShellMeta();
+  });
+
+  const saveKeysFromModal = () => {
+    const gemKeyEl = document.getElementById('vs-gemini-key');
+    const oaiKeyEl = document.getElementById('vs-oai-key');
+    const patch = {};
+    if (gemKeyEl) patch.geminiApiKey = gemKeyEl.value.trim();
+    if (oaiKeyEl) patch.aiTtsApiKey = oaiKeyEl.value.trim();
+    if (Object.keys(patch).length) storage.updateProfile(patch);
+    syncSpeechEngineFromStorage();
+    syncShellMeta();
+  };
+
+  document.getElementById('vs-audition-btn')?.addEventListener('click', () => {
+    saveKeysFromModal();
+    auditionSample();
+  });
+
+  document.getElementById('vs-save-btn')?.addEventListener('click', () => {
+    saveKeysFromModal();
+    closeVoiceStudioModal();
+    renderMain();
+    showToast('🎙 Đã lưu cài đặt giọng AI trầm ấm!', 'Áp dụng ngay trên toàn bộ ứng dụng.');
+  });
+}
+
+function closeVoiceStudioModal() {
+  document.getElementById('voice-studio-modal')?.classList.add('hidden');
 }
 
 function registerCustomRoleplayScenario(rp) {
@@ -6905,20 +7050,24 @@ function bindViewSpecificHandlers() {
 
   document.getElementById('save-ai-tts-btn')?.addEventListener('click', () => {
     const aiTtsProvider = document.getElementById('ai-tts-provider')?.value || 'browser';
-    const aiTtsVoice = document.getElementById('ai-tts-voice')?.value || 'nova';
+    const aiTtsVoice = document.getElementById('ai-tts-voice')?.value || 'sage';
     const aiTtsApiKey = document.getElementById('ai-tts-key')?.value.trim() || '';
     storage.updateProfile({ aiTtsProvider, aiTtsVoice, aiTtsApiKey });
-    speechEngine.setProsody({
-      aiTtsConfig: { provider: aiTtsProvider, voice: aiTtsVoice, apiKey: aiTtsApiKey },
-    });
+    syncSpeechEngineFromStorage();
     syncShellMeta();
     renderMain();
-    showToast('Đã lưu cài đặt giọng AI!', aiTtsProvider === 'openai' && aiTtsApiKey ? `Đang dùng OpenAI Studio TTS (${aiTtsVoice}).` : 'Đang dùng giọng Mỹ tự nhiên miễn phí.');
-    speechEngine.speak("Hey there! How does my American voice sound now?");
+    const msg =
+      aiTtsProvider === 'gemini'
+        ? 'Đang bật Gemini 2.5 Studio Audio (nhớ điền Gemini API Key phía dưới nhé!).'
+        : aiTtsProvider === 'openai' && aiTtsApiKey
+          ? `Đang dùng OpenAI Studio HD (${aiTtsVoice}).`
+          : 'Đang dùng giọng Mỹ trầm ấm miễn phí của thiết bị.';
+    showToast('🎙 Đã lưu cài đặt giọng AI!', msg);
+    speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
   });
 
   document.getElementById('audition-voice-btn')?.addEventListener('click', () => {
-    speechEngine.speak("Hey there! Let's practice clear, natural American English together every day. You're doing awesome!");
+    speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
   });
 
   document.getElementById('audition-slow-btn')?.addEventListener('click', () => {
@@ -7611,6 +7760,11 @@ document.addEventListener('click', async (e) => {
   }
 
   // ==================== ELSA SUITE CLICK DELEGATION ====================
+  if (target.dataset.openVoiceStudio) {
+    openVoiceStudioModal();
+    return;
+  }
+
   if (target.dataset.closeElsaTool) {
     speechEngine.stopSpeaking();
     speechEngine.stopListening();
@@ -8774,20 +8928,7 @@ function init() {
     renderMain();
   });
 
-  const st = storage.getState();
-  if (st.profile.preferredVoice) {
-    speechEngine.setVoiceByName(st.profile.preferredVoice);
-  }
-  speechEngine.setProsody({
-    rate: st.profile.speechRate ?? 0.94,
-    pitch: st.profile.speechPitch ?? 1.02,
-    useNativeWordAudio: st.profile.useNativeWordAudio !== false,
-    aiTtsConfig: {
-      provider: st.profile.aiTtsProvider || 'browser',
-      voice: st.profile.aiTtsVoice || 'nova',
-      apiKey: st.profile.aiTtsApiKey || '',
-    },
-  });
+  syncSpeechEngineFromStorage();
 
   speechEngine.onSpeakingState((state) => {
     syncCoachStages(state);
@@ -8861,9 +9002,12 @@ function init() {
   // Hydrate user-created custom roleplays into scenario pool
   (storage.getState().elsa?.customRoleplays || []).forEach((rp) => registerCustomRoleplayScenario(rp));
 
-  // Close ELSA Journey Modal on backdrop click
+  // Close modals on backdrop click
   document.getElementById('journey-modal')?.addEventListener('click', (e) => {
     if (e.target.id === 'journey-modal') closeJourneyModal();
+  });
+  document.getElementById('voice-studio-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'voice-studio-modal') closeVoiceStudioModal();
   });
 
   renderMain();

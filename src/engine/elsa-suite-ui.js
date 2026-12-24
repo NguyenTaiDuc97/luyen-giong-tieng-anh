@@ -14,6 +14,7 @@ import {
   STUDY_SETS,
   computeCEFRJourney,
 } from '../data/elsa-suite-data.js';
+import { GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -51,7 +52,8 @@ function renderElsaTopBar(title, state, { showGear = false } = {}) {
       <h1 class="elsa-topbar-title">${esc(title)}</h1>
       <div class="elsa-topbar-right">
         ${showGear
-          ? `<button type="button" class="elsa-icon-circle-btn" data-tab="reminders" title="Báo thức iPhone & Cài đặt Email">⏰</button>`
+          ? `<button type="button" class="elsa-icon-circle-btn" data-open-voice-studio="1" title="Chỉnh giọng đọc AI trầm ấm">🎙</button>
+             <button type="button" class="elsa-icon-circle-btn" data-tab="reminders" title="Báo thức iPhone & Cài đặt Email">⏰</button>`
           : `
             <span class="elsa-stat-pill" title="Chuỗi ngày liên tiếp"><span class="elsa-stat-ic">💧</span>${streak}</span>
             <span class="elsa-stat-pill" title="Ngọc thưởng"><span class="elsa-stat-ic">💎</span>${gems}</span>
@@ -71,6 +73,7 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
 
   const journey = computeCEFRJourney(state, radarMetrics);
   const completedMissions = state.elsa?.completedMissions || [];
+  const activePreset = VOICE_PRESETS[state.profile?.voicePreset || 'warm-coach'] || VOICE_PRESETS['warm-coach'];
 
   return `
     <section class="elsa-screen">
@@ -130,16 +133,16 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
         </div>
       </button>
 
-      <!-- Quick Action Strip: Live 1-on-1 & iPhone Alarm -->
+      <!-- Quick Action Strip: Live 1-on-1, Warm Voice Studio & Listening -->
       <div class="elsa-quick-launch-row">
         <button type="button" class="elsa-quick-pill primary" data-elsa-action="open-live-class">
           <span>👩‍🏫</span> Lớp 1–1
         </button>
-        <button type="button" class="elsa-quick-pill" data-elsa-action="open-listening">
-          <span>👂</span> Nghe phản xạ
+        <button type="button" class="elsa-quick-pill" data-open-voice-studio="1" title="Chỉnh giọng AI trầm ấm, trôi chảy">
+          <span>${activePreset.short.split(' ')[0]}</span> Giọng ấm
         </button>
-        <button type="button" class="elsa-quick-pill" data-tab="reminders">
-          <span>⏰</span> Báo thức
+        <button type="button" class="elsa-quick-pill" data-elsa-action="open-listening">
+          <span>👂</span> Nghe
         </button>
       </div>
 
@@ -164,6 +167,109 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
         `).join('')}
       </div>
     </section>
+  `;
+}
+
+// ==================== WARM AI VOICE STUDIO MODAL ====================
+export function renderVoiceStudioModalHtml({ state, voices = [], activeVoice = null, qualityLabel = '' }) {
+  const p = state.profile || {};
+  const activePresetId = p.voicePreset || 'warm-coach';
+  const rate = Number(p.speechRate ?? 0.91);
+  const pitch = Number(p.speechPitch ?? 0.91);
+  const provider = p.aiTtsProvider || 'browser';
+  const gemVoice = p.geminiTtsVoice || 'Sulafat';
+  const oaiVoice = p.aiTtsVoice || 'sage';
+
+  return `
+    <div class="elsa-journey-sheet elsa-voice-sheet">
+      <button type="button" class="elsa-sheet-close" id="close-voice-studio-modal" aria-label="Đóng">✕</button>
+      <h2 class="elsa-sheet-title" style="margin-bottom:4px">🎙 Studio Giọng AI Trầm Ấm</h2>
+      <p class="elsa-sub-hint" style="margin:0 0 14px">${esc(qualityLabel || 'Chế độ giọng trầm ấm, êm tai & trôi chảy')}</p>
+
+      <!-- 4 Instant Warm Presets -->
+      <div class="elsa-voice-preset-grid">
+        ${Object.values(VOICE_PRESETS).map((pr) => `
+          <button type="button" class="elsa-voice-preset-btn ${activePresetId === pr.id ? 'active' : ''}" data-pick-voice-preset="${pr.id}">
+            <strong>${esc(pr.short)}</strong>
+            <span>${esc(pr.label)}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <!-- Fine Sliders -->
+      <div class="elsa-voice-sliders">
+        <div class="elsa-vslider-row">
+          <label for="vs-rate-slider">Tốc độ nói trôi chảy</label>
+          <span id="vs-rate-val">${rate.toFixed(2)}x</span>
+        </div>
+        <input type="range" id="vs-rate-slider" min="0.76" max="1.12" step="0.02" value="${rate}" class="elsa-range" />
+
+        <div class="elsa-vslider-row" style="margin-top:8px">
+          <label for="vs-pitch-slider">Độ trầm ấm (thấp = trầm êm hơn)</label>
+          <span id="vs-pitch-val">${pitch.toFixed(2)}</span>
+        </div>
+        <input type="range" id="vs-pitch-slider" min="0.78" max="1.04" step="0.02" value="${pitch}" class="elsa-range" />
+      </div>
+
+      <!-- Installed Voice Picker -->
+      <div class="elsa-voice-field">
+        <label class="elsa-field-lbl" for="vs-device-voice">Giọng Mỹ trên thiết bị</label>
+        <select id="vs-device-voice" class="elsa-dark-input">
+          ${voices.length
+            ? voices.map((v) => {
+                const q = classifyVoiceQuality(v);
+                const tag = q.tier === 'neural' ? '★ Neural · ' : q.tier === 'hd' ? '★ HD · ' : '';
+                return `<option value="${esc(v.name)}" ${activeVoice && activeVoice.name === v.name ? 'selected' : ''}>${tag}${esc(v.name)}</option>`;
+              }).join('')
+            : '<option value="">Mặc định hệ thống (en-US)</option>'
+          }
+        </select>
+      </div>
+
+      <!-- Studio AI Neural Engine Selector -->
+      <div class="elsa-voice-field">
+        <label class="elsa-field-lbl" for="vs-provider">Nguồn giọng đọc AI</label>
+        <select id="vs-provider" class="elsa-dark-input">
+          <option value="browser" ${provider === 'browser' ? 'selected' : ''}>Miễn phí — Giọng thiết bị (đã tinh chỉnh trầm ấm)</option>
+          <option value="gemini" ${provider === 'gemini' ? 'selected' : ''}>★ Gemini 2.5 Studio Audio (Như người thật — dùng key Gemini)</option>
+          <option value="openai" ${provider === 'openai' ? 'selected' : ''}>★ OpenAI HD (tts-1-hd — Siêu trầm ấm)</option>
+        </select>
+      </div>
+
+      ${provider === 'gemini' ? `
+        <div class="elsa-voice-field">
+          <label class="elsa-field-lbl" for="vs-gemini-voice">Nhân vật Gemini Studio</label>
+          <select id="vs-gemini-voice" class="elsa-dark-input">
+            ${GEMINI_TTS_VOICES.map((gv) => `<option value="${gv.id}" ${gemVoice === gv.id ? 'selected' : ''}>${esc(gv.label)}</option>`).join('')}
+          </select>
+          <input type="password" id="vs-gemini-key" class="elsa-dark-input" style="margin-top:6px" placeholder="Dán Gemini API Key (AIza...)" value="${esc(p.geminiApiKey || '')}" />
+        </div>
+      ` : ''}
+
+      ${provider === 'openai' ? `
+        <div class="elsa-voice-field">
+          <label class="elsa-field-lbl" for="vs-oai-voice">Nhân vật OpenAI HD</label>
+          <select id="vs-oai-voice" class="elsa-dark-input">
+            <option value="sage" ${oaiVoice === 'sage' ? 'selected' : ''}>Sage — Trầm ấm, tự nhiên nhất (Khuyên dùng)</option>
+            <option value="onyx" ${oaiVoice === 'onyx' ? 'selected' : ''}>Onyx — Nam Mỹ trầm sâu, uy lực Giám đốc</option>
+            <option value="echo" ${oaiVoice === 'echo' ? 'selected' : ''}>Echo — Nam Mỹ êm dịu, dễ nghe</option>
+            <option value="nova" ${oaiVoice === 'nova' ? 'selected' : ''}>Nova — Nữ Mỹ ấm áp, năng động</option>
+            <option value="shimmer" ${oaiVoice === 'shimmer' ? 'selected' : ''}>Shimmer — Nữ Mỹ mềm mại, rõ từng âm</option>
+          </select>
+          <input type="password" id="vs-oai-key" class="elsa-dark-input" style="margin-top:6px" placeholder="Dán OpenAI API Key (sk-...)" value="${esc(p.aiTtsApiKey || '')}" />
+        </div>
+      ` : ''}
+
+      <div class="elsa-action-row" style="margin-top:12px">
+        <button type="button" class="elsa-primary-cta" id="vs-audition-btn">🔊 Nghe thử ngay</button>
+        <button type="button" class="elsa-secondary-btn" id="vs-save-btn">✓ Lưu & Đóng</button>
+      </div>
+
+      <div class="elsa-iphone-voice-tip">
+        <strong>📱 Mẹo iPhone mượt như người thật 100% miễn phí:</strong>
+        Vào <em>Cài đặt iPhone → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Anh (Mỹ)</em> → tải <strong>Ava (Nâng cao)</strong> hoặc <strong>Evan (Nâng cao)</strong> — app tự nhận ngay!
+      </div>
+    </div>
   `;
 }
 

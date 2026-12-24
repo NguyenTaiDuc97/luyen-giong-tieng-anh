@@ -104,10 +104,10 @@
           </div>
         </div>
 
-        <div class="voice-pill" id="sidebar-voice-status" title="Giọng Mỹ đang dùng">
+        <button type="button" class="voice-pill" id="sidebar-voice-status" data-open-voice-studio="1" title="Bấm để chỉnh giọng AI trầm ấm, trôi chảy" style="cursor:pointer; width:100%;">
           <span class="voice-dot"></span>
-          <span id="active-voice-label">US English (en-US)</span>
-        </div>
+          <span id="active-voice-label">US English (Trầm ấm)</span>
+        </button>
       </div>
     </aside>
 
@@ -121,9 +121,9 @@
         </div>
         <div class="mobile-meta">
           <a href="./zh.html" class="lang-mobile-pill" title="Chuyển sang trang Tiếng Trung Giản Thể">🇨🇳 Trung</a>
+          <button type="button" class="chip chip-navy" data-open-voice-studio="1" title="Chỉnh giọng AI trầm ấm" style="cursor:pointer">🎙</button>
           <button type="button" class="chip chip-navy" data-tab="reminders" title="Báo thức học & Email" style="cursor:pointer">⏰</button>
           <span class="chip chip-coral" id="mobile-streak-chip">🔥 1</span>
-          <span class="chip chip-navy" id="mobile-xp-chip">🎙 0</span>
         </div>
       </header>
 
@@ -159,6 +159,11 @@
   <!-- ELSA CEFR / IELTS / GSE Journey Modal (IMG_5065) -->
   <div id="journey-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hành trình của bạn">
     <div id="journey-modal-body" class="elsa-journey-modal-host"></div>
+  </div>
+
+  <!-- Warm AI Voice Studio Modal -->
+  <div id="voice-studio-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Studio Giọng AI Trầm Ấm">
+    <div id="voice-studio-modal-body" class="elsa-journey-modal-host"></div>
   </div>
 
   <!-- Lesson Runner Modal -->

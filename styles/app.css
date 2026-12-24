@@ -6270,3 +6270,74 @@ textarea:focus {
 .elsa-wchip.bad { background: rgba(239, 68, 68, 0.22); color: #FCA5A5; }
 .elsa-heard-line { font-size: 12px; color: #9EB0DC; }
 .elsa-empty-hint { font-size: 13.5px; color: #9EB0DC; text-align: center; padding: 22px 16px; }
+
+/* Warm AI Voice Studio Modal */
+.elsa-voice-sheet {
+  text-align: left;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 24px 18px 20px;
+}
+.elsa-voice-sheet .elsa-sheet-title,
+.elsa-voice-sheet > .elsa-sub-hint {
+  text-align: center;
+  display: block;
+}
+.elsa-voice-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.elsa-voice-preset-btn {
+  padding: 11px 10px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(148, 173, 255, 0.18);
+  background: rgba(12, 18, 42, 0.88);
+  color: #DCE6FF;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.elsa-voice-preset-btn strong { font-size: 13.5px; color: #FFFFFF; }
+.elsa-voice-preset-btn span { font-size: 11px; color: #95A5D4; }
+.elsa-voice-preset-btn.active {
+  border-color: #38BDF8;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.38), rgba(79, 70, 229, 0.34));
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.24);
+}
+.elsa-voice-sliders {
+  background: rgba(10, 15, 36, 0.72);
+  border: 1px solid rgba(148, 173, 255, 0.14);
+  border-radius: 14px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.elsa-vslider-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #CBD7FA;
+  margin-bottom: 4px;
+}
+.elsa-vslider-row span { color: #38BDF8; font-family: 'JetBrains Mono', monospace; }
+.elsa-range { width: 100%; accent-color: #38BDF8; }
+.elsa-voice-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.elsa-iphone-voice-tip {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  font-size: 12px;
+  line-height: 1.48;
+  color: #C7E8FF;
+}
