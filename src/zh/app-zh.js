@@ -53,6 +53,9 @@ import {
 
 const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>`;
+const PLAY_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>`;
+const BULB_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2Z"/></svg>`;
+const KEYBOARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"/></svg>`;
 
 function loadSavedHskLevel() {
   try {
@@ -66,6 +69,8 @@ const ui = {
   hskLevel: loadSavedHskLevel(), // 'hsk3' | 'hsk4'
   tab: 'conversation',
   convSubMode: 'daily-native', // daily-native | classroom | listening | scenarios | reflex | game
+  zhHintOpen: {},
+  zhKbdOpen: {},
 
   // Giao tiếp Bản xứ Mỗi ngày (地道日常口语)
   nativeTopicId: getTodayNativeTopic().id,
@@ -804,112 +809,186 @@ function renderLiveClassroom() {
     `;
   }
 
-  return `
-    <section class="card" style="display:flex; flex-direction:column; gap:16px;">
-      <div class="chat-topbar">
-        <div class="coach-identity">
-          <button type="button" class="btn btn-secondary btn-sm" id="class-leave-btn">← Rời lớp</button>
-          <div>
-            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(cls.title)}</strong>
-            <span style="font-size:12.5px; color:var(--ink-muted);">Lớp 1–1 Trực tuyến cùng Cô Linh (林老师) ${hasAi ? '· 🧠 Gia sư AI Đang bật' : ''}</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn ${ui.classBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="class-toggle-blind-btn">
-            ${ui.classBlindMode ? '🎧 Luyện tai: ĐANG ẨN CHỮ' : '🎧 Ẩn chữ Cô (Luyện tai)'}
-          </button>
-          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="class-toggle-handsfree-btn">
-            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay: TẮT'}
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="class-toggle-vi-btn">
-            ${ui.classShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
-          </button>
-        </div>
-      </div>
-
-      <div class="class-phase-bar">
-        ${phases
-          .map(
-            (p, idx) => `
-          <div class="class-phase-step ${idx === curPhaseIdx ? 'active' : idx < curPhaseIdx ? 'done' : ''}">
-            ${idx < curPhaseIdx ? '✓ ' : ''}${p.label}
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-
-      <div class="classroom-grid">
-        <div class="classroom-left">
-          ${renderCoachStage({
-            listeningUser: ui.classListening,
-            badgeText: ui.classThinking
-              ? 'Cô Linh đang ghi bảng trắng...'
-              : ui.classBlindMode
-                ? '🎧 Chế độ Luyện tai · Nghe không nhìn chữ'
-                : 'Cô Linh (林老师) · Đang dạy 1–1',
-          })}
-
-          <div class="teacher-speech-box">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-              <span style="font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--coral-600);">💬 Cô Linh (林老师) nói với chị</span>
-              <div style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-normal="${esc(ui.classTeacherSpeech)}">🔊 Nghe lại</button>
-                <button type="button" class="btn btn-ghost btn-sm" style="padding:3px 8px;" data-speak-slow="${esc(ui.classTeacherSpeech)}">🐢 Chậm</button>
-              </div>
+  if (ui.classPhase === 'report') {
+    return `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="chat-topbar">
+          <div class="coach-identity">
+            <button type="button" class="btn btn-secondary btn-sm" id="class-leave-btn">← Rời lớp</button>
+            <div>
+              <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${esc(cls.title)}</strong>
+              <span style="font-size:12.5px; color:var(--ink-muted);">Tổng kết buổi học 1–1 cùng Cô Linh</span>
             </div>
-            <div class="teacher-speech-en zh-hanzi ${ui.classBlindMode ? 'blind-text-blur' : ''}" id="class-speech-en-box" title="${ui.classBlindMode ? 'Bấm để tạm mở xem chữ Hán' : ''}">"${esc(ui.classTeacherSpeech)}"</div>
-            ${!ui.classBlindMode && ui.classTeacherPinyin ? `<div class="zh-pinyin">${esc(ui.classTeacherPinyin)}</div>` : ''}
-            ${!ui.classBlindMode && ui.classShowVi && ui.classTeacherVi ? `<div class="teacher-speech-vi">${esc(ui.classTeacherVi)}</div>` : ''}
-            ${ui.classBlindMode ? `<span style="font-size:11.5px; color:var(--ink-muted);">🎧 Đang ẩn chữ Hán & Pinyin luyện tai — nghe giọng Cô để trả lời (hoặc bấm vào dòng mờ để xem nhanh).</span>` : ''}
           </div>
-
-          ${
-            ui.classPhase !== 'report'
-              ? `
-                <div class="card-subtle" style="display:flex; flex-direction:column; gap:12px;">
-                  <strong style="font-size:13.5px; color:var(--navy-900);">🎙 Lượt nói tiếng Trung của chị</strong>
-                  <div class="mic-stage" style="padding:4px 0;">
-                    <button
-                      type="button"
-                      class="mic-btn-main ${ui.classListening ? 'listening' : ''}"
-                      id="class-mic-btn"
-                      aria-label="${ui.classListening ? 'Dừng nói' : 'Bấm Micro nói tiếng Trung với Cô Linh'}"
-                    >
-                      ${ui.classListening ? STOP_SVG : MIC_SVG}
-                    </button>
-                    <canvas id="class-waveform" class="waveform-canvas ${ui.classListening ? '' : 'hidden'}"></canvas>
-                    <p class="mic-hint" id="class-mic-status">
-                      ${
-                        ui.classListening
-                          ? ui.classInterim
-                            ? `Cô đang nghe chị nói: "${esc(ui.classInterim)}"`
-                            : 'Cô Linh đang lắng nghe... Chị cứ nói tự nhiên bằng tiếng Trung nhé!'
-                          : 'Bấm Micro nói tiếng Trung — Cô sẽ chấm chữ Hán & sửa khẩu ngữ ngay trên Bảng trắng.'
-                      }
-                    </p>
-                  </div>
-
-                  <div class="custom-practice-row">
-                    <input
-                      type="text"
-                      id="class-text-input"
-                      class="text-input zh-hanzi"
-                      placeholder="Hoặc gõ chữ Hán / Pinyin..."
-                      value="${esc(ui.classInterim)}"
-                    />
-                    <button type="button" class="btn btn-coral btn-sm" id="class-text-submit">Gửi Cô →</button>
-                  </div>
-                </div>
-              `
-              : ''
-          }
         </div>
-
         <div class="whiteboard-card">
           ${whiteboardHtml}
         </div>
+      </section>
+    `;
+  }
+
+  const linSpeaking = zhSpeechEngine.isSpeaking;
+  const hintOpen = Boolean(ui.zhHintOpen.liveclass);
+  const kbdOpen = Boolean(ui.zhKbdOpen.liveclass);
+  const isLastLesson = ui.classLessonIdx >= cls.lessons.length - 1;
+
+  let inlineFeedbackHtml = '';
+  if (ui.classThinking) {
+    inlineFeedbackHtml = `<div class="live-inline-feedback thinking">⚡ Cô Linh đang chấm & đáp...</div>`;
+  } else if (ui.classLastCorrection || ui.classLastScore) {
+    const scorePct = ui.classLastScore?.overall;
+    const cpm = ui.classLastFluency?.cpm;
+    const firstMistake = ui.classLastCorrection?.mistakes?.[0];
+    const upgradeText = ui.classLastCorrection?.nativeUpgrade;
+    const nextActionBtn =
+      ui.classPhase === 'warmup' || ui.classPhase === 'teach'
+        ? `<button type="button" class="btn btn-coral btn-sm" style="padding:4px 10px; font-size:12px;" id="class-next-step-btn">${ui.classPhase === 'warmup' ? 'Tiếp →' : isLastLesson ? 'Đóng vai →' : 'Mẫu tiếp →'}</button>`
+        : ui.classSessionTurns >= 2
+          ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:4px 9px; font-size:11.5px; background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.22);" id="class-finish-report-btn">Tổng kết</button>`
+          : '';
+
+    inlineFeedbackHtml = `
+      <div class="live-inline-feedback" id="zh-class-live-feedback">
+        <div class="live-feedback-top">
+          <span style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            ${scorePct ? `<strong style="color:${scorePct >= 75 ? '#86efac' : '#fde68a'};">🎯 ${scorePct}%</strong>` : ''}
+            ${cpm ? `<span style="color:#fde68a; font-size:11.5px;">⏱ ${cpm} chữ/phút</span>` : ''}
+            ${ui.classLastCorrection?.whatYouSaid ? `<span class="zh-hanzi" style="opacity:.82; font-size:12px;">"${esc(ui.classLastCorrection.whatYouSaid.slice(0, 22))}${ui.classLastCorrection.whatYouSaid.length > 22 ? '…' : ''}"</span>` : ''}
+          </span>
+          ${nextActionBtn}
+        </div>
+        ${
+          firstMistake
+            ? `
+              <div class="live-feedback-upgrade">
+                <span><strong style="color:#fca5a5;">Sửa nhanh:</strong> <s class="zh-hanzi" style="opacity:.75;">${esc(firstMistake.wrong)}</s> → <strong class="zh-hanzi" style="color:#86efac;">${esc(firstMistake.right)}</strong></span>
+                <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(ui.classLastCorrection.correctedSentence || firstMistake.right)}" title="Nghe câu chuẩn">🔊</button>
+              </div>
+            `
+            : upgradeText && upgradeText !== ui.classLastCorrection?.whatYouSaid
+              ? `
+                <div class="live-feedback-upgrade">
+                  <span><strong style="color:#fde68a;">✨ Chuẩn Bắc Kinh:</strong> <strong class="zh-hanzi">"${esc(upgradeText)}"</strong></span>
+                  <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(upgradeText)}" title="Nghe mẫu">🔊</button>
+                </div>
+              `
+              : ''
+        }
       </div>
+    `;
+  } else if (ui.classPhase === 'teach' && currentLesson) {
+    inlineFeedbackHtml = `
+      <div class="live-inline-feedback">
+        <div class="live-feedback-top">
+          <strong style="color:#fde68a;">📌 ${esc(currentLesson.formula)}</strong>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:11.5px; background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.2);" id="class-next-step-btn">Bỏ qua →</button>
+        </div>
+        <div class="live-feedback-upgrade">
+          <span class="zh-hanzi">"${esc(currentLesson.exampleZh)}"</span>
+          <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(currentLesson.exampleZh)}" title="Nghe mẫu">🔊</button>
+        </div>
+      </div>
+    `;
+  }
+
+  let classHintHtml = '';
+  if (ui.classPhase === 'warmup' && cls.warmup?.starters?.[0]) {
+    const st0 = cls.warmup.starters[0];
+    classHintHtml = `<strong>💡 Gợi ý khởi động:</strong><br/><span class="zh-hanzi" style="font-size:14px; font-weight:700;">"${esc(st0.hanzi || st0)}"</span>${st0.pinyin ? `<br/><span style="color:#fde68a;">${esc(st0.pinyin)}</span>` : ''}`;
+  } else if (ui.classPhase === 'teach' && currentLesson) {
+    classHintHtml = `<strong>💡 Đọc theo mẫu:</strong><br/><span class="zh-hanzi" style="font-size:14px; font-weight:700;">"${esc(currentLesson.exampleZh)}"</span><br/><span style="color:#fde68a;">${esc(currentLesson.examplePinyin || '')}</span>`;
+  } else if (ui.classPhase === 'roleplay' && currentRoleTurn) {
+    classHintHtml = `<strong>💡 Gợi ý đáp:</strong> ${esc(currentRoleTurn.hintVi || '')}${currentRoleTurn.sampleZh ? `<br/><span class="zh-hanzi" style="font-weight:700;">"${esc(currentRoleTurn.sampleZh)}"</span>` : ''}`;
+  }
+
+  return `
+    <section class="live-single-frame-wrap" id="zh-class-single-frame">
+      <div class="elsa-speak-card compact has-prompt" data-zh-dock="liveclass">
+        <div class="elsa-speak-top">
+          <div class="live-frame-header">
+            <div class="live-frame-id">
+              <button type="button" class="live-back-pill" id="class-leave-btn" aria-label="Rời lớp" title="Rời lớp">←</button>
+              <img
+                src="${linSpeaking ? './assets/coach-lin-speaking.jpg' : './assets/coach-lin-listening.jpg'}"
+                alt="Cô Linh"
+                class="live-mini-avatar ${linSpeaking ? 'speaking' : ''}"
+              />
+              <div class="live-frame-title">
+                <strong>${esc(cls.title.replace(/^Buổi \d+:\s*/, ''))}</strong>
+                <span>${phases[curPhaseIdx]?.label || 'Lớp 1–1'} · ${hasAi ? '⚡ AI Bật' : handsFree ? '📞 Rảnh tay' : 'Chạm Mic'}</span>
+              </div>
+            </div>
+            <div class="live-mini-controls">
+              <button type="button" class="live-ctrl-pill ${handsFree ? 'active' : ''}" id="class-toggle-handsfree-btn" title="Tự bật Mic khi Cô nói xong">📞</button>
+              <button type="button" class="live-ctrl-pill ${ui.classBlindMode ? 'active' : ''}" id="class-toggle-blind-btn" title="Ẩn chữ luyện tai">🎧</button>
+              <button type="button" class="live-ctrl-pill ${ui.classShowVi ? 'active' : ''}" id="class-toggle-vi-btn" title="Hiện/Ẩn dịch Việt">👀</button>
+            </div>
+          </div>
+
+          <div class="elsa-progress-bars" aria-hidden="true">
+            ${phases.map((_, i) => `<span class="elsa-progress-seg ${i < curPhaseIdx ? 'done' : i === curPhaseIdx ? 'active' : ''}"></span>`).join('')}
+          </div>
+
+          <div class="elsa-prompt-row">
+            <div class="elsa-prompt-text zh-hanzi ${ui.classBlindMode ? 'blind-text-blur' : ''}" id="class-speech-en-box">${esc(ui.classTeacherSpeech)}</div>
+            <div class="elsa-play-group">
+              <button type="button" class="elsa-play-btn" data-speak-normal="${esc(ui.classTeacherSpeech)}" aria-label="Nghe lại">${PLAY_SVG}</button>
+              <button type="button" class="elsa-slow-btn" data-speak-slow="${esc(ui.classTeacherSpeech)}" aria-label="Nghe chậm">🐢</button>
+            </div>
+          </div>
+          ${!ui.classBlindMode && ui.classTeacherPinyin ? `<div class="zh-pinyin" style="color:#fde68a; font-size:13px; margin-top:2px;">${esc(ui.classTeacherPinyin)}</div>` : ''}
+          ${!ui.classBlindMode && ui.classShowVi && ui.classTeacherVi ? `<div class="elsa-prompt-vi">${esc(ui.classTeacherVi)}</div>` : ''}
+        </div>
+
+        <div class="elsa-stage-middle">
+          <canvas id="class-waveform" class="waveform-canvas ${ui.classListening ? '' : 'hidden'}"></canvas>
+          <div class="elsa-live-transcript ${ui.classListening && ui.classInterim ? '' : 'hidden'}" id="zh-class-live-tr">${ui.classListening && ui.classInterim ? `"${esc(ui.classInterim)}"` : ''}</div>
+          ${inlineFeedbackHtml}
+          ${hintOpen && classHintHtml ? `<div class="elsa-hint-box">${classHintHtml}</div>` : ''}
+        </div>
+
+        <div class="elsa-dock">
+          <p class="elsa-dock-label ${ui.classListening ? 'listening' : ''}" id="class-mic-status">
+            ${ui.classListening ? 'Đang nghe... Chạm để gửi' : 'Chạm Micro nói tiếng Trung'}
+          </p>
+          <div class="elsa-dock-row">
+            <button type="button" class="elsa-side-btn ${hintOpen ? 'active' : ''}" data-zh-toggle-hint="liveclass" aria-label="Gợi ý">${BULB_SVG}</button>
+            <button
+              type="button"
+              class="mic-btn-main ${ui.classListening ? 'listening' : ''}"
+              id="class-mic-btn"
+              aria-label="${ui.classListening ? 'Dừng nói' : 'Bấm Micro nói tiếng Trung'}"
+            >
+              ${ui.classListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <button type="button" class="elsa-side-btn ${kbdOpen ? 'active' : ''}" data-zh-toggle-kbd="liveclass" aria-label="Gõ chữ">${KEYBOARD_SVG}</button>
+          </div>
+        </div>
+
+        <div class="elsa-kbd-drawer ${kbdOpen ? '' : 'hidden'}" id="zh-kbd-liveclass">
+          <input
+            type="text"
+            id="class-text-input"
+            class="text-input zh-hanzi"
+            placeholder="Hoặc gõ chữ Hán / Pinyin..."
+            value="${esc(ui.classInterim)}"
+          />
+          <button type="button" class="elsa-kbd-send" id="class-text-submit">Gửi →</button>
+        </div>
+      </div>
+
+      <details class="frame-details-drawer" id="zh-class-details-drawer">
+        <summary>
+          <span>📋 Chi tiết bảng trắng & Lịch sử (${ui.classHistory.length} câu)${hasAi ? ' · AI Bật' : ''}</span>
+          <span style="font-size:11.5px; color:var(--ink-muted);">Mở ▾</span>
+        </summary>
+        <div class="frame-details-body">
+          <div class="whiteboard-card" style="padding:14px;">
+            ${whiteboardHtml}
+          </div>
+        </div>
+      </details>
     </section>
   `;
 }
@@ -2024,6 +2103,10 @@ function renderDailyNativeView() {
   const currentIdx = ZH_DAILY_NATIVE_TOPICS.findIndex((t) => t.id === topic.id);
   const nextTopic = ZH_DAILY_NATIVE_TOPICS[(currentIdx + 1) % ZH_DAILY_NATIVE_TOPICS.length];
   const lastCoach = [...ui.nativeMessages].reverse().find((m) => m.role === 'coach');
+  const lastUser = [...ui.nativeMessages].reverse().find((m) => m.role === 'user');
+  const linSpeaking = zhSpeechEngine.isSpeaking;
+  const hintOpen = Boolean(ui.zhHintOpen.native);
+  const kbdOpen = Boolean(ui.zhKbdOpen.native);
 
   const activeTopics = [];
   const archivedTopics = [];
@@ -2042,280 +2125,286 @@ function renderDailyNativeView() {
     }
   }
 
-  return `
-    <section class="card" style="display:flex; flex-direction:column; gap:14px;">
-      <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-        <div style="display:flex; flex-direction:column; gap:4px; min-width:0; flex:1;">
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span class="chip chip-coral">${topic.id === todayTopic.id ? '🌟 Chủ đề Hôm nay' : `☕ Chủ đề #${topic.dayNum}`}</span>
-            <span class="chip chip-navy">${esc(topic.tag)}</span>
-            ${ui.nativeCompletedIds.includes(topic.id) ? '<span class="chip chip-good">✓ Đã luyện hôm nay</span>' : ''}
-          </div>
-          <h2 style="font-size:18.5px; color:var(--navy-900); margin:2px 0 0;">${topic.icon} ${esc(topic.title)}</h2>
-          <p style="font-size:13px; color:var(--ink-secondary); margin:0;">${esc(topic.subtitle)}</p>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="native-toggle-handsfree-btn" title="Tự mở Micro sau khi Cô Linh nói xong để tám chuyện liền mạch như gọi điện">
-            ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay'}
-          </button>
-          <button type="button" class="btn ${ui.nativeBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="native-toggle-blind-btn">
-            ${ui.nativeBlindMode ? '🎧 Ẩn chữ: BẬT' : '🎧 Ẩn chữ'}
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="native-toggle-vi-btn">
-            ${ui.nativeShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="native-restart-btn">↺ Nói lại</button>
-        </div>
-      </div>
+  // Inline compact feedback right inside the single frame (ZERO scrolling!)
+  let inlineFeedbackHtml = '';
+  if (ui.nativeThinking) {
+    inlineFeedbackHtml = `<div class="live-inline-feedback thinking">⚡ Cô Linh đang đáp tự nhiên...</div>`;
+  } else if (lastUser) {
+    const firstMistake = lastUser.correction?.mistakes?.[0];
+    const upgradeObj = lastUser.nativeUpgrade || (lastUser.correction?.nativeUpgrade && lastUser.correction.nativeUpgrade !== lastUser.hanzi
+      ? { hanzi: lastUser.correction.nativeUpgrade, pinyin: lastUser.correction.nativePinyin || '' }
+      : null);
 
-      ${
-        topic.textbookVsNative?.length
-          ? `
-            <details class="native-compare-drawer" ${ui.nativeTurnIdx === 0 ? 'open' : ''}>
-              <summary class="native-compare-summary">
-                <span>✨ So sánh: Sách giáo khoa vs. Người Trung Quốc nói thật (${topic.textbookVsNative.length} mẫu)</span>
-                <span style="font-size:11.5px; color:var(--ink-muted);">Thu gọn / Mở</span>
-              </summary>
-              <div class="native-compare-grid">
-                ${topic.textbookVsNative
-                  .map(
-                    (pair) => `
-                  <div class="native-compare-card">
-                    <div class="native-compare-old">
-                      <span>❌ Sách giáo khoa:</span>
-                      <span class="zh-hanzi">${esc(pair.textbook)}</span>
-                    </div>
-                    <div class="native-compare-new">
-                      <div style="flex:1; min-width:0;">
-                        <span style="font-size:11px; font-weight:700; color:#166534; display:block;">✨ Người bản xứ nói thật:</span>
-                        <strong class="zh-hanzi" style="font-size:15.5px; color:var(--navy-900); display:block;">"${esc(pair.native)}"</strong>
-                        <div class="zh-pinyin" style="font-size:12.5px;">${esc(pair.pinyin)}</div>
-                        <div style="font-size:12px; color:var(--ink-secondary);">${esc(pair.vi)}</div>
-                      </div>
-                      <div style="display:flex; gap:5px; flex-shrink:0;">
-                        <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(pair.native)}">🔊</button>
-                        <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(pair.native)}">🐢</button>
-                      </div>
-                    </div>
-                  </div>
-                `
-                  )
-                  .join('')}
+    inlineFeedbackHtml = `
+      <div class="live-inline-feedback" id="zh-native-live-feedback">
+        <div class="live-feedback-top">
+          <span style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;">
+            <strong style="color:#86efac;">🎯 ${lastUser.score || 88}%</strong>
+            <span class="zh-hanzi" style="opacity:.85; font-size:12.5px;">"${esc(lastUser.hanzi.slice(0, 26))}${lastUser.hanzi.length > 26 ? '…' : ''}"</span>
+          </span>
+          ${
+            finishedAllTurns
+              ? `<button type="button" class="btn btn-coral btn-sm" style="padding:3px 9px; font-size:11.5px;" data-start-native-topic="${esc(nextTopic.id)}">Chủ đề tiếp →</button>`
+              : ''
+          }
+        </div>
+        ${
+          firstMistake
+            ? `
+              <div class="live-feedback-upgrade">
+                <span><strong style="color:#fca5a5;">Sửa nhanh:</strong> <s class="zh-hanzi" style="opacity:.75;">${esc(firstMistake.wrong)}</s> → <strong class="zh-hanzi" style="color:#86efac;">${esc(firstMistake.right)}</strong></span>
+                <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(lastUser.correction.correctedSentence || firstMistake.right)}" title="Nghe câu chuẩn">🔊</button>
               </div>
-            </details>
-          `
-          : ''
-      }
-
-      <div class="native-fillers-bar h-scroll-strip" aria-label="Cụm đệm lời bản xứ 1 chạm">
-        <span style="font-size:12px; font-weight:700; color:var(--navy-900); white-space:nowrap; flex-shrink:0;">⚡ Cụm đệm bản xứ:</span>
-        ${ZH_NATIVE_FILLERS.map(
-          (f) => `
-          <button type="button" class="ambience-pill" data-speak-normal="${esc(f.hanzi)}" title="${esc(f.pinyin)} — ${esc(f.vi)}">
-            🔊 <span class="zh-hanzi">${esc(f.hanzi)}</span> <span style="opacity:.75; font-size:11px;">(${esc(f.vi)})</span>
-          </button>
-        `
-        ).join('')}
+            `
+            : upgradeObj?.hanzi
+              ? `
+                <div class="live-feedback-upgrade">
+                  <span><strong style="color:#fde68a;">✨ Bản xứ hơn:</strong> <strong class="zh-hanzi">"${esc(upgradeObj.hanzi)}"</strong>${upgradeObj.pinyin ? ` <span style="opacity:.8; font-size:11.5px;">(${esc(upgradeObj.pinyin)})</span>` : ''}</span>
+                  <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(upgradeObj.hanzi)}" title="Nghe mẫu bản xứ">🔊</button>
+                </div>
+              `
+              : ''
+        }
       </div>
+    `;
+  }
 
-      ${renderCoachStage({
-        listeningUser: ui.nativeListening,
-        badgeText: ui.nativeBlindMode
-          ? '🎧 Chế độ Luyện tai · Nghe Cô Linh nói bản xứ!'
-          : handsFree
-            ? `📞 Tám chuyện rảnh tay · Cô Linh tự mở Mic sau khi nói xong`
-            : `☕ Cô Linh đang tám chuyện bản xứ · Lượt ${Math.min(ui.nativeTurnIdx + 1, topic.turns.length)}/${topic.turns.length}`,
-      })}
+  return `
+    <section class="live-single-frame-wrap" id="zh-native-single-frame">
+      <div class="elsa-speak-card compact has-prompt" data-zh-dock="native">
+        <div class="elsa-speak-top">
+          <div class="live-frame-header">
+            <div class="live-frame-id">
+              <img
+                src="${linSpeaking ? './assets/coach-lin-speaking.jpg' : './assets/coach-lin-listening.jpg'}"
+                alt="Cô Linh"
+                class="live-mini-avatar ${linSpeaking ? 'speaking' : ''}"
+              />
+              <div class="live-frame-title">
+                <strong>${topic.icon} ${esc(topic.tag)}${topic.id === todayTopic.id ? ' · Hôm nay' : ''}</strong>
+                <span>Cô Linh · ${hasGeminiKey ? '⚡ AI Bản xứ 100%' : handsFree ? '📞 Rảnh tay BẬT' : `Lượt ${Math.min(ui.nativeTurnIdx + 1, topic.turns.length)}/${topic.turns.length}`}</span>
+              </div>
+            </div>
+            <div class="live-mini-controls">
+              <button type="button" class="live-ctrl-pill ${handsFree ? 'active' : ''}" id="native-toggle-handsfree-btn" title="Tự mở Micro khi Cô Linh nói xong">📞</button>
+              <button type="button" class="live-ctrl-pill ${ui.nativeBlindMode ? 'active' : ''}" id="native-toggle-blind-btn" title="Ẩn chữ luyện nghe">🎧</button>
+              <button type="button" class="live-ctrl-pill ${ui.nativeShowVi ? 'active' : ''}" id="native-toggle-vi-btn" title="Hiện/Ẩn dịch Việt">👀</button>
+              <button type="button" class="live-ctrl-pill" id="native-restart-btn" title="Nói lại chủ đề này">↺</button>
+            </div>
+          </div>
 
-      <div class="chat-messages" id="native-chat-box">
-        ${ui.nativeMessages
-          .map((m) => {
-            if (m.role === 'coach') {
-              return `
-                <div class="chat-bubble coach">
-                  <div class="chat-text-en zh-hanzi ${ui.nativeBlindMode ? 'blind-text-blur' : ''}" data-peek-blind="true">${esc(m.hanzi)}</div>
-                  ${!ui.nativeBlindMode && m.pinyin ? `<div class="zh-pinyin" style="font-size:13px; margin-top:2px;">${esc(m.pinyin)}</div>` : ''}
-                  ${!ui.nativeBlindMode && ui.nativeShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
-                  <div class="chat-bubble-actions">
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(m.hanzi)}">🔊 Nghe bản xứ</button>
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-slow="${esc(m.hanzi)}">🐢 Chậm</button>
+          ${
+            lastCoach
+              ? `
+                <div class="elsa-prompt-row" style="margin-top:4px;">
+                  <div class="elsa-prompt-text zh-hanzi ${ui.nativeBlindMode ? 'blind-text-blur' : ''}" data-peek-blind="true">${esc(lastCoach.hanzi)}</div>
+                  <div class="elsa-play-group">
+                    <button type="button" class="elsa-play-btn" data-speak-normal="${esc(lastCoach.hanzi)}" aria-label="Nghe bản xứ" title="Nghe giọng Bắc Kinh chuẩn">${PLAY_SVG}</button>
+                    <button type="button" class="elsa-slow-btn" data-speak-slow="${esc(lastCoach.hanzi)}" aria-label="Nghe chậm" title="Nghe chậm">🐢</button>
                   </div>
                 </div>
-              `;
-            }
-            return `
-              <div class="chat-bubble user">
-                <div class="chat-text-en zh-hanzi">${esc(m.hanzi)}</div>
-                ${
-                  m.recordingUrl
-                    ? `<button type="button" class="btn btn-ghost btn-sm" style="color:#fff; padding:2px 6px; font-size:12px;" data-play-recording="${esc(m.recordingUrl)}">▶ Nghe lại giọng chị</button>`
-                    : ''
-                }
-                ${m.correction ? renderMandarinCorrectionBlock(m.correction, { dark: true }) : ''}
-                ${
-                  m.nativeUpgrade
-                    ? `
-                      <div class="native-upgrade-bubble">
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-                          <span style="font-size:11px; font-weight:700; color:#fde68a;">✨ Cách người bản xứ nói mượt hơn:</span>
-                          <button type="button" class="btn btn-ghost btn-sm" style="color:#fff; padding:2px 7px; font-size:11.5px;" data-speak-normal="${esc(m.nativeUpgrade.hanzi)}">🔊 Nghe</button>
+                ${!ui.nativeBlindMode && st.profile.showPinyin && lastCoach.pinyin ? `<div class="zh-pinyin" style="color:#fde68a; font-size:13px; margin-top:2px;">${esc(lastCoach.pinyin)}</div>` : ''}
+                ${!ui.nativeBlindMode && ui.nativeShowVi && lastCoach.vi ? `<div class="elsa-prompt-vi">${esc(lastCoach.vi)}</div>` : ''}
+                ${ui.nativeBlindMode ? `<div class="elsa-prompt-vi" style="font-size:12px;">🎧 Đang ẩn chữ luyện tai — bấm ▶ nghe hoặc chạm dòng mờ để xem.</div>` : ''}
+              `
+              : ''
+          }
+        </div>
+
+        <div class="elsa-stage-middle">
+          <canvas id="native-waveform" class="waveform-canvas ${ui.nativeListening ? '' : 'hidden'}"></canvas>
+          <div class="elsa-live-transcript ${ui.nativeListening && ui.nativeInterim ? '' : 'hidden'}" id="zh-native-live-tr">${ui.nativeListening && ui.nativeInterim ? `"${esc(ui.nativeInterim)}"` : ''}</div>
+          ${inlineFeedbackHtml}
+          ${
+            hintOpen && activeHints.length
+              ? `
+                <div class="elsa-hint-box" id="native-reply-hints">
+                  <div style="display:flex; flex-direction:column; gap:7px;">
+                    <strong style="color:#fde68a;">💬 Gợi ý đáp bản xứ (nghe mẫu hoặc bấm Gửi):</strong>
+                    ${activeHints
+                      .map(
+                        (h) => `
+                      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border-radius:9px; background:rgba(255,255,255,0.07);">
+                        <div style="flex:1; min-width:0;">
+                          <div class="zh-hanzi" style="font-size:14px; font-weight:700; color:#fff;">"${esc(h.hanzi)}"</div>
+                          <div style="font-size:11.5px; color:#fde68a;">${esc(h.pinyin)}</div>
+                          <div style="font-size:11.5px; opacity:.82;">${esc(h.vi)}</div>
                         </div>
-                        <div class="zh-hanzi" style="font-size:14px; font-weight:700;">"${esc(m.nativeUpgrade.hanzi)}"</div>
-                        <div style="font-size:12px; opacity:.9;">${esc(m.nativeUpgrade.pinyin)}</div>
-                        <div style="font-size:11.5px; opacity:.88; margin-top:2px;">💡 ${esc(m.nativeUpgrade.whyVi)}</div>
+                        <div style="display:flex; gap:5px; flex-shrink:0;">
+                          <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(h.hanzi)}" title="Nghe mẫu">🔊</button>
+                          <button type="button" class="elsa-kbd-send" style="padding:4px 9px; font-size:11.5px;" data-use-native-hint="${esc(h.hanzi)}">Gửi</button>
+                        </div>
                       </div>
                     `
-                    : ''
-                }
-              </div>
-            `;
-          })
-          .join('')}
-        ${ui.nativeThinking ? `<div class="chat-bubble coach"><div class="chat-text-vi">⏳ Cô Linh đang nghĩ câu đáp tự nhiên như người thật...</div></div>` : ''}
-      </div>
-
-      ${
-        activeHints.length
-          ? `
-            <div class="reply-coach-card" id="native-reply-hints">
-              <div class="reply-coach-head">
-                <strong>💬 Gợi ý đáp tự nhiên như người bản xứ (hoặc chị cứ nói bất kỳ ý gì chị muốn!):</strong>
-              </div>
-              <div class="reply-coach-list">
-                ${activeHints
-                  .map(
-                    (h, idx) => `
-                  <div class="reply-coach-option ${idx === 0 ? 'primary' : ''}">
-                    <div class="reply-coach-text">
-                      <span class="reply-coach-badge ${idx === 0 ? '' : 'secondary'}">${idx === 0 ? '★ Dễ & Tự nhiên' : 'Bản xứ thân mật'}</span>
-                      <strong class="zh-hanzi">"${esc(h.hanzi)}"</strong>
-                      <span class="zh-pinyin" style="font-size:12.5px;">${esc(h.pinyin)}</span>
-                      <span style="font-size:12px; color:var(--ink-secondary);">${esc(h.vi)}</span>
-                    </div>
-                    <div class="reply-coach-audio-btns">
-                      <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(h.hanzi)}">🐢</button>
-                      <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(h.hanzi)}">🔊 Nghe</button>
-                      <button type="button" class="btn btn-primary btn-sm" data-use-native-hint="${esc(h.hanzi)}">Gửi →</button>
-                    </div>
+                      )
+                      .join('')}
                   </div>
-                `
-                  )
-                  .join('')}
-              </div>
-            </div>
-          `
-          : ''
-      }
-
-      ${
-        finishedAllTurns
-          ? `
-            <div class="all-clear-banner" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; text-align:left;">
-              <span>🎉 Tuyệt vời! Chị đã hoàn thành hội thoại bản xứ "${esc(topic.tag)}" — chị vẫn có thể tám tiếp tự do hoặc sang chủ đề tiếp theo!</span>
-              <button type="button" class="btn btn-coral btn-sm" data-start-native-topic="${esc(nextTopic.id)}">☕ Chủ đề tiếp: ${esc(nextTopic.tag)} →</button>
-            </div>
-          `
-          : ''
-      }
-
-      <div class="mic-stage" style="padding:8px 0 2px;">
-        <button
-          type="button"
-          class="mic-btn-main ${ui.nativeListening ? 'listening' : ''}"
-          id="native-mic-btn"
-          aria-label="${ui.nativeListening ? 'Dừng nói' : 'Bật Micro giao tiếp bản xứ'}"
-        >
-          ${ui.nativeListening ? STOP_SVG : MIC_SVG}
-        </button>
-        <canvas id="native-waveform" class="waveform-canvas ${ui.nativeListening ? '' : 'hidden'}"></canvas>
-        <p class="mic-hint">
-          ${
-            ui.nativeListening
-              ? ui.nativeInterim
-                ? `Đang nghe: "${esc(ui.nativeInterim)}"`
-                : 'Nói tự nhiên như đang tám chuyện với bạn thân người Trung Quốc!'
-              : handsFree
-                ? '📞 Chế độ Rảnh tay đang BẬT — nói thoải mái bất cứ chủ đề nào, Cô Linh sẽ hiểu & đáp tự nhiên!'
-                : 'Bấm Micro nói tiếng Trung đáp lại Cô Linh (tự động sửa lỗi & gợi ý câu bản xứ)'
-          }
-        </p>
-      </div>
-
-      <div class="custom-practice-row">
-        <input
-          type="text"
-          id="native-text-input"
-          class="text-input zh-hanzi"
-          placeholder="Hoặc gõ bất kỳ câu tiếng Trung nào để tám chuyện với Cô Linh..."
-          value="${esc(ui.nativeInterim)}"
-        />
-        <button type="button" class="btn btn-coral" id="native-text-submit">Gửi →</button>
-        ${lastCoach ? `<button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(lastCoach.hanzi)}" title="Nghe lại câu Cô Linh vừa nói">🔊</button>` : ''}
-      </div>
-
-      ${
-        hasGeminiKey
-          ? `<div class="inline-ai-active-pill">✨ AI Người thật (Gemini): ĐANG BẬT · Cô Linh ứng biến 100% theo mọi câu chị nói</div>`
-          : `
-            <details class="inline-ai-bar" id="native-inline-ai-bar">
-              <summary class="inline-ai-bar-summary">
-                <span>✨ Bật AI Nói như người thật 100% (Miễn phí · 15 giây)</span>
-                <span style="font-size:11.5px; color:var(--ink-muted);">Mở cài nhanh ▾</span>
-              </summary>
-              <div class="inline-ai-bar-body">
-                <span>Hiện Cô Linh đang chạy bộ não Offline thông minh (tự bắt cảm xúc & chủ đề). Muốn Cô Linh <strong>tám chuyện ứng biến vô hạn như bạn thân người Bắc Kinh thật</strong>, chỉ cần dán 1 mã Gemini miễn phí:</span>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Lấy mã miễn phí (15s) ↗</a>
-                  <input type="password" id="native-inline-gemini-input" class="text-input" style="flex:1; min-width:160px; padding:7px 10px; font-size:13px;" placeholder="Dán mã AIza... vào đây" />
-                  <button type="button" class="btn btn-coral btn-sm" id="native-inline-gemini-save">Lưu & Bật AI</button>
                 </div>
-                <span style="font-size:11.5px; color:var(--ink-muted);">🎙 Mẹo giọng siêu thật: Dùng Edge (giọng <em>Xiaoxiao Natural</em>) hoặc tải giọng <em>Tingting Enhanced</em> trong Cài đặt iPhone.</span>
-              </div>
-            </details>
-          `
-      }
-    </section>
+              `
+              : ''
+          }
+        </div>
 
-    <details class="archive-drawer" style="margin-top:4px;">
-      <summary class="archive-drawer-summary">
-        <span>🗓 <strong>Chọn chủ đề Giao tiếp Bản xứ khác</strong> (${activeTopics.length} chủ đề sẵn sàng · ${ui.nativeCompletedIds.length}/${ZH_DAILY_NATIVE_TOPICS.length} đã luyện)</span>
-        <span class="archive-drawer-hint">Bấm mở / thu gọn</span>
-      </summary>
-      <div style="padding:10px 12px 12px; display:flex; flex-direction:column; gap:10px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:12.5px; color:var(--ink-secondary);">Mỗi ngày app tự đổi 1 chủ đề mới, hoặc chị chọn nhanh bên dưới:</span>
-          <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
-            ${isHideCompletedEnabled('zh') ? '🧹 Tự cất chủ đề xong: BẬT' : '👀 Hiện cả chủ đề xong'}
-          </button>
+        <div class="elsa-dock">
+          <p class="elsa-dock-label ${ui.nativeListening ? 'listening' : ''}" id="native-mic-status">
+            ${ui.nativeListening ? 'Đang nghe... Chạm để gửi' : 'Chạm Micro nói tiếng Trung'}
+          </p>
+          <div class="elsa-dock-row">
+            <button
+              type="button"
+              class="elsa-side-btn ${hintOpen ? 'active' : ''}"
+              data-zh-toggle-hint="native"
+              aria-label="Xem gợi ý đáp bản xứ"
+              title="Gợi ý câu trả lời bản xứ"
+            >
+              ${BULB_SVG}
+            </button>
+            <button
+              type="button"
+              class="mic-btn-main ${ui.nativeListening ? 'listening' : ''}"
+              id="native-mic-btn"
+              aria-label="${ui.nativeListening ? 'Dừng nói' : 'Bật Micro giao tiếp bản xứ'}"
+            >
+              ${ui.nativeListening ? STOP_SVG : MIC_SVG}
+            </button>
+            <button
+              type="button"
+              class="elsa-side-btn ${kbdOpen ? 'active' : ''}"
+              data-zh-toggle-kbd="native"
+              aria-label="Mở khung gõ tiếng Trung"
+              title="Gõ chữ Hán trả lời Cô Linh"
+            >
+              ${KEYBOARD_SVG}
+            </button>
+          </div>
         </div>
-        <div class="scenario-grid">
-          ${activeTopics
-            .map(
-              ({ t, done, archKey }) => `
-            <div class="scenario-card ${t.id === topic.id ? 'featured' : ''}">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                <span class="chip ${t.id === topic.id ? 'chip-coral' : done ? 'chip-good' : 'chip-navy'}">${t.icon} Ngày ${t.dayNum} · ${esc(t.tag)}</span>
-                <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="Ngày ${t.dayNum}" title="Đã nói mượt? Cất gọn cho đỡ rối">📦 Cất</button>
-              </div>
-              <strong style="font-size:14.5px; color:var(--navy-900);">${esc(t.title)}</strong>
-              <span style="font-size:12.5px; color:var(--ink-secondary); flex:1;">${esc(t.subtitle)}</span>
-              <button type="button" class="btn ${t.id === topic.id ? 'btn-coral' : 'btn-secondary'} btn-sm" data-start-native-topic="${esc(t.id)}">
-                ${t.id === topic.id ? '✓ Đang trò chuyện chủ đề này' : '☕ Mở trò chuyện →'}
-              </button>
-            </div>
-          `
-            )
-            .join('')}
+
+        <div class="elsa-kbd-drawer ${kbdOpen ? '' : 'hidden'}" id="zh-kbd-native">
+          <input
+            type="text"
+            id="native-text-input"
+            class="text-input zh-hanzi"
+            placeholder="Gõ bất kỳ câu tiếng Trung nào..."
+            value="${esc(ui.nativeInterim)}"
+          />
+          <button type="button" class="elsa-kbd-send" id="native-text-submit">Gửi →</button>
         </div>
-        ${renderArchiveDrawer({
-          title: 'Chủ đề Bản xứ đã cất gọn',
-          items: archivedTopics,
-          esc,
-          openActionAttr: 'data-start-native-topic',
-          openLabel: '↺ Nói lại',
-        })}
       </div>
-    </details>
+
+      <details class="frame-details-drawer" id="native-extras-drawer">
+        <summary>
+          <span>✨ Mẫu Bản xứ (${topic.textbookVsNative?.length || 0}) · Cụm đệm · Lịch sử (${ui.nativeMessages.length} câu)${hasGeminiKey ? ' · AI Bật' : ''}</span>
+          <span style="font-size:11.5px; color:var(--ink-muted);">Mở ▾</span>
+        </summary>
+        <div class="frame-details-body">
+          ${
+            !hasGeminiKey
+              ? `
+                <div style="display:flex; flex-direction:column; gap:6px; padding:10px; border-radius:10px; background:var(--navy-50); border:1px dashed var(--border-hairline); font-size:12.5px;">
+                  <strong>✨ Bật AI Nói như người Bắc Kinh thật 100% (Miễn phí · 15s):</strong>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Lấy mã 15s ↗</a>
+                    <input type="password" id="native-inline-gemini-input" class="text-input" style="flex:1; min-width:150px; padding:6px 9px; font-size:12.5px;" placeholder="Dán mã AIza..." />
+                    <button type="button" class="btn btn-coral btn-sm" id="native-inline-gemini-save">Lưu & Bật</button>
+                  </div>
+                </div>
+              `
+              : ''
+          }
+
+          <div class="native-fillers-bar h-scroll-strip" aria-label="Cụm đệm lời bản xứ 1 chạm">
+            <span style="font-size:12px; font-weight:700; color:var(--navy-900); white-space:nowrap; flex-shrink:0;">⚡ Cụm đệm:</span>
+            ${ZH_NATIVE_FILLERS.map(
+              (f) => `
+              <button type="button" class="ambience-pill" data-speak-normal="${esc(f.hanzi)}" title="${esc(f.pinyin)} — ${esc(f.vi)}">
+                🔊 <span class="zh-hanzi">${esc(f.hanzi)}</span> <span style="opacity:.75; font-size:11px;">(${esc(f.vi)})</span>
+              </button>
+            `
+            ).join('')}
+          </div>
+
+          ${
+            topic.textbookVsNative?.length
+              ? `
+                <div class="native-compare-grid">
+                  ${topic.textbookVsNative
+                    .map(
+                      (pair) => `
+                    <div class="native-compare-card">
+                      <div class="native-compare-old">
+                        <span>❌ Sách giáo khoa:</span>
+                        <span class="zh-hanzi">${esc(pair.textbook)}</span>
+                      </div>
+                      <div class="native-compare-new">
+                        <div style="flex:1; min-width:0;">
+                          <span style="font-size:11px; font-weight:700; color:#166534; display:block;">✨ Người bản xứ nói thật:</span>
+                          <strong class="zh-hanzi" style="font-size:15px; color:var(--navy-900); display:block;">"${esc(pair.native)}"</strong>
+                          <div class="zh-pinyin" style="font-size:12px;">${esc(pair.pinyin)}</div>
+                          <div style="font-size:12px; color:var(--ink-secondary);">${esc(pair.vi)}</div>
+                        </div>
+                        <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(pair.native)}">🔊</button>
+                      </div>
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>
+              `
+              : ''
+          }
+
+          <div class="chat-messages" id="native-chat-box" style="max-height:240px;">
+            ${ui.nativeMessages
+              .map((m) =>
+                m.role === 'coach'
+                  ? `<div class="chat-bubble coach"><div class="chat-text-en zh-hanzi">${esc(m.hanzi)}</div>${m.pinyin ? `<div class="zh-pinyin" style="font-size:12px;">${esc(m.pinyin)}</div>` : ''}${m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}</div>`
+                  : `<div class="chat-bubble user"><div class="chat-text-en zh-hanzi">${esc(m.hanzi)}</div></div>`
+              )
+              .join('')}
+          </div>
+        </div>
+      </details>
+
+      <details class="frame-details-drawer">
+        <summary>
+          <span>🗓 Đổi chủ đề Bản xứ khác (${activeTopics.length} sẵn sàng · ${ui.nativeCompletedIds.length}/${ZH_DAILY_NATIVE_TOPICS.length} đã luyện)</span>
+          <span style="font-size:11.5px; color:var(--ink-muted);">Mở ▾</span>
+        </summary>
+        <div class="frame-details-body">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12.5px; color:var(--ink-secondary);">Mỗi ngày app tự đổi 1 chủ đề mới, hoặc chị chọn nhanh:</span>
+            <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
+              ${isHideCompletedEnabled('zh') ? '🧹 Tự cất xong: BẬT' : '👀 Hiện cả xong'}
+            </button>
+          </div>
+          <div class="scenario-grid">
+            ${activeTopics
+              .map(
+                ({ t, done, archKey }) => `
+              <div class="scenario-card ${t.id === topic.id ? 'featured' : ''}">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <span class="chip ${t.id === topic.id ? 'chip-coral' : done ? 'chip-good' : 'chip-navy'}">${t.icon} Ngày ${t.dayNum} · ${esc(t.tag)}</span>
+                  <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="Ngày ${t.dayNum}" title="Cất gọn cho đỡ rối">📦 Cất</button>
+                </div>
+                <strong style="font-size:14px; color:var(--navy-900);">${esc(t.title)}</strong>
+                <button type="button" class="btn ${t.id === topic.id ? 'btn-coral' : 'btn-secondary'} btn-sm" data-start-native-topic="${esc(t.id)}">
+                  ${t.id === topic.id ? '✓ Đang trò chuyện' : '☕ Mở trò chuyện →'}
+                </button>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+          ${renderArchiveDrawer({
+            title: 'Chủ đề Bản xứ đã cất gọn',
+            items: archivedTopics,
+            esc,
+            openActionAttr: 'data-start-native-topic',
+            openLabel: '↺ Nói lại',
+          })}
+        </div>
+      </details>
+    </section>
   `;
 }
 
@@ -2329,6 +2418,10 @@ function renderConversationView() {
 
   if (ui.activeScenarioId) {
     return renderActiveScenarioChat();
+  }
+
+  if (ui.convSubMode === 'classroom' && ui.activeClassId) {
+    return renderLiveClassroom();
   }
 
   let bodyHtml = '';
@@ -2405,40 +2498,43 @@ function renderConversationView() {
   }
 
   return `
-    ${renderHskSwitcherBar()}
+    ${
+      ui.convSubMode !== 'daily-native'
+        ? `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:nowrap; margin-bottom:6px;">
+            <div style="display:flex; gap:5px; align-items:center;">
+              <button type="button" class="btn ${isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 9px; font-size:12px;" data-set-hsk="hsk3">📘 HSK 3</button>
+              <button type="button" class="btn ${!isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 9px; font-size:12px;" data-set-hsk="hsk4">🎓 HSK 4</button>
+            </div>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 9px; font-size:12px;" id="toggle-global-pinyin-btn">
+                ${st.profile.showPinyin ? '🔤 Pinyin' : '🔤 Ẩn PY'}
+              </button>
+              <span class="chip chip-coral" style="padding:4px 9px; font-size:11.5px;">🎙 ${spokenToday}/${spokenGoal}</span>
+            </div>
+          </div>
+        `
+        : ''
+    }
 
-    <div class="page-header">
-      <div>
-        <span class="eyebrow">${isHsk3() ? 'Giao tiếp Bản xứ Mỗi ngày · Lộ trình Tiếng Trung Giản Thể HSK 3 (Bài 1–20)' : 'Giao tiếp Bản xứ Mỗi ngày · Lộ trình Tiếng Trung Giản Thể HSK 4 (4A + 4B)'}</span>
-        <h1>Giao tiếp Bản xứ &amp; ${tag} cùng Cô Linh (林老师)</h1>
-        <p class="page-sub">Trò chuyện mỗi ngày tự nhiên như người Trung Quốc thật, <strong>tự động sửa lỗi chính tả &amp; nâng cấp câu thành khẩu ngữ bản xứ</strong>, kết hợp lộ trình ${tag} bài bản.</p>
-      </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-        <button type="button" class="btn btn-secondary btn-sm" id="toggle-global-pinyin-btn">
-          ${st.profile.showPinyin ? '🔤 Pinyin: ĐANG HIỆN' : '🔤 Pinyin: ĐANG ẨN'}
-        </button>
-        <span class="chip chip-coral" style="padding:7px 14px; font-size:13px;">🎙 Hôm nay: ${spokenToday} / ${spokenGoal} câu</span>
-      </div>
-    </div>
-
-    <div class="speaking-mode-bar h-scroll-strip" role="tablist">
+    <div class="speaking-mode-bar h-scroll-strip" role="tablist" style="margin-bottom:6px;">
       <button type="button" class="mode-pill ${ui.convSubMode === 'daily-native' ? 'active' : ''}" data-conv-mode="daily-native">
-        ☕ Giao tiếp Bản xứ
+        ☕ Bản xứ
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
-        🎓 Lớp ${tag} (1–1)
+        🎓 Lớp ${tag}
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'listening' ? 'active' : ''}" data-conv-mode="listening">
-        🎧 Nghe ${tag} (Bỏ chữ)
+        🎧 Nghe
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'scenarios' ? 'active' : ''}" data-conv-mode="scenarios">
-        📞 Nhập vai ${tag} (${scenarios.length})
+        📞 Nhập vai (${scenarios.length})
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'reflex' ? 'active' : ''}" data-conv-mode="reflex">
-        ⚡ Phản xạ HSKK
+        ⚡ Phản xạ
       </button>
       <button type="button" class="mode-pill ${ui.convSubMode === 'game' ? 'active' : ''}" data-conv-mode="game">
-        🎮 Game ${tag}
+        🎮 Game
       </button>
     </div>
 
@@ -3118,23 +3214,52 @@ function bindViewHandlers() {
     startDailyNativeTopic(ui.nativeTopicId, true);
   });
 
+  // Toggle gợi ý 💡 & bàn phím ⌨️ trong khung 1 màn hình Tiếng Trung
+  document.querySelectorAll('[data-zh-toggle-hint]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.zhToggleHint;
+      ui.zhHintOpen[k] = !ui.zhHintOpen[k];
+      renderMain();
+    });
+  });
+
+  document.querySelectorAll('[data-zh-toggle-kbd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.zhToggleKbd;
+      ui.zhKbdOpen[k] = !ui.zhKbdOpen[k];
+      renderMain();
+      if (ui.zhKbdOpen[k]) {
+        const inp = document.getElementById(k === 'native' ? 'native-text-input' : 'class-text-input');
+        inp?.focus();
+      }
+    });
+  });
+
   document.getElementById('native-text-submit')?.addEventListener('click', () => {
     const val = document.getElementById('native-text-input')?.value?.trim();
-    if (val) handleDailyNativeSubmit(val);
+    if (val) {
+      ui.zhKbdOpen.native = false;
+      ui.zhHintOpen.native = false;
+      handleDailyNativeSubmit(val);
+    }
   });
 
   document.getElementById('native-text-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const val = e.currentTarget.value.trim();
-      if (val) handleDailyNativeSubmit(val);
+      if (val) {
+        ui.zhKbdOpen.native = false;
+        ui.zhHintOpen.native = false;
+        handleDailyNativeSubmit(val);
+      }
     }
   });
 
   document.getElementById('native-mic-btn')?.addEventListener('click', () => {
     if (ui.nativeListening) {
+      const stEl = document.getElementById('native-mic-status');
+      if (stEl) stEl.textContent = '⚡ Đang gửi...';
       zhSpeechEngine.stopListening();
-      ui.nativeListening = false;
-      renderMain();
       return;
     }
     startDailyNativeMic();
@@ -3181,31 +3306,45 @@ function bindViewHandlers() {
 
   document.getElementById('class-text-submit')?.addEventListener('click', () => {
     const val = document.getElementById('class-text-input')?.value?.trim();
-    if (val) handleLiveClassUserTurn(val);
+    if (val) {
+      ui.zhKbdOpen.liveclass = false;
+      ui.zhHintOpen.liveclass = false;
+      handleLiveClassUserTurn(val);
+    }
   });
 
   document.getElementById('class-text-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       const val = e.currentTarget.value.trim();
-      if (val) handleLiveClassUserTurn(val);
+      if (val) {
+        ui.zhKbdOpen.liveclass = false;
+        ui.zhHintOpen.liveclass = false;
+        handleLiveClassUserTurn(val);
+      }
     }
   });
 
   document.getElementById('class-mic-btn')?.addEventListener('click', () => {
     if (ui.classListening) {
+      const stEl = document.getElementById('class-mic-status');
+      if (stEl) stEl.textContent = '⚡ Đang gửi...';
       zhSpeechEngine.stopListening();
-      ui.classListening = false;
-      renderMain();
       return;
     }
     ui.classListening = true;
-    renderMain();
-    zhSpeechEngine.startListening({
+    const btn = document.getElementById('class-mic-btn');
+    const stEl = document.getElementById('class-mic-status');
+    const trEl = document.getElementById('zh-class-live-tr');
+    const started = zhSpeechEngine.startListening({
       canvasEl: document.getElementById('class-waveform'),
+      fastMode: true,
       onInterim: (txt) => {
         ui.classInterim = txt;
-        const stEl = document.getElementById('class-mic-status');
-        if (stEl) stEl.textContent = `Cô đang nghe chị nói: "${txt}"`;
+        if (stEl) stEl.textContent = 'Đang nghe... Chạm để gửi';
+        if (trEl) {
+          trEl.textContent = `"${txt}"`;
+          trEl.classList.remove('hidden');
+        }
       },
       onResult: (r) => {
         ui.classListening = false;
@@ -3216,7 +3355,24 @@ function bindViewHandlers() {
         showToast('Thông báo Micro', msg);
         renderMain();
       },
+      onEnd: () => {
+        if (ui.classListening) {
+          ui.classListening = false;
+          renderMain();
+        }
+      },
     });
+    if (started && btn) {
+      btn.classList.add('listening');
+      btn.innerHTML = STOP_SVG;
+      if (stEl) {
+        stEl.classList.add('listening');
+        stEl.textContent = '🎙 Đang nghe... Chị cứ nói tiếng Trung luôn!';
+      }
+    } else if (!started) {
+      ui.classListening = false;
+      renderMain();
+    }
   });
 
   // Luyện nghe → Trả lời (Bỏ chữ)

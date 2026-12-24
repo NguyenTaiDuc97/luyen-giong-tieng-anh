@@ -4511,17 +4511,54 @@ body.focus-mode .main-content {
   color: #fff;
 }
 
+.live-single-frame-wrap .elsa-speak-card {
+  gap: 8px;
+  padding: 11px 13px 12px;
+}
+
+.live-single-frame-wrap .elsa-speak-top {
+  gap: 4px;
+  padding-bottom: 8px;
+}
+
+.live-single-frame-wrap .elsa-stage-middle {
+  min-height: 0;
+  gap: 6px;
+}
+
+.live-single-frame-wrap .elsa-prompt-vi {
+  font-size: 12.5px;
+  line-height: 1.32;
+}
+
+.live-single-frame-wrap .elsa-dock {
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.live-single-frame-wrap .elsa-dock-label {
+  margin: 0;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .live-single-frame-wrap .mic-btn-main {
+    width: 60px;
+    height: 60px;
+  }
+}
+
 .live-inline-feedback {
   width: 100%;
-  border-radius: 13px;
-  padding: 10px 12px;
+  border-radius: 12px;
+  padding: 8px 10px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.14);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.92);
 }
 
