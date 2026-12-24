@@ -1839,7 +1839,7 @@ function renderLiveClassroom() {
 
   // Active 1-on-1 Live Online Classroom
   const cls = LIVE_CLASSES.find((c) => c.id === ui.activeClassId) || LIVE_CLASSES[0];
-  const handsFree = st.profile.handsFreeCall !== false;
+  const handsFree = st.profile.handsFreeCall === true && !speechEngine._isIOSDevice();
   const hasAi = Boolean((st.profile.geminiApiKey || '').trim());
   const phases = [
     { key: 'warmup', label: '1. Khởi động' },
@@ -3527,7 +3527,7 @@ function renderConversationView() {
   const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId) || CONVERSATION_SCENARIOS[0];
   const lastCoachMsg = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
   const currentHints = lastCoachMsg?.hints || [];
-  const handsFree = st.profile.handsFreeCall !== false;
+  const handsFree = st.profile.handsFreeCall === true && !speechEngine._isIOSDevice();
 
   return `
     <section class="card chat-workspace">
@@ -8000,6 +8000,12 @@ function init() {
   }, 60000);
 
   if ('serviceWorker' in navigator) {
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloaded) return;
+      swReloaded = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 

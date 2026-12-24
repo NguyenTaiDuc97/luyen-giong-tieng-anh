@@ -594,7 +594,7 @@ function renderLiveClassroom() {
 
   const st = zhStorage.getState();
   const hasAi = Boolean(st.profile.geminiApiKey);
-  const handsFree = st.profile.handsFreeMode !== false;
+  const handsFree = st.profile.handsFreeMode === true && !zhSpeechEngine._isIOSDevice();
   const phases = [
     { key: 'warmup', label: '1. Khởi động' },
     { key: 'teach', label: '2. Bảng trắng' },
@@ -2094,7 +2094,7 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
 function renderDailyNativeView() {
   ensureDailyNativeReady();
   const st = zhStorage.getState();
-  const handsFree = st.profile.handsFreeMode !== false;
+  const handsFree = st.profile.handsFreeMode === true && !zhSpeechEngine._isIOSDevice();
   const hasGeminiKey = Boolean((st.profile.geminiApiKey || '').trim());
   const topic = getActiveNativeTopic();
   const todayTopic = getTodayNativeTopic();
@@ -4068,5 +4068,11 @@ renderMain();
 startReminderTickerZh(zhStorage, (msg) => showToast('⏰ Nhắc học Tiếng Trung', msg));
 
 if ('serviceWorker' in navigator) {
+  let swReloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloaded) return;
+    swReloaded = true;
+    window.location.reload();
+  });
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
