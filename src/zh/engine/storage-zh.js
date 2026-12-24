@@ -22,7 +22,7 @@ function defaultState() {
       openaiApiKey: '',
       openaiVoice: 'nova',
       geminiApiKey: '',
-      handsFreeMode: true,
+      handsFreeMode: false,
       showPinyin: true,
     },
     reminder: {

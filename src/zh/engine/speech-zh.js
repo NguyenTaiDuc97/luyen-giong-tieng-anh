@@ -369,11 +369,15 @@ class ChineseSpeechEngine {
     let delivered = false;
     let latestInterim = '';
 
-    const rec = new SpeechRecognitionAPI();
-    rec.lang = 'zh-CN';
-    rec.interimResults = true;
-    rec.maxAlternatives = 3;
-    rec.continuous = false;
+    // Tái sử dụng cùng 1 phiên SpeechRecognition xuyên suốt buổi để tránh khởi tạo lại & giảm hỏi quyền lặp lại trên Safari
+    if (!this._sharedRec) {
+      this._sharedRec = new SpeechRecognitionAPI();
+      this._sharedRec.lang = 'zh-CN';
+      this._sharedRec.interimResults = true;
+      this._sharedRec.maxAlternatives = 3;
+      this._sharedRec.continuous = false;
+    }
+    const rec = this._sharedRec;
 
     this.recognition = rec;
     this.isListening = true;

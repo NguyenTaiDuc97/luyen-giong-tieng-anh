@@ -472,11 +472,15 @@ class SpeechEngine {
     this.stopSpeaking();
     this._abortActiveRecognitionOnly();
 
-    const rec = new SpeechRec();
-    rec.lang = 'en-US';
-    rec.continuous = false;
-    rec.interimResults = true;
-    rec.maxAlternatives = 3;
+    // Tái sử dụng cùng 1 phiên SpeechRecognition xuyên suốt buổi để tránh khởi tạo lại & giảm hỏi quyền lặp lại trên Safari
+    if (!this._sharedRec) {
+      this._sharedRec = new SpeechRec();
+      this._sharedRec.lang = 'en-US';
+      this._sharedRec.continuous = false;
+      this._sharedRec.interimResults = true;
+      this._sharedRec.maxAlternatives = 3;
+    }
+    const rec = this._sharedRec;
 
     let finalAlternatives = [];
     let latestInterim = '';

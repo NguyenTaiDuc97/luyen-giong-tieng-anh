@@ -33,7 +33,7 @@ function defaultState() {
       speechRate: 0.94,
       speechPitch: 1.02,
       useNativeWordAudio: true,
-      handsFreeCall: true,
+      handsFreeCall: false,
       aiTtsProvider: 'browser',
       aiTtsApiKey: '',
       aiTtsVoice: 'nova',

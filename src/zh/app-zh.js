@@ -1893,13 +1893,14 @@ function startDailyNativeMic() {
 }
 
 function speakDailyNativeAndAutoListen(hanzi, topicId) {
-  const canAutoMic = zhStorage.getState().profile.handsFreeMode !== false;
+  const canAutoMic =
+    zhStorage.getState().profile.handsFreeMode === true && !zhSpeechEngine._isIOSDevice();
   zhSpeechEngine.speak(hanzi, {
     rate: 0.98,
     onEnd: () => {
       if (
         canAutoMic &&
-        zhStorage.getState().profile.handsFreeMode !== false &&
+        zhStorage.getState().profile.handsFreeMode === true &&
         ui.tab === 'conversation' &&
         ui.convSubMode === 'daily-native' &&
         ui.nativeTopicId === topicId &&
@@ -1908,7 +1909,7 @@ function speakDailyNativeAndAutoListen(hanzi, topicId) {
       ) {
         setTimeout(() => {
           if (
-            zhStorage.getState().profile.handsFreeMode !== false &&
+            zhStorage.getState().profile.handsFreeMode === true &&
             ui.tab === 'conversation' &&
             ui.convSubMode === 'daily-native' &&
             ui.nativeTopicId === topicId &&

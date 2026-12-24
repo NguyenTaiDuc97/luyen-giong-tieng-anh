@@ -4458,7 +4458,10 @@ async function startChatMic() {
 function speakCoachTurnAndAutoListen(coachText, scenarioId) {
   const profile = storage.getState().profile;
   if (!profile.autoSpeakCoach) return;
-  const shouldAutoMic = profile.handsFreeCall !== false && speechEngine.supportsRecognition();
+  const shouldAutoMic =
+    profile.handsFreeCall === true &&
+    !speechEngine._isIOSDevice() &&
+    speechEngine.supportsRecognition();
 
   setTimeout(() => {
     if (ui.tab !== 'conversation' || ui.activeScenarioId !== scenarioId || ui.chatFinished) return;
@@ -4466,7 +4469,7 @@ function speakCoachTurnAndAutoListen(coachText, scenarioId) {
       onEnd: () => {
         if (
           shouldAutoMic &&
-          storage.getState().profile.handsFreeCall !== false &&
+          storage.getState().profile.handsFreeCall === true &&
           ui.tab === 'conversation' &&
           ui.activeScenarioId === scenarioId &&
           !ui.chatFinished &&
@@ -4764,8 +4767,13 @@ function startClassMic() {
 function speakTeacherAndAutoListen(textEn, classId, { allowAutoMic = true } = {}) {
   const profile = storage.getState().profile;
   if (!profile.autoSpeakCoach || !textEn) return;
+  // Trên iOS Safari: KHÔNG tự gọi Mic từ setTimeout sau khi TTS đọc xong vì iOS sẽ bật popup hỏi quyền Micro!
+  // Anh chỉ cần chạm trực tiếp nút Micro là thu ngay lập tức.
   const shouldAutoMic =
-    allowAutoMic && profile.handsFreeCall !== false && speechEngine.supportsRecognition();
+    allowAutoMic &&
+    profile.handsFreeCall === true &&
+    !speechEngine._isIOSDevice() &&
+    speechEngine.supportsRecognition();
 
   setTimeout(() => {
     if (ui.tab !== 'conversation' || ui.activeClassId !== classId || ui.classPhase === 'report') return;
@@ -4773,7 +4781,7 @@ function speakTeacherAndAutoListen(textEn, classId, { allowAutoMic = true } = {}
       onEnd: () => {
         if (
           shouldAutoMic &&
-          storage.getState().profile.handsFreeCall !== false &&
+          storage.getState().profile.handsFreeCall === true &&
           ui.tab === 'conversation' &&
           ui.activeClassId === classId &&
           ui.classPhase !== 'report' &&
