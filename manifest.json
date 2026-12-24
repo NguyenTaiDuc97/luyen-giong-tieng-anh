@@ -4,8 +4,8 @@
   "description": "Luyện phát âm tiếng Anh giọng Mỹ kiểu ELSA, lộ trình bài tập 28 ngày, nhắc hẹn học từ vựng và trò chuyện cùng Coach Emma mỗi ngày.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#FAF8F4",
-  "theme_color": "#10325E",
+  "background_color": "#070B19",
+  "theme_color": "#070B19",
   "orientation": "portrait-primary",
   "icons": [
     {

@@ -1,44 +1,49 @@
 /* USpeak Daily — Design System Tokens
- * Aesthetic: Warm Alabaster Editorial Studio + Oceanic Navy + Terracotta Coral
- * Crafted for high clarity, zero visual noise, and comfortable daily voice practice
+ * Aesthetic: Midnight Space Navy-Black Dark Studio (matching ELSA/Live AI Frame)
+ * Crafted for effortless readability, zero harsh glare, and premium full-app cohesion
  */
 
 :root {
-  /* Surface Palette */
-  --bg-canvas: hsl(40, 28%, 97%);
-  --bg-surface: hsl(0, 0%, 100%);
-  --bg-subtle: hsl(38, 22%, 93%);
-  --bg-inset: hsl(38, 20%, 95%);
+  color-scheme: dark;
+
+  /* Surface Palette (Midnight Blue-Black) */
+  --bg-canvas: #070b19;
+  --bg-surface: #111730;
+  --surface-card: #111730;
+  --bg-subtle: #182144;
+  --bg-inset: #0c1124;
 
   /* Ink & Borders */
-  --ink-primary: hsl(215, 38%, 14%);
-  --ink-secondary: hsl(215, 18%, 38%);
-  --ink-muted: hsl(215, 12%, 54%);
-  --border-hairline: hsl(36, 18%, 88%);
-  --border-strong: hsl(36, 16%, 79%);
+  --ink-primary: #f1f5ff;
+  --ink-secondary: #a7b4d6;
+  --ink-muted: #7e8eb8;
+  --border-hairline: rgba(148, 173, 255, 0.16);
+  --border-strong: rgba(148, 173, 255, 0.28);
 
-  /* Brand Accents */
-  --navy-900: hsl(214, 72%, 18%);
-  --navy-800: hsl(214, 70%, 24%);
-  --navy-100: hsl(214, 58%, 94%);
-  --navy-50: hsl(214, 60%, 97%);
+  /* Brand Accents (Ice-White for headings + Sapphire-Indigo for active fills) */
+  --navy-900: #eef3ff;
+  --navy-800: #c8d8ff;
+  --navy-100: rgba(59, 130, 246, 0.2);
+  --navy-50: rgba(59, 130, 246, 0.11);
+  --brand-solid: #2563eb;
+  --brand-gradient: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
 
-  --coral-600: hsl(14, 78%, 48%);
-  --coral-500: hsl(14, 82%, 54%);
-  --coral-100: hsl(14, 88%, 94%);
+  --coral-600: #ff7a59;
+  --coral-500: #f26341;
+  --coral-100: rgba(242, 99, 65, 0.18);
 
-  /* Pronunciation Feedback Palette (ELSA-style clarity) */
-  --good-700: hsl(152, 62%, 28%);
-  --good-500: hsl(152, 60%, 38%);
-  --good-100: hsl(152, 56%, 93%);
+  /* Pronunciation Feedback Palette (luminous dark-mode clarity) */
+  --good-700: #4ade80;
+  --good-500: #22c55e;
+  --good-100: rgba(34, 197, 94, 0.16);
 
-  --fair-700: hsl(36, 86%, 34%);
-  --fair-500: hsl(38, 90%, 46%);
-  --fair-100: hsl(40, 92%, 92%);
+  --fair-700: #fbbf24;
+  --fair-500: #f59e0b;
+  --fair-100: rgba(245, 158, 11, 0.16);
 
-  --poor-700: hsl(350, 72%, 40%);
-  --poor-500: hsl(350, 74%, 52%);
-  --poor-100: hsl(350, 82%, 94%);
+  --poor-700: #fb7185;
+  --poor-500: #f43f5e;
+  --poor-100: rgba(244, 63, 94, 0.16);
 
   /* Typography */
   --font-display: 'Plus Jakarta Sans', 'Be Vietnam Pro', system-ui, sans-serif;
@@ -51,11 +56,11 @@
   --radius-lg: 22px;
   --radius-pill: 999px;
 
-  /* Layered Elevation Shadows (warm-tinted) */
-  --shadow-xs: 0 1px 2px hsla(215, 35%, 15%, 0.05);
-  --shadow-sm: 0 2px 8px hsla(215, 35%, 15%, 0.06), 0 1px 2px hsla(215, 35%, 15%, 0.04);
-  --shadow-md: 0 10px 28px hsla(215, 35%, 15%, 0.08), 0 2px 6px hsla(215, 35%, 15%, 0.04);
-  --shadow-lg: 0 20px 48px hsla(215, 35%, 15%, 0.14);
+  /* Layered Elevation Shadows (deep midnight) */
+  --shadow-xs: 0 1px 3px rgba(2, 6, 20, 0.35);
+  --shadow-sm: 0 4px 14px rgba(2, 6, 20, 0.42), 0 1px 2px rgba(2, 6, 20, 0.28);
+  --shadow-md: 0 12px 30px rgba(2, 6, 20, 0.55), 0 2px 8px rgba(2, 6, 20, 0.35);
+  --shadow-lg: 0 22px 52px rgba(2, 6, 20, 0.68);
 
   /* Transitions */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -73,6 +78,10 @@ body {
   margin: 0;
   padding: 0;
   background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(37, 99, 235, 0.18), transparent 44%),
+    radial-gradient(circle at 86% 8%, rgba(99, 102, 241, 0.15), transparent 40%);
+  background-attachment: fixed;
   color: var(--ink-primary);
   font-family: var(--font-body);
   font-size: 15px;

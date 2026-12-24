@@ -4621,3 +4621,388 @@ body.focus-mode .main-content {
   gap: 10px;
 }
 
+/* ==================== FULL-APP MIDNIGHT NAVY-BLACK DARK THEME (ELSA-INSPIRED) ==================== */
+.sidebar,
+.mobile-header,
+.mobile-topbar,
+.mobile-nav,
+.mobile-bottom-nav {
+  background: rgba(10, 15, 34, 0.94) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: rgba(148, 173, 255, 0.14) !important;
+  color: var(--ink-primary) !important;
+}
+
+.mobile-header,
+.mobile-topbar {
+  box-shadow: 0 4px 20px rgba(2, 6, 20, 0.45);
+}
+
+.mobile-nav,
+.mobile-bottom-nav {
+  box-shadow: 0 -6px 24px rgba(2, 6, 20, 0.55);
+}
+
+.speaking-mode-bar {
+  background: rgba(13, 19, 43, 0.92) !important;
+  border-color: rgba(148, 173, 255, 0.14) !important;
+  box-shadow: 0 4px 16px rgba(2, 6, 20, 0.4);
+}
+
+.brand-title,
+.brand-sub,
+.nav-item,
+.mnav-item {
+  color: var(--ink-secondary);
+}
+
+.brand-title {
+  color: #ffffff;
+}
+
+.nav-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.nav-item.active {
+  background: var(--brand-gradient) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+}
+
+.mnav-item.active {
+  background: rgba(59, 130, 246, 0.24) !important;
+  color: #ffffff !important;
+}
+
+.lang-switch-bar {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(148, 173, 255, 0.16) !important;
+}
+
+.lang-switch-btn {
+  color: #c8d8ff !important;
+}
+
+.lang-switch-pill,
+.stat-pill,
+.streak-pill {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(148, 173, 255, 0.2) !important;
+  color: #eef3ff !important;
+}
+
+.sidebar-stat-card {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(148, 173, 255, 0.15) !important;
+}
+
+/* Primary filled buttons & active pills (Sapphire-Indigo Glow matching IMG_5048) */
+.btn-primary,
+.mode-pill.active,
+.speaking-mode-bar .mode-pill.active,
+.drill-pill.active,
+.ambience-pill.active,
+.tab-btn.active,
+.filter-pill.active,
+.week-pill.active,
+.lang-switch-btn.active,
+.day-toggle.active,
+.stepper-tab.active,
+.archive-toggle-pill.active,
+.scaffold-level-btn.active,
+.class-phase-step.active,
+.chat-bubble.user,
+.progress-bar-fill,
+.progress-fill {
+  background: var(--brand-gradient) !important;
+  color: #ffffff !important;
+  border-color: rgba(96, 165, 250, 0.65) !important;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.1);
+}
+
+.btn-coral {
+  background: linear-gradient(135deg, #f26341 0%, #e14b38 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 138, 101, 0.45) !important;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #eaf0ff !important;
+  border: 1px solid rgba(148, 173, 255, 0.22) !important;
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(148, 173, 255, 0.36) !important;
+}
+
+.btn-ghost {
+  color: #c8d8ff !important;
+  background: transparent;
+}
+
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #ffffff !important;
+}
+
+.mode-pill,
+.speaking-mode-bar .mode-pill,
+.drill-pill,
+.ambience-pill,
+.tab-btn,
+.filter-pill,
+.week-pill,
+.day-toggle,
+.stepper-tab,
+.archive-toggle-pill,
+.card-archive-btn,
+.scaffold-level-btn,
+.class-phase-step {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #d6e2ff !important;
+  border: 1px solid rgba(148, 173, 255, 0.18) !important;
+}
+
+.mode-pill:hover,
+.speaking-mode-bar .mode-pill:hover,
+.drill-pill:hover,
+.ambience-pill:hover,
+.week-pill:hover {
+  background: rgba(255, 255, 255, 0.13) !important;
+  color: #ffffff !important;
+}
+
+.live-ctrl-pill {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #ffffff !important;
+  border-color: rgba(148, 173, 255, 0.26) !important;
+}
+
+.live-ctrl-pill.active {
+  background: rgba(59, 130, 246, 0.42) !important;
+  border-color: rgba(96, 165, 250, 0.85) !important;
+  color: #ffffff !important;
+}
+
+/* Chips & Badges */
+.chip-navy {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #bfdbfe !important;
+  border: 1px solid rgba(96, 165, 250, 0.3);
+}
+
+.chip-coral {
+  background: rgba(242, 99, 65, 0.2) !important;
+  color: #ffb4a2 !important;
+  border: 1px solid rgba(255, 122, 89, 0.32);
+}
+
+.chip-good {
+  background: rgba(34, 197, 94, 0.2) !important;
+  color: #86efac !important;
+  border: 1px solid rgba(74, 222, 128, 0.32);
+}
+
+.chip-muted {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #a7b4d6 !important;
+}
+
+/* Cards, Drawers, Modals, Inputs & Chat Bubbles */
+.card,
+.scenario-card,
+.modal-dialog,
+.vocab-card,
+.stage-node,
+.frame-details-drawer,
+.archive-drawer,
+.native-compare-drawer,
+.inline-ai-bar,
+.reply-coach-card {
+  background: linear-gradient(180deg, rgba(20, 27, 56, 0.94) 0%, rgba(13, 18, 40, 0.96) 100%) !important;
+  border: 1px solid rgba(148, 173, 255, 0.16) !important;
+  color: var(--ink-primary) !important;
+}
+
+.scenario-card.featured {
+  border-color: rgba(96, 165, 250, 0.42) !important;
+  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.16), var(--shadow-sm);
+}
+
+.card-subtle,
+.target-sentence-box,
+.teacher-speech-box,
+.score-panel,
+.metric-box,
+.coach-tip-box,
+.chat-bubble.coach,
+.upgrade-callout,
+.reply-coach-option,
+.native-compare-card,
+.auto-drop-banner,
+.all-clear-banner,
+.flashcard-front,
+.flashcard-back,
+.whiteboard-example,
+.archive-item-row,
+.scaffold-mask-box {
+  background: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid rgba(148, 173, 255, 0.16) !important;
+  color: var(--ink-primary) !important;
+}
+
+.reply-coach-option.primary {
+  background: rgba(59, 130, 246, 0.14) !important;
+  border-color: rgba(96, 165, 250, 0.36) !important;
+}
+
+.native-compare-new span[style*="#166534"] {
+  color: #86efac !important;
+}
+
+.native-fillers-bar {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(148, 173, 255, 0.16) !important;
+}
+
+.inline-ai-active-pill {
+  background: rgba(34, 197, 94, 0.18) !important;
+  border-color: rgba(74, 222, 128, 0.38) !important;
+  color: #86efac !important;
+}
+
+.toast {
+  background: rgba(17, 24, 52, 0.96) !important;
+  border: 1px solid rgba(96, 165, 250, 0.35) !important;
+  color: #f1f5ff !important;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-backdrop {
+  background: rgba(4, 7, 18, 0.78) !important;
+}
+
+/* Inputs & Selects */
+.text-input,
+input[type='text'],
+input[type='password'],
+input[type='time'],
+input[type='email'],
+input[type='search'],
+select,
+textarea {
+  background: #0c1124 !important;
+  color: #f1f5ff !important;
+  border: 1px solid rgba(148, 173, 255, 0.24) !important;
+}
+
+.text-input::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: #6e7fa8 !important;
+}
+
+.text-input:focus,
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22) !important;
+  outline: none;
+}
+
+/* Semantic Feedback & Correction Boxes (Dark Glass) */
+.en-correction-card {
+  background: rgba(245, 158, 11, 0.11) !important;
+  border-color: rgba(251, 191, 36, 0.36) !important;
+  color: #f1f5ff !important;
+}
+
+.en-correction-card.has-errors {
+  background: rgba(244, 63, 94, 0.12) !important;
+  border-color: rgba(251, 113, 133, 0.42) !important;
+}
+
+.en-correction-card.clean {
+  background: rgba(34, 197, 94, 0.12) !important;
+  border-color: rgba(74, 222, 128, 0.38) !important;
+}
+
+.en-mistake-item {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.en-wrong-pill {
+  background: rgba(244, 63, 94, 0.22) !important;
+  color: #fda4af !important;
+}
+
+.en-right-pill {
+  background: rgba(34, 197, 94, 0.22) !important;
+  color: #86efac !important;
+}
+
+.en-error-type {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #fde68a !important;
+}
+
+.day-card {
+  background: #111730 !important;
+  border-color: rgba(148, 173, 255, 0.16) !important;
+  color: var(--ink-primary);
+}
+
+.day-card.completed,
+.stage-node.cleared {
+  background: rgba(34, 197, 94, 0.12) !important;
+  border-color: rgba(74, 222, 128, 0.34) !important;
+}
+
+.stage-node.active-stage {
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.phone-alarm-hero {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.22) 0%, rgba(17, 23, 48, 0.96) 100%) !important;
+  border: 1px solid rgba(96, 165, 250, 0.35) !important;
+}
+
+.whiteboard-panel,
+.whiteboard-card {
+  background: linear-gradient(160deg, #161b3e 0%, #0d1228 100%) !important;
+  border: 1px solid rgba(148, 173, 255, 0.18) !important;
+}
+
+.hero-mission {
+  background: linear-gradient(135deg, #181c42 0%, #101735 55%, #0b1026 100%) !important;
+  border: 1px solid rgba(148, 173, 255, 0.18);
+}
+
+.elsa-speak-card {
+  border-color: rgba(148, 173, 255, 0.2) !important;
+  box-shadow: 0 18px 42px rgba(2, 6, 20, 0.6);
+}
+
+/* Keep scrollbars sleek & subtle in dark mode */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 173, 255, 0.22);
+  border-radius: 999px;
+}

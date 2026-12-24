@@ -4,8 +4,8 @@
   "description": "Chương trình Tiếng Trung Giản Thể chuẩn HSK 3 (20 bài · 100 từ) & HSK 4 (28 ngày · 140 từ): lớp 1–1 cùng Cô Linh, luyện nghe bỏ chữ giải mã bẫy đề thi và tự động sửa lỗi chính tả khi nói.",
   "start_url": "./zh.html",
   "display": "standalone",
-  "background_color": "#FBF8F3",
-  "theme_color": "#143D36",
+  "background_color": "#070B19",
+  "theme_color": "#070B19",
   "icons": [
     {
       "src": "./assets/icon-zh.svg",
