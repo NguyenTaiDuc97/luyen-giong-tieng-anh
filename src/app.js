@@ -62,6 +62,29 @@ import {
   restoreItem,
   renderArchiveDrawer,
 } from './engine/archive-store.js';
+import {
+  CHAPTER_ROADMAP,
+  EXPLORE_TOPICS,
+  FEATURED_COURSES,
+  GRAMMAR_TUTOR_LESSONS,
+  SHADOWING_PACKS,
+  SHORT_VIDEO_CLIPS,
+  SPEECH_ANALYZER_PROMPTS,
+  STUDY_SETS,
+  analyzeFreeSpeech,
+  analyzeMeetingTranscript,
+  computeCEFRJourney,
+  lookupDictionaryTerm,
+} from './data/elsa-suite-data.js';
+import {
+  renderActiveToolRouter,
+  renderExploreHubView,
+  renderJourneyModalHtml,
+  renderLearnChaptersView,
+  renderProgressHubView,
+  renderTodayHubView,
+  renderTutorsHubView,
+} from './engine/elsa-suite-ui.js';
 
 function loadSavedScaffoldLevel() {
   try {
@@ -72,7 +95,56 @@ function loadSavedScaffoldLevel() {
 }
 
 const ui = {
-  tab: 'conversation',
+  tab: 'today',
+  elsa: {
+    activeTool: null, // null | 'speech-analyzer' | 'dictionary' | 'short-videos' | 'shadowing' | 'meeting-recorder' | 'grammar-tutor' | 'study-set'
+    learnSubMode: 'chapters', // chapters | roadmap90 | vocab
+    activeChapterIdx: 0,
+    tutorFilter: 'all', // all | lang | pro
+    exploreSeg: 'sets', // sets | courses | topics
+    progressSub: 'profile', // profile | achievements | leaderboard
+    customRoleplayOpen: false,
+    customRpTopic: '',
+    customRpPartner: 'US Business Partner',
+    // Speech Analyzer state
+    saPromptIdx: 0,
+    saListening: false,
+    saStartTs: 0,
+    saElapsedSec: 0,
+    saTranscript: '',
+    saResult: null,
+    // Dictionary state
+    dictQuery: '',
+    dictEntry: null,
+    dictLoading: false,
+    dictListening: false,
+    dictScore: null,
+    // Short Videos state
+    videoIdx: 0,
+    videoListening: false,
+    videoScore: null,
+    // Shadowing state
+    shadowIdx: 0,
+    shadowSpeed: 1.0,
+    shadowListening: false,
+    shadowScore: null,
+    // Meeting Recorder state
+    mtgRecording: false,
+    mtgStartTs: 0,
+    mtgElapsedSec: 0,
+    mtgEntries: [],
+    mtgInterim: '',
+    mtgReport: null,
+    // Grammar Tutor state
+    grammarIdx: 0,
+    grammarListening: false,
+    grammarScore: null,
+    // Study Set runner state
+    activeStudySetId: 'set-ev-exec',
+    studySetPhraseIdx: 0,
+    studySetListening: false,
+    studySetScore: null,
+  },
   emailSending: false,
   emailStatus: null, // { type: 'ok' | 'warn' | 'err', text: string }
   // Gói 1: Focus Mode, Real-World Ambience & Live Voice Call (Car Mode)
@@ -1041,8 +1113,8 @@ function syncShellMeta() {
   if (streakEl) streakEl.textContent = `${st.stats.streak} ngày liên tiếp`;
   if (progText) progText.textContent = `🎙 ${spokenToday} / ${spokenGoal} câu đã nói hôm nay`;
   if (progBar) progBar.style.width = `${pct}%`;
-  if (mobStreak) mobStreak.textContent = `🔥 ${st.stats.streak} ngày`;
-  if (mobXp) mobXp.textContent = `🎙 ${spokenToday} câu`;
+  if (mobStreak) mobStreak.textContent = `🔥 ${st.stats.streak}`;
+  if (mobXp) mobXp.textContent = `🎙 ${spokenToday}`;
 
   const dueCount = storage.getAllVocab().filter((w) => w.isDue).length;
   if (dueBadge) dueBadge.textContent = dueCount > 99 ? '99+' : String(dueCount);
@@ -1056,9 +1128,25 @@ function syncShellMeta() {
     }
   }
 
-  // Update active tab highlights
-  document.querySelectorAll('[data-tab]').forEach((btn) => {
+  // Update active tab highlights (map deep legacy views onto their ELSA parent tab on mobile nav)
+  const mobileParentMap = {
+    today: 'today',
+    learn: 'learn',
+    roadmap: 'learn',
+    vocab: 'learn',
+    tutors: 'tutors',
+    conversation: 'tutors',
+    pronunciation: 'tutors',
+    explore: 'explore',
+    progress: 'progress',
+    reminders: 'progress',
+  };
+  const mobileActive = mobileParentMap[ui.tab] || 'today';
+  document.querySelectorAll('#desktop-nav [data-tab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.tab);
+  });
+  document.querySelectorAll('#mobile-nav [data-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === mobileActive);
   });
 }
 
@@ -4528,6 +4616,7 @@ async function handleUserChatSubmit(rawText) {
     score: evalScore.overall,
     label: `Chat ${sc.id}`,
   });
+  storage.completeDailyMission('roleplay', 8, 45);
 
   if (sc.mode === 'freetalk') {
     const geminiKey = (storage.getState().profile.geminiApiKey || '').trim();
@@ -5080,13 +5169,117 @@ function scrollChatBottom() {
   if (box) box.scrollTop = box.scrollHeight;
 }
 
+// ==================== ELSA SUITE CONTROLLERS & TIMERS ====================
+let elsaSaTimer = null;
+let elsaMtgTimer = null;
+
+function stopElsaActiveListening() {
+  if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+  if (elsaMtgTimer) { clearInterval(elsaMtgTimer); elsaMtgTimer = null; }
+  ui.elsa.saListening = false;
+  ui.elsa.dictListening = false;
+  ui.elsa.videoListening = false;
+  ui.elsa.shadowListening = false;
+  ui.elsa.mtgRecording = false;
+  ui.elsa.grammarListening = false;
+  ui.elsa.studySetListening = false;
+}
+
+function openJourneyModal() {
+  const modal = document.getElementById('journey-modal');
+  const host = document.getElementById('journey-modal-body');
+  if (!modal || !host) return;
+  const journey = computeCEFRJourney(storage.getState(), storage.getSkillRadarMetrics());
+  host.innerHTML = renderJourneyModalHtml(journey);
+  modal.classList.remove('hidden');
+  document.getElementById('close-journey-modal')?.addEventListener('click', closeJourneyModal);
+  document.getElementById('ack-journey-modal')?.addEventListener('click', closeJourneyModal);
+}
+
+function closeJourneyModal() {
+  document.getElementById('journey-modal')?.classList.add('hidden');
+}
+
+function registerCustomRoleplayScenario(rp) {
+  if (!rp || !rp.id) return;
+  if (!CONVERSATION_SCENARIOS.some((s) => s.id === rp.id)) {
+    CONVERSATION_SCENARIOS.unshift(rp);
+  }
+}
+
+function openElsaRoute(route) {
+  if (!route) return;
+  speechEngine.stopSpeaking();
+  speechEngine.stopListening();
+  stopElsaActiveListening();
+  if (route.tool) {
+    if (route.tool === 'grammar-tutor' && typeof route.idx === 'number') ui.elsa.grammarIdx = route.idx;
+    if (route.tool === 'shadowing' && typeof route.idx === 'number') ui.elsa.shadowIdx = route.idx;
+    if (route.tool === 'short-videos' && typeof route.idx === 'number') ui.elsa.videoIdx = route.idx;
+    if (route.tool === 'speech-analyzer' && typeof route.idx === 'number') ui.elsa.saPromptIdx = route.idx;
+    ui.elsa.activeTool = route.tool;
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  ui.elsa.activeTool = null;
+  if (route.tab === 'pronunciation') {
+    if (typeof route.drillIdx === 'number' && PHONEME_DRILLS[route.drillIdx]) {
+      ui.activeDrillId = PHONEME_DRILLS[route.drillIdx].id;
+      ui.activePhraseIdx = 0;
+    }
+    switchTab('pronunciation');
+    return;
+  }
+  if (route.tab === 'conversation') {
+    ui.convSubMode = route.mode || 'classroom';
+    ui.tab = 'conversation';
+    if (route.mode === 'classroom' && typeof route.classIdx === 'number' && LIVE_CLASSES[route.classIdx]) {
+      startLiveClass(LIVE_CLASSES[route.classIdx].id);
+      return;
+    }
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  if (route.tab) switchTab(route.tab);
+}
+
 // ==================== MAIN RENDER & EVENT DELEGATION ====================
 function renderMain() {
   syncShellMeta();
   const main = document.getElementById('main-content');
   if (!main) return;
 
-  if (ui.tab === 'roadmap') main.innerHTML = renderRoadmapView();
+  const state = storage.getState();
+  if (ui.elsa.activeTool) {
+    main.innerHTML = renderActiveToolRouter({ activeTool: ui.elsa.activeTool, state, elsaUi: ui.elsa });
+  } else if (ui.tab === 'today') {
+    main.innerHTML = renderTodayHubView({
+      state,
+      weeklyDays: storage.getWeeklyActivityDays(),
+      radarMetrics: storage.getSkillRadarMetrics(),
+      activeTool: null,
+      elsaUi: ui.elsa,
+    });
+  } else if (ui.tab === 'learn') {
+    main.innerHTML = renderLearnChaptersView({
+      state,
+      elsaUi: ui.elsa,
+      renderRoadmapView,
+      renderVocabView,
+    });
+  } else if (ui.tab === 'tutors') {
+    main.innerHTML = renderTutorsHubView({ state, elsaUi: ui.elsa });
+  } else if (ui.tab === 'explore') {
+    main.innerHTML = renderExploreHubView({ state, elsaUi: ui.elsa });
+  } else if (ui.tab === 'progress') {
+    main.innerHTML = renderProgressHubView({
+      state,
+      radarMetrics: storage.getSkillRadarMetrics(),
+      elsaUi: ui.elsa,
+    });
+  } else if (ui.tab === 'roadmap') main.innerHTML = renderRoadmapView();
   else if (ui.tab === 'pronunciation') main.innerHTML = renderPronunciationView();
   else if (ui.tab === 'conversation') main.innerHTML = renderConversationView();
   else if (ui.tab === 'vocab') main.innerHTML = renderVocabView();
@@ -5108,6 +5301,8 @@ function renderMain() {
 function switchTab(nextTab) {
   speechEngine.stopSpeaking();
   speechEngine.stopListening();
+  stopElsaActiveListening();
+  ui.elsa.activeTool = null;
   ui.studioListening = false;
   ui.chatListening = false;
   ui.reflexListening = false;
@@ -5120,7 +5315,438 @@ function switchTab(nextTab) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function bindElsaSuiteHandlers() {
+  // 1. Open Journey Modal (CEFR / IELTS / GSE)
+  document.querySelectorAll('#open-journey-modal-btn').forEach((btn) => {
+    btn.addEventListener('click', openJourneyModal);
+  });
+
+  // 2. Custom Roleplay Builder Launch
+  document.getElementById('launch-custom-rp-btn')?.addEventListener('click', () => {
+    const topicEl = document.getElementById('custom-rp-topic');
+    const partnerEl = document.getElementById('custom-rp-partner');
+    const topic = (topicEl?.value || '').trim();
+    const partner = (partnerEl?.value || 'US Business Partner').trim();
+    if (!topic) {
+      showToast('Anh hãy nhập bối cảnh muốn luyện nhé!', 'VD: Đàm phán hợp đồng lô xe điện hoặc Tiếp khách VIP.');
+      topicEl?.focus();
+      return;
+    }
+    const id = `custom-rp-${Date.now()}`;
+    const customSc = {
+      id,
+      mode: 'freetalk',
+      category: 'ev',
+      level: 'B2 · Tự tạo',
+      title: topic,
+      subtitle: `Nhập vai 1–1 cùng ${partner}`,
+      partnerRole: partner,
+      opening: {
+        coach: `Hi! Great to connect with you today regarding "${topic}". How would you like to kick off our conversation?`,
+        vi: `Chào anh! Rất vui được trao đổi về "${topic}". Anh muốn bắt đầu cuộc trò chuyện như thế nào?`,
+        hints: [
+          `Thanks for making time today. Let's walk through the key points first.`,
+          `I'd love to align on our main goal and timeline today.`,
+          `Let me share a quick overview before we dive into the details.`,
+        ],
+      },
+    };
+    storage.addCustomRoleplay(customSc);
+    registerCustomRoleplayScenario(customSc);
+    ui.elsa.customRoleplayOpen = false;
+    ui.elsa.customRpTopic = '';
+    ui.tab = 'conversation';
+    ui.convSubMode = 'scenarios';
+    startScenario(id);
+    showToast('🎭 Đã tạo tình huống nhập vai riêng!', 'Coach Emma đang chờ anh bắt đầu nói.');
+  });
+
+  // 3. Speech Analyzer (5-axis free speech)
+  const saInput = document.getElementById('sa-transcript-input');
+  saInput?.addEventListener('input', () => {
+    ui.elsa.saTranscript = saInput.value;
+  });
+
+  document.getElementById('sa-mic-btn')?.addEventListener('click', () => {
+    if (ui.elsa.saListening) {
+      speechEngine.stopListening();
+      if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+      ui.elsa.saListening = false;
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.saListening = true;
+    ui.elsa.saStartTs = Date.now();
+    ui.elsa.saElapsedSec = 0;
+    if (elsaSaTimer) clearInterval(elsaSaTimer);
+    elsaSaTimer = setInterval(() => {
+      ui.elsa.saElapsedSec = Math.round((Date.now() - ui.elsa.saStartTs) / 1000);
+      const cap = document.querySelector('.elsa-mic-caption');
+      if (cap && ui.elsa.saListening) {
+        const m = String(Math.floor(ui.elsa.saElapsedSec / 60)).padStart(2, '0');
+        const s = String(ui.elsa.saElapsedSec % 60).padStart(2, '0');
+        cap.textContent = `🔴 Đang ghi âm (${m}:${s}) — Bấm lần nữa để dừng`;
+      }
+    }, 1000);
+    renderMain();
+    speechEngine.startListening({
+      onInterim: (txt) => {
+        const box = document.getElementById('sa-transcript-input');
+        if (box) box.value = [ui.elsa.saTranscript, txt].filter(Boolean).join(' ').trim();
+      },
+      onResult: (transcript) => {
+        if (transcript) {
+          ui.elsa.saTranscript = [ui.elsa.saTranscript, transcript].filter(Boolean).join(' ').trim();
+        }
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        ui.elsa.saListening = false;
+        renderMain();
+      },
+      onError: () => {
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        ui.elsa.saListening = false;
+        renderMain();
+      },
+      onEnd: () => {
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        ui.elsa.saListening = false;
+        renderMain();
+      },
+    });
+  });
+
+  document.getElementById('sa-analyze-btn')?.addEventListener('click', () => {
+    const txt = (document.getElementById('sa-transcript-input')?.value || ui.elsa.saTranscript || '').trim();
+    if (!txt) {
+      showToast('Chưa có nội dung để phân tích!', 'Anh bấm Mic nói 15–30 giây hoặc gõ câu tiếng Anh vào ô nhé.');
+      return;
+    }
+    const promptObj = SPEECH_ANALYZER_PROMPTS[ui.elsa.saPromptIdx || 0];
+    const report = analyzeFreeSpeech(txt, ui.elsa.saElapsedSec || 18, promptObj);
+    ui.elsa.saTranscript = txt;
+    ui.elsa.saResult = report;
+    storage.recordSpeechAnalysis(report);
+    playPassFanfare();
+    showToast(`🧠 Đã chấm 5 trục: ${report.overall}% · CEFR ${report.cefr}`, '+45 XP & +6 💎 đã cập nhật vào biểu đồ Tiến độ!');
+    renderMain();
+  });
+
+  // 4. Interactive Speaking Dictionary
+  const runDictSearch = async (termOverride = null) => {
+    const inp = document.getElementById('dict-search-input');
+    const q = (termOverride !== null ? termOverride : inp?.value || ui.elsa.dictQuery || '').trim();
+    if (!q) return;
+    ui.elsa.dictQuery = q;
+    ui.elsa.dictLoading = true;
+    ui.elsa.dictScore = null;
+    renderMain();
+    const res = await lookupDictionaryTerm(q, storage.getAllVocab());
+    ui.elsa.dictLoading = false;
+    ui.elsa.dictEntry = res;
+    renderMain();
+    if (res?.word) speechEngine.speak(res.word, { rate: 0.92 });
+  };
+
+  document.getElementById('dict-search-btn')?.addEventListener('click', () => runDictSearch());
+  document.getElementById('dict-search-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runDictSearch(); }
+  });
+  document.querySelectorAll('[data-dict-quick]').forEach((btn) => {
+    btn.addEventListener('click', () => runDictSearch(btn.dataset.dictQuick));
+  });
+
+  document.getElementById('dict-mic-btn')?.addEventListener('click', () => {
+    const targetWord = ui.elsa.dictEntry?.word;
+    if (!targetWord) return;
+    if (ui.elsa.dictListening) {
+      speechEngine.stopListening();
+      ui.elsa.dictListening = false;
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.dictListening = true;
+    renderMain();
+    speechEngine.startListening({
+      onResult: (transcript, alternatives) => {
+        const res = scorePronunciation(targetWord, transcript, alternatives);
+        ui.elsa.dictScore = res;
+        ui.elsa.dictListening = false;
+        storage.recordSkillScore('pronunciation', res.overall);
+        storage.recordActivity({ xp: 15, minutes: 0.5, spokenTurns: 1, score: res.overall, label: `Dict ${targetWord}` });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: () => { ui.elsa.dictListening = false; renderMain(); },
+      onEnd: () => { ui.elsa.dictListening = false; renderMain(); },
+    });
+  });
+
+  document.getElementById('dict-save-vocab-btn')?.addEventListener('click', () => {
+    const e = ui.elsa.dictEntry;
+    if (!e) return;
+    storage.addCustomWord({
+      word: e.word,
+      ipa: e.ipa,
+      vi: e.vi || e.enDef || 'Từ vựng đã tra từ điển',
+      example: e.example,
+      tip: e.tip,
+    });
+    showToast(`📘 Đã lưu "${e.word}" vào kho Từ vựng!`, 'Anh có thể ôn lại trong mục Học → Từ vựng EV.');
+    syncShellMeta();
+  });
+
+  // 5. Short Videos BETA Mic
+  document.getElementById('video-mic-btn')?.addEventListener('click', () => {
+    const clip = SHORT_VIDEO_CLIPS[ui.elsa.videoIdx || 0];
+    if (!clip) return;
+    if (ui.elsa.videoListening) {
+      speechEngine.stopListening();
+      ui.elsa.videoListening = false;
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.videoListening = true;
+    renderMain();
+    speechEngine.startListening({
+      onResult: (transcript, alternatives) => {
+        const res = scorePronunciation(clip.targetPhrase, transcript, alternatives);
+        ui.elsa.videoScore = res;
+        ui.elsa.videoListening = false;
+        storage.recordSkillScore('intonation', res.overall);
+        storage.recordActivity({ xp: 25, minutes: 1, spokenTurns: 1, score: res.overall, label: `Video ${clip.id}` });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: () => { ui.elsa.videoListening = false; renderMain(); },
+      onEnd: () => { ui.elsa.videoListening = false; renderMain(); },
+    });
+  });
+
+  // 6. Shadowing Coach
+  document.getElementById('shadow-play-btn')?.addEventListener('click', () => {
+    const item = SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
+    if (item) speechEngine.speak(item.text, { rate: ui.elsa.shadowSpeed || 1.0 });
+  });
+  document.getElementById('shadow-next-btn')?.addEventListener('click', () => {
+    ui.elsa.shadowIdx = ((ui.elsa.shadowIdx || 0) + 1) % SHADOWING_PACKS.length;
+    ui.elsa.shadowScore = null;
+    renderMain();
+  });
+  document.getElementById('shadow-mic-btn')?.addEventListener('click', () => {
+    const item = SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
+    if (!item) return;
+    if (ui.elsa.shadowListening) {
+      speechEngine.stopListening();
+      ui.elsa.shadowListening = false;
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.shadowListening = true;
+    renderMain();
+    speechEngine.startListening({
+      onResult: (transcript, alternatives) => {
+        const res = scorePronunciation(item.text, transcript, alternatives);
+        ui.elsa.shadowScore = res;
+        ui.elsa.shadowListening = false;
+        storage.recordSkillScore('fluency', res.overall);
+        storage.recordSkillScore('intonation', res.overall);
+        storage.recordActivity({ xp: 25, minutes: 1, spokenTurns: 1, score: res.overall, label: `Shadow ${item.id}` });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: () => { ui.elsa.shadowListening = false; renderMain(); },
+      onEnd: () => { ui.elsa.shadowListening = false; renderMain(); },
+    });
+  });
+
+  // 7. Live Meeting Recorder
+  const startMtgSegment = () => {
+    if (!ui.elsa.mtgRecording) return;
+    speechEngine.startListening({
+      onInterim: (txt) => {
+        ui.elsa.mtgInterim = txt;
+        const log = document.querySelector('.elsa-meeting-log');
+        if (log) {
+          let el = log.querySelector('.elsa-log-item.interim');
+          if (!el) {
+            el = document.createElement('div');
+            el.className = 'elsa-log-item interim';
+            log.appendChild(el);
+          }
+          el.innerHTML = `<span>...</span><p>${txt}</p>`;
+          log.scrollTop = log.scrollHeight;
+        }
+      },
+      onResult: (transcript) => {
+        if (transcript && transcript.trim()) {
+          const sec = Math.max(0, Math.round((Date.now() - (ui.elsa.mtgStartTs || Date.now())) / 1000));
+          const ts = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+          ui.elsa.mtgEntries.push({ ts, text: transcript.trim() });
+        }
+        ui.elsa.mtgInterim = '';
+        if (ui.elsa.mtgRecording) {
+          renderMain();
+          setTimeout(() => startMtgSegment(), 220);
+        } else {
+          renderMain();
+        }
+      },
+      onError: () => {
+        if (elsaMtgTimer) { clearInterval(elsaMtgTimer); elsaMtgTimer = null; }
+        ui.elsa.mtgRecording = false;
+        ui.elsa.mtgInterim = '';
+        renderMain();
+      },
+      onEnd: () => {
+        if (!ui.elsa.mtgRecording) renderMain();
+      },
+    });
+  };
+
+  document.getElementById('mtg-toggle-btn')?.addEventListener('click', () => {
+    if (ui.elsa.mtgRecording) {
+      ui.elsa.mtgRecording = false;
+      speechEngine.stopListening();
+      if (elsaMtgTimer) { clearInterval(elsaMtgTimer); elsaMtgTimer = null; }
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.mtgRecording = true;
+    ui.elsa.mtgStartTs = Date.now() - (ui.elsa.mtgElapsedSec || 0) * 1000;
+    if (elsaMtgTimer) clearInterval(elsaMtgTimer);
+    elsaMtgTimer = setInterval(() => {
+      ui.elsa.mtgElapsedSec = Math.round((Date.now() - ui.elsa.mtgStartTs) / 1000);
+      const clk = document.querySelector('.elsa-meeting-clock');
+      if (clk) {
+        const m = String(Math.floor(ui.elsa.mtgElapsedSec / 60)).padStart(2, '0');
+        const s = String(ui.elsa.mtgElapsedSec % 60).padStart(2, '0');
+        clk.textContent = `${m}:${s}`;
+      }
+    }, 1000);
+    renderMain();
+    startMtgSegment();
+  });
+
+  document.getElementById('mtg-add-line-btn')?.addEventListener('click', () => {
+    const inp = document.getElementById('mtg-manual-line');
+    const txt = (inp?.value || '').trim();
+    if (!txt) return;
+    const sec = ui.elsa.mtgElapsedSec || ui.elsa.mtgEntries.length * 12;
+    const ts = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    ui.elsa.mtgEntries.push({ ts, text: txt });
+    ui.elsa.mtgElapsedSec = Math.max(ui.elsa.mtgElapsedSec, sec + 8);
+    renderMain();
+  });
+
+  document.getElementById('mtg-analyze-btn')?.addEventListener('click', () => {
+    if (ui.elsa.mtgRecording) {
+      ui.elsa.mtgRecording = false;
+      speechEngine.stopListening();
+      if (elsaMtgTimer) { clearInterval(elsaMtgTimer); elsaMtgTimer = null; }
+    }
+    if (!ui.elsa.mtgEntries.length) {
+      showToast('Chưa có câu nào trong phiên họp!', 'Anh bấm nút ghi âm hoặc thêm 1 câu tiếng Anh rồi bấm Phân tích nhé.');
+      return;
+    }
+    const report = analyzeMeetingTranscript(ui.elsa.mtgEntries, ui.elsa.mtgElapsedSec || 35);
+    ui.elsa.mtgReport = report;
+    storage.saveMeetingRecord(report);
+    playPassFanfare();
+    showToast(`🎧 Báo cáo cuộc họp hoàn tất (${report.overall}%)`, '+55 XP & +8 💎 đã lưu!');
+    renderMain();
+  });
+
+  document.getElementById('mtg-clear-btn')?.addEventListener('click', () => {
+    ui.elsa.mtgRecording = false;
+    speechEngine.stopListening();
+    if (elsaMtgTimer) { clearInterval(elsaMtgTimer); elsaMtgTimer = null; }
+    ui.elsa.mtgEntries = [];
+    ui.elsa.mtgInterim = '';
+    ui.elsa.mtgElapsedSec = 0;
+    ui.elsa.mtgReport = null;
+    renderMain();
+  });
+
+  // 8. Spoken Grammar Tutor
+  document.getElementById('grammar-next-btn')?.addEventListener('click', () => {
+    ui.elsa.grammarIdx = ((ui.elsa.grammarIdx || 0) + 1) % GRAMMAR_TUTOR_LESSONS.length;
+    ui.elsa.grammarScore = null;
+    renderMain();
+  });
+  document.getElementById('grammar-mic-btn')?.addEventListener('click', () => {
+    const item = GRAMMAR_TUTOR_LESSONS[ui.elsa.grammarIdx || 0];
+    if (!item) return;
+    if (ui.elsa.grammarListening) {
+      speechEngine.stopListening();
+      ui.elsa.grammarListening = false;
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.grammarListening = true;
+    renderMain();
+    speechEngine.startListening({
+      onResult: (transcript, alternatives) => {
+        const res = scorePronunciation(item.correctSentence, transcript, alternatives);
+        ui.elsa.grammarScore = res;
+        ui.elsa.grammarListening = false;
+        if (res.overall >= 72) {
+          storage.markGrammarDone(item.id, res.overall);
+          playPassFanfare();
+          showToast(`📐 Chuẩn ngữ pháp (${res.overall}%)!`, 'Đã hoàn thành nhiệm vụ Luyện ngữ pháp hôm nay.');
+        } else {
+          storage.recordSkillScore('grammar', res.overall);
+        }
+        renderMain();
+      },
+      onError: () => { ui.elsa.grammarListening = false; renderMain(); },
+      onEnd: () => { ui.elsa.grammarListening = false; renderMain(); },
+    });
+  });
+
+  // 9. Study Set Runner
+  document.getElementById('studyset-next-btn')?.addEventListener('click', () => {
+    const setObj = STUDY_SETS.find((s) => s.id === ui.elsa.activeStudySetId) || STUDY_SETS[0];
+    ui.elsa.studySetPhraseIdx = ((ui.elsa.studySetPhraseIdx || 0) + 1) % setObj.phrases.length;
+    ui.elsa.studySetScore = null;
+    renderMain();
+  });
+  document.getElementById('studyset-mic-btn')?.addEventListener('click', () => {
+    const setObj = STUDY_SETS.find((s) => s.id === ui.elsa.activeStudySetId) || STUDY_SETS[0];
+    const phrase = setObj.phrases[ui.elsa.studySetPhraseIdx || 0];
+    if (!phrase) return;
+    if (ui.elsa.studySetListening) {
+      speechEngine.stopListening();
+      ui.elsa.studySetListening = false;
+      renderMain();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.studySetListening = true;
+    renderMain();
+    speechEngine.startListening({
+      onResult: (transcript, alternatives) => {
+        const res = scorePronunciation(phrase.text, transcript, alternatives);
+        ui.elsa.studySetScore = res;
+        ui.elsa.studySetListening = false;
+        storage.recordSkillScore('pronunciation', res.overall);
+        storage.recordActivity({ xp: 20, minutes: 0.8, spokenTurns: 1, score: res.overall, label: `Set ${setObj.id}` });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: () => { ui.elsa.studySetListening = false; renderMain(); },
+      onEnd: () => { ui.elsa.studySetListening = false; renderMain(); },
+    });
+  });
+}
+
 function bindViewSpecificHandlers() {
+  bindElsaSuiteHandlers();
   // 5-Minute Turbo Speaking Sprint handlers
   document.getElementById('turbo-shuffle-btn')?.addEventListener('click', () => {
     speechEngine.stopSpeaking();
@@ -5581,6 +6207,7 @@ function bindViewSpecificHandlers() {
     });
     storage.recordWeakWords(res);
     storage.recordSkillScore('pronunciation', res.overall);
+    storage.completeDailyMission('phoneme', 5, 30);
     renderMain();
 
     const [envelope, audioB64] = await Promise.all([
@@ -6983,6 +7610,228 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  // ==================== ELSA SUITE CLICK DELEGATION ====================
+  if (target.dataset.closeElsaTool) {
+    speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    stopElsaActiveListening();
+    ui.elsa.activeTool = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.openElsaTool) {
+    const toolId = target.dataset.openElsaTool;
+    speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    stopElsaActiveListening();
+    if (toolId === 'voice-coach') {
+      switchTab('pronunciation');
+      return;
+    }
+    ui.elsa.activeTool = toolId;
+    if (toolId === 'dictionary' && !ui.elsa.dictEntry) {
+      lookupDictionaryTerm('schedule', storage.getAllVocab()).then((res) => {
+        ui.elsa.dictEntry = res;
+        renderMain();
+      });
+    }
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (target.dataset.elsaAction) {
+    const act = target.dataset.elsaAction;
+    if (act === 'open-mission-phoneme') {
+      openElsaRoute({ tab: 'pronunciation', drillIdx: 2 });
+      return;
+    }
+    if (act === 'open-mission-roleplay') {
+      openElsaRoute({ tab: 'conversation', mode: 'scenarios' });
+      return;
+    }
+    if (act === 'open-mission-grammar') {
+      openElsaRoute({ tool: 'grammar-tutor', idx: 0 });
+      return;
+    }
+    if (act === 'open-live-class') {
+      openElsaRoute({ tab: 'conversation', mode: 'classroom' });
+      return;
+    }
+    if (act === 'open-listening') {
+      openElsaRoute({ tab: 'conversation', mode: 'listening' });
+      return;
+    }
+    if (act === 'open-scenarios') {
+      openElsaRoute({ tab: 'conversation', mode: 'scenarios' });
+      return;
+    }
+    if (act === 'open-vocab') {
+      ui.elsa.learnSubMode = 'vocab';
+      switchTab('learn');
+      return;
+    }
+    if (act === 'surprise-roleplay') {
+      const pool = CONVERSATION_SCENARIOS.filter((s) => s && s.id);
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (pick) {
+        ui.elsa.activeTool = null;
+        ui.tab = 'conversation';
+        ui.convSubMode = 'scenarios';
+        startScenario(pick.id);
+        showToast('🎁 Tình huống bất ngờ!', `Đang mở "${pick.title}" — Anh sẵn sàng nói nhé!`);
+      }
+      return;
+    }
+    if (act === 'toggle-custom-roleplay') {
+      ui.elsa.customRoleplayOpen = !ui.elsa.customRoleplayOpen;
+      renderMain();
+      return;
+    }
+  }
+
+  if (target.dataset.startCustomRp) {
+    const rpId = target.dataset.startCustomRp;
+    const saved = (storage.getState().elsa?.customRoleplays || []).find((r) => r.id === rpId);
+    if (saved) {
+      registerCustomRoleplayScenario(saved);
+      ui.elsa.activeTool = null;
+      ui.tab = 'conversation';
+      ui.convSubMode = 'scenarios';
+      startScenario(saved.id);
+    }
+    return;
+  }
+
+  if (target.dataset.learnSub) {
+    ui.elsa.learnSubMode = target.dataset.learnSub;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.selectChapter !== undefined) {
+    ui.elsa.activeChapterIdx = Number(target.dataset.selectChapter) || 0;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.startChapterLesson) {
+    const lessonId = target.dataset.startChapterLesson;
+    for (const ch of CHAPTER_ROADMAP) {
+      const found = ch.lessons.find((l) => l.id === lessonId);
+      if (found) {
+        storage.markChapterLessonDone(found.id);
+        openElsaRoute(found.route);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (target.dataset.tutorFilter) {
+    ui.elsa.tutorFilter = target.dataset.tutorFilter;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.exploreSeg) {
+    ui.elsa.exploreSeg = target.dataset.exploreSeg;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.bookmarkSet) {
+    e.stopPropagation();
+    const added = storage.toggleBookmarkSet(target.dataset.bookmarkSet);
+    showToast(added ? '★ Đã lưu bộ học tập!' : '☆ Đã bỏ lưu bộ học tập');
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.openStudySet) {
+    ui.elsa.activeStudySetId = target.dataset.openStudySet;
+    ui.elsa.studySetPhraseIdx = 0;
+    ui.elsa.studySetScore = null;
+    ui.elsa.activeTool = 'study-set';
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (target.dataset.openCourse) {
+    const course = FEATURED_COURSES.find((c) => c.id === target.dataset.openCourse);
+    if (course) openElsaRoute(course.route);
+    return;
+  }
+
+  if (target.dataset.exploreTopic) {
+    const topic = EXPLORE_TOPICS.find((t) => t.id === target.dataset.exploreTopic);
+    if (topic) openElsaRoute(topic.route);
+    return;
+  }
+
+  if (target.dataset.progressSub) {
+    ui.elsa.progressSub = target.dataset.progressSub;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.saPrompt !== undefined) {
+    ui.elsa.saPromptIdx = Number(target.dataset.saPrompt) || 0;
+    ui.elsa.saResult = null;
+    ui.elsa.saTranscript = '';
+    ui.elsa.saElapsedSec = 0;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.videoIdx !== undefined) {
+    ui.elsa.videoIdx = Number(target.dataset.videoIdx) || 0;
+    ui.elsa.videoScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.speakClip) {
+    const clip = SHORT_VIDEO_CLIPS.find((c) => c.id === target.dataset.speakClip);
+    if (clip) {
+      speechEngine.stopSpeaking();
+      speechEngine.speak(`${clip.setupLine} ... ${clip.targetPhrase}`, { rate: 0.94 });
+    }
+    return;
+  }
+
+  if (target.dataset.shadowIdx !== undefined) {
+    ui.elsa.shadowIdx = Number(target.dataset.shadowIdx) || 0;
+    ui.elsa.shadowScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.shadowSpeed !== undefined) {
+    ui.elsa.shadowSpeed = Number(target.dataset.shadowSpeed) || 1.0;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.grammarIdx !== undefined) {
+    ui.elsa.grammarIdx = Number(target.dataset.grammarIdx) || 0;
+    ui.elsa.grammarScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.speakText) {
+    speechEngine.speak(target.dataset.speakText, { rate: 0.94 });
+    return;
+  }
+
+  if (target.dataset.speakSlow) {
+    speechEngine.speak(target.dataset.speakSlow, { rate: 0.78 });
+    return;
+  }
+
   // Daily 8:00 AM Upgrades Hub selectors
   if (target.dataset.selectUpgrade) {
     stopDriveRadio();
@@ -8008,6 +8857,14 @@ function init() {
     });
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
+
+  // Hydrate user-created custom roleplays into scenario pool
+  (storage.getState().elsa?.customRoleplays || []).forEach((rp) => registerCustomRoleplayScenario(rp));
+
+  // Close ELSA Journey Modal on backdrop click
+  document.getElementById('journey-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'journey-modal') closeJourneyModal();
+  });
 
   renderMain();
 }
