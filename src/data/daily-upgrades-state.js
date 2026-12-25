@@ -4,9 +4,9 @@
 export const AUTO_UPGRADE_STATE = {
   launchDateVN: '2026-12-23', // Ngày bắt đầu chuỗi tự tiến hóa 30 ngày
   releaseHourVN: 8, // 08:00 sáng giờ Việt Nam (UTC+7)
-  publishedDay: 2, // GitHub Actions tự tăng 0 -> 1 -> 2 -> ... -> 30 mỗi 08:00 sáng
+  publishedDay: 3, // GitHub Actions tự tăng 0 -> 1 -> 2 -> ... -> 30 mỗi 08:00 sáng
   totalScheduledDays: 30,
-  lastAutoUpdateISO: '2026-12-25T10:59:42.864+07:00',
+  lastAutoUpdateISO: '2026-12-25T14:21:32.195+07:00',
 };
 
 export const EVOLUTION_PHASES = [
