@@ -3553,59 +3553,12 @@ function bindZhElsaHandlers() {
     ui.elsa.saTranscript = saInput.value;
   });
 
-  document.getElementById('zh-sa-mic-btn')?.addEventListener('click', () => {
-    if (ui.elsa.saListening) {
-      zhSpeechEngine.stopListening();
-      if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
-      ui.elsa.saListening = false;
-      renderMain();
-      return;
-    }
-    zhSpeechEngine.stopSpeaking();
-    ui.elsa.saListening = true;
-    ui.elsa.saStartTs = Date.now();
-    ui.elsa.saElapsedSec = 0;
-    if (zhSaTimer) clearInterval(zhSaTimer);
-    zhSaTimer = setInterval(() => {
-      ui.elsa.saElapsedSec = Math.round((Date.now() - ui.elsa.saStartTs) / 1000);
-      const cap = document.querySelector('.elsa-mic-caption');
-      if (cap && ui.elsa.saListening) {
-        const m = String(Math.floor(ui.elsa.saElapsedSec / 60)).padStart(2, '0');
-        const s = String(ui.elsa.saElapsedSec % 60).padStart(2, '0');
-        cap.textContent = `🔴 Đang ghi âm (${m}:${s}) — Bấm lần nữa để dừng`;
-      }
-    }, 1000);
-    renderMain();
-    zhSpeechEngine.startListening({
-      fastMode: true,
-      onInterim: (txt) => {
-        const box = document.getElementById('zh-sa-transcript-input');
-        if (box) box.value = [ui.elsa.saTranscript, txt].filter(Boolean).join(' ').trim();
-      },
-      onResult: (r) => {
-        if (r?.transcript) {
-          ui.elsa.saTranscript = [ui.elsa.saTranscript, r.transcript].filter(Boolean).join(' ').trim();
-        }
-        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
-        ui.elsa.saListening = false;
-        renderMain();
-      },
-      onError: (msg) => {
-        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
-        ui.elsa.saListening = false;
-        showToast('Thông báo Micro', msg);
-        renderMain();
-      },
-      onEnd: () => {
-        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
-        ui.elsa.saListening = false;
-        renderMain();
-      },
-    });
-  });
-
-  document.getElementById('zh-sa-analyze-btn')?.addEventListener('click', () => {
-    const txt = (document.getElementById('zh-sa-transcript-input')?.value || ui.elsa.saTranscript || '').trim();
+  const runZhSaAnalyze = (overrideText = null) => {
+    const txt = (
+      overrideText !== null
+        ? overrideText
+        : document.getElementById('zh-sa-transcript-input')?.value || ui.elsa.saTranscript || ''
+    ).trim();
     if (!txt) {
       showToast('Chưa có câu tiếng Trung để chấm!', 'Chị bấm Mic nói 15–30 giây hoặc gõ chữ Hán vào ô nhé.');
       return;
@@ -3618,7 +3571,92 @@ function bindZhElsaHandlers() {
     playPassFanfare();
     showToast(`🧠 Đã chấm 5 trục: ${report.overall}% · ${report.hsk}`, '+45 XP & +6 💎 đã cập nhật vào Tiến độ!');
     renderMain();
+  };
+
+  document.getElementById('zh-sa-mic-btn')?.addEventListener('click', () => {
+    if (ui.elsa.saListening) {
+      if (ui.elsa.saStopping) {
+        ui.elsa.saStopping = false;
+        ui.elsa.saListening = false;
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        zhSpeechEngine.stopListening({ abort: true });
+        renderMain();
+        return;
+      }
+      ui.elsa.saStopping = true;
+      const cap = document.querySelector('.elsa-mic-caption');
+      if (cap) cap.textContent = '⚡ Đang nhận diện & chấm 5 trục...';
+      if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+      zhSpeechEngine.stopListening();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.saListening = true;
+    ui.elsa.saStopping = false;
+    ui.elsa.saStartTs = Date.now();
+    ui.elsa.saElapsedSec = 0;
+    const baseText = (document.getElementById('zh-sa-transcript-input')?.value || ui.elsa.saTranscript || '').trim();
+    ui.elsa.saTranscript = baseText;
+
+    // Khởi động Micro ĐỒNG BỘ trước khi renderMain() để iOS Safari không mất user gesture!
+    const started = zhSpeechEngine.startListening({
+      fastMode: true,
+      silenceMs: 2400,
+      onInterim: (txt) => {
+        const merged = [baseText, txt].filter(Boolean).join(' ').trim();
+        const box = document.getElementById('zh-sa-transcript-input');
+        if (box) box.value = merged;
+        const cap = document.querySelector('.elsa-mic-caption');
+        if (cap) cap.textContent = `🎙 Đang nghe: "${txt.slice(-34)}"`;
+      },
+      onResult: (r) => {
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        ui.elsa.saListening = false;
+        ui.elsa.saStopping = false;
+        const spoken = String(r?.transcript || '').trim();
+        if (spoken) {
+          const merged = [baseText, spoken].filter(Boolean).join(' ').trim();
+          ui.elsa.saTranscript = merged;
+          runZhSaAnalyze(merged);
+          return;
+        }
+        renderMain();
+      },
+      onError: (msg) => {
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        ui.elsa.saListening = false;
+        ui.elsa.saStopping = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+      onEnd: () => {
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        const wasListening = ui.elsa.saListening || ui.elsa.saStopping;
+        ui.elsa.saListening = false;
+        ui.elsa.saStopping = false;
+        if (wasListening) renderMain();
+      },
+    });
+
+    if (!started) {
+      ui.elsa.saListening = false;
+      return;
+    }
+
+    if (zhSaTimer) clearInterval(zhSaTimer);
+    zhSaTimer = setInterval(() => {
+      ui.elsa.saElapsedSec = Math.round((Date.now() - ui.elsa.saStartTs) / 1000);
+      const cap = document.querySelector('.elsa-mic-caption');
+      if (cap && ui.elsa.saListening && !ui.elsa.saStopping) {
+        const m = String(Math.floor(ui.elsa.saElapsedSec / 60)).padStart(2, '0');
+        const s = String(ui.elsa.saElapsedSec % 60).padStart(2, '0');
+        cap.textContent = `🔴 Đang ghi âm (${m}:${s}) — Bấm lần nữa để chấm ngay`;
+      }
+    }, 1000);
+    renderMain();
   });
+
+  document.getElementById('zh-sa-analyze-btn')?.addEventListener('click', () => runZhSaAnalyze());
 
   // 2. Từ điển Phát âm Hán – Việt
   const runZhDict = (override = null) => {
@@ -3650,9 +3688,9 @@ function bindZhElsaHandlers() {
     }
     zhSpeechEngine.stopSpeaking();
     ui.elsa.dictListening = true;
-    renderMain();
-    zhSpeechEngine.startListening({
+    const started = zhSpeechEngine.startListening({
       fastMode: true,
+      silenceMs: 1100,
       onResult: (r) => {
         const res = scoreMandarinSpeech(entry.hanzi, r.alternatives, entry.pinyin || '');
         ui.elsa.dictScore = res;
@@ -3663,8 +3701,10 @@ function bindZhElsaHandlers() {
         renderMain();
       },
       onError: (msg) => { ui.elsa.dictListening = false; showToast('Thông báo Micro', msg); renderMain(); },
-      onEnd: () => { ui.elsa.dictListening = false; renderMain(); },
+      onEnd: () => { if (ui.elsa.dictListening) { ui.elsa.dictListening = false; renderMain(); } },
     });
+    if (!started) ui.elsa.dictListening = false;
+    renderMain();
   });
 
   // 3. Video Ngắn (Short Videos)
@@ -3677,9 +3717,9 @@ function bindZhElsaHandlers() {
     }
     zhSpeechEngine.stopSpeaking();
     ui.elsa.videoListening = true;
-    renderMain();
-    zhSpeechEngine.startListening({
+    const started = zhSpeechEngine.startListening({
       fastMode: true,
+      silenceMs: 1300,
       onResult: (r) => {
         const res = scoreMandarinSpeech(clip.targetPhrase, r.alternatives, clip.pinyin || '');
         ui.elsa.videoScore = res;
@@ -3690,8 +3730,10 @@ function bindZhElsaHandlers() {
         renderMain();
       },
       onError: (msg) => { ui.elsa.videoListening = false; showToast('Thông báo Micro', msg); renderMain(); },
-      onEnd: () => { ui.elsa.videoListening = false; renderMain(); },
+      onEnd: () => { if (ui.elsa.videoListening) { ui.elsa.videoListening = false; renderMain(); } },
     });
+    if (!started) ui.elsa.videoListening = false;
+    renderMain();
   });
 
   // 4. Shadowing Nhại giọng Bắc Kinh
@@ -3713,9 +3755,9 @@ function bindZhElsaHandlers() {
     }
     zhSpeechEngine.stopSpeaking();
     ui.elsa.shadowListening = true;
-    renderMain();
-    zhSpeechEngine.startListening({
+    const started = zhSpeechEngine.startListening({
       fastMode: true,
+      silenceMs: 1400,
       onResult: (r) => {
         const res = scoreMandarinSpeech(item.text, r.alternatives, item.pinyin || '');
         ui.elsa.shadowScore = res;
@@ -3727,8 +3769,10 @@ function bindZhElsaHandlers() {
         renderMain();
       },
       onError: (msg) => { ui.elsa.shadowListening = false; showToast('Thông báo Micro', msg); renderMain(); },
-      onEnd: () => { ui.elsa.shadowListening = false; renderMain(); },
+      onEnd: () => { if (ui.elsa.shadowListening) { ui.elsa.shadowListening = false; renderMain(); } },
     });
+    if (!started) ui.elsa.shadowListening = false;
+    renderMain();
   });
 
   // 5. Ghi âm hội thoại & phân tích
@@ -3736,6 +3780,7 @@ function bindZhElsaHandlers() {
     if (!ui.elsa.mtgRecording) return;
     zhSpeechEngine.startListening({
       fastMode: true,
+      silenceMs: 1800,
       onInterim: (txt) => {
         ui.elsa.mtgInterim = txt;
         const log = document.querySelector('.elsa-meeting-log');
@@ -3781,12 +3826,12 @@ function bindZhElsaHandlers() {
       ui.elsa.mtgRecording = false;
       zhSpeechEngine.stopListening();
       if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
-      renderMain();
       return;
     }
     zhSpeechEngine.stopSpeaking();
     ui.elsa.mtgRecording = true;
     ui.elsa.mtgStartTs = Date.now() - (ui.elsa.mtgElapsedSec || 0) * 1000;
+    startZhMtgSegment();
     if (zhMtgTimer) clearInterval(zhMtgTimer);
     zhMtgTimer = setInterval(() => {
       ui.elsa.mtgElapsedSec = Math.round((Date.now() - ui.elsa.mtgStartTs) / 1000);
@@ -3798,7 +3843,6 @@ function bindZhElsaHandlers() {
       }
     }, 1000);
     renderMain();
-    startZhMtgSegment();
   });
 
   document.getElementById('zh-mtg-add-line-btn')?.addEventListener('click', () => {
@@ -3857,9 +3901,9 @@ function bindZhElsaHandlers() {
     }
     zhSpeechEngine.stopSpeaking();
     ui.elsa.grammarListening = true;
-    renderMain();
-    zhSpeechEngine.startListening({
+    const started = zhSpeechEngine.startListening({
       fastMode: true,
+      silenceMs: 1350,
       onResult: (r) => {
         const res = scoreMandarinSpeech(item.correctSentence, r.alternatives, item.pinyin || '');
         ui.elsa.grammarScore = res;
@@ -3874,8 +3918,10 @@ function bindZhElsaHandlers() {
         renderMain();
       },
       onError: (msg) => { ui.elsa.grammarListening = false; showToast('Thông báo Micro', msg); renderMain(); },
-      onEnd: () => { ui.elsa.grammarListening = false; renderMain(); },
+      onEnd: () => { if (ui.elsa.grammarListening) { ui.elsa.grammarListening = false; renderMain(); } },
     });
+    if (!started) ui.elsa.grammarListening = false;
+    renderMain();
   });
 
   // 7. Study Set Runner
@@ -3896,9 +3942,9 @@ function bindZhElsaHandlers() {
     }
     zhSpeechEngine.stopSpeaking();
     ui.elsa.studySetListening = true;
-    renderMain();
-    zhSpeechEngine.startListening({
+    const started = zhSpeechEngine.startListening({
       fastMode: true,
+      silenceMs: 1300,
       onResult: (r) => {
         const res = scoreMandarinSpeech(phrase.text, r.alternatives, phrase.pinyin || '');
         ui.elsa.studySetScore = res;
@@ -3909,8 +3955,10 @@ function bindZhElsaHandlers() {
         renderMain();
       },
       onError: (msg) => { ui.elsa.studySetListening = false; showToast('Thông báo Micro', msg); renderMain(); },
-      onEnd: () => { ui.elsa.studySetListening = false; renderMain(); },
+      onEnd: () => { if (ui.elsa.studySetListening) { ui.elsa.studySetListening = false; renderMain(); } },
     });
+    if (!started) ui.elsa.studySetListening = false;
+    renderMain();
   });
 }
 

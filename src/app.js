@@ -5518,57 +5518,12 @@ function bindElsaSuiteHandlers() {
     ui.elsa.saTranscript = saInput.value;
   });
 
-  document.getElementById('sa-mic-btn')?.addEventListener('click', () => {
-    if (ui.elsa.saListening) {
-      speechEngine.stopListening();
-      if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
-      ui.elsa.saListening = false;
-      renderMain();
-      return;
-    }
-    speechEngine.stopSpeaking();
-    ui.elsa.saListening = true;
-    ui.elsa.saStartTs = Date.now();
-    ui.elsa.saElapsedSec = 0;
-    if (elsaSaTimer) clearInterval(elsaSaTimer);
-    elsaSaTimer = setInterval(() => {
-      ui.elsa.saElapsedSec = Math.round((Date.now() - ui.elsa.saStartTs) / 1000);
-      const cap = document.querySelector('.elsa-mic-caption');
-      if (cap && ui.elsa.saListening) {
-        const m = String(Math.floor(ui.elsa.saElapsedSec / 60)).padStart(2, '0');
-        const s = String(ui.elsa.saElapsedSec % 60).padStart(2, '0');
-        cap.textContent = `🔴 Đang ghi âm (${m}:${s}) — Bấm lần nữa để dừng`;
-      }
-    }, 1000);
-    renderMain();
-    speechEngine.startListening({
-      onInterim: (txt) => {
-        const box = document.getElementById('sa-transcript-input');
-        if (box) box.value = [ui.elsa.saTranscript, txt].filter(Boolean).join(' ').trim();
-      },
-      onResult: (transcript) => {
-        if (transcript) {
-          ui.elsa.saTranscript = [ui.elsa.saTranscript, transcript].filter(Boolean).join(' ').trim();
-        }
-        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
-        ui.elsa.saListening = false;
-        renderMain();
-      },
-      onError: () => {
-        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
-        ui.elsa.saListening = false;
-        renderMain();
-      },
-      onEnd: () => {
-        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
-        ui.elsa.saListening = false;
-        renderMain();
-      },
-    });
-  });
-
-  document.getElementById('sa-analyze-btn')?.addEventListener('click', () => {
-    const txt = (document.getElementById('sa-transcript-input')?.value || ui.elsa.saTranscript || '').trim();
+  const runEnSaAnalyze = (overrideText = null) => {
+    const txt = (
+      overrideText !== null
+        ? overrideText
+        : document.getElementById('sa-transcript-input')?.value || ui.elsa.saTranscript || ''
+    ).trim();
     if (!txt) {
       showToast('Chưa có nội dung để phân tích!', 'Anh bấm Mic nói 15–30 giây hoặc gõ câu tiếng Anh vào ô nhé.');
       return;
@@ -5581,7 +5536,90 @@ function bindElsaSuiteHandlers() {
     playPassFanfare();
     showToast(`🧠 Đã chấm 5 trục: ${report.overall}% · CEFR ${report.cefr}`, '+45 XP & +6 💎 đã cập nhật vào biểu đồ Tiến độ!');
     renderMain();
+  };
+
+  document.getElementById('sa-mic-btn')?.addEventListener('click', () => {
+    if (ui.elsa.saListening) {
+      if (ui.elsa.saStopping) {
+        ui.elsa.saStopping = false;
+        ui.elsa.saListening = false;
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        speechEngine.stopListening({ abort: true });
+        renderMain();
+        return;
+      }
+      ui.elsa.saStopping = true;
+      const cap = document.querySelector('.elsa-mic-caption');
+      if (cap) cap.textContent = '⚡ Đang nhận diện & chấm 5 trục...';
+      if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+      speechEngine.stopListening();
+      return;
+    }
+    speechEngine.stopSpeaking();
+    ui.elsa.saListening = true;
+    ui.elsa.saStopping = false;
+    ui.elsa.saStartTs = Date.now();
+    ui.elsa.saElapsedSec = 0;
+    const baseText = (document.getElementById('sa-transcript-input')?.value || ui.elsa.saTranscript || '').trim();
+    ui.elsa.saTranscript = baseText;
+
+    const started = speechEngine.startListening({
+      fastMode: true,
+      onInterim: (txt) => {
+        const merged = [baseText, txt].filter(Boolean).join(' ').trim();
+        const box = document.getElementById('sa-transcript-input');
+        if (box) box.value = merged;
+        const cap = document.querySelector('.elsa-mic-caption');
+        if (cap) cap.textContent = `🎙 Đang nghe: "${txt.slice(-38)}"`;
+      },
+      onResult: (payload) => {
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        ui.elsa.saListening = false;
+        ui.elsa.saStopping = false;
+        const spoken = (typeof payload === 'string' ? payload : payload?.transcript || '').trim();
+        if (spoken) {
+          const merged = [baseText, spoken].filter(Boolean).join(' ').trim();
+          ui.elsa.saTranscript = merged;
+          runEnSaAnalyze(merged);
+          return;
+        }
+        renderMain();
+      },
+      onError: (msg) => {
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        ui.elsa.saListening = false;
+        ui.elsa.saStopping = false;
+        if (msg) showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+      onEnd: () => {
+        if (elsaSaTimer) { clearInterval(elsaSaTimer); elsaSaTimer = null; }
+        const was = ui.elsa.saListening || ui.elsa.saStopping;
+        ui.elsa.saListening = false;
+        ui.elsa.saStopping = false;
+        if (was) renderMain();
+      },
+    });
+
+    if (!started) {
+      ui.elsa.saListening = false;
+      return;
+    }
+
+    if (elsaSaTimer) clearInterval(elsaSaTimer);
+    elsaSaTimer = setInterval(() => {
+      ui.elsa.saElapsedSec = Math.round((Date.now() - ui.elsa.saStartTs) / 1000);
+      const cap = document.querySelector('.elsa-mic-caption');
+      if (cap && ui.elsa.saListening && !ui.elsa.saStopping) {
+        const m = String(Math.floor(ui.elsa.saElapsedSec / 60)).padStart(2, '0');
+        const s = String(ui.elsa.saElapsedSec % 60).padStart(2, '0');
+        cap.textContent = `🔴 Đang ghi âm (${m}:${s}) — Bấm lần nữa để chấm ngay`;
+      }
+    }, 1000);
+    renderMain();
   });
+
+  document.getElementById('sa-analyze-btn')?.addEventListener('click', () => runEnSaAnalyze());
 
   // 4. Interactive Speaking Dictionary
   const runDictSearch = async (termOverride = null) => {
