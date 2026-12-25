@@ -5234,6 +5234,8 @@ function syncSpeechEngineFromStorage() {
       apiKey: p.aiTtsApiKey || '',
       geminiApiKey: p.geminiApiKey || '',
       geminiVoice: p.geminiTtsVoice || 'Sulafat',
+      elevenLabsApiKey: p.elevenLabsApiKey || '',
+      elevenLabsVoice: p.elevenLabsVoice || 'nPczCjzI2devNBz1zQrb',
     },
   });
 }
@@ -5257,17 +5259,24 @@ function openVoiceStudioModal() {
   const auditionSample = async () => {
     syncSpeechEngineFromStorage();
     const prov = storage.getState().profile?.aiTtsProvider || 'browser';
-    if (prov === 'gemini' || prov === 'openai') {
+    if (prov === 'gemini' || prov === 'openai' || prov === 'elevenlabs') {
       speechEngine.lastAiTtsStatus = null;
-      showToast('⏳ Đang tải giọng AI Studio...', prov === 'gemini' ? `Gemini 2.5 · ${speechEngine.aiTtsConfig.geminiVoice}` : `OpenAI HD · ${speechEngine.aiTtsConfig.voice}`);
+      const provLabel =
+        prov === 'gemini'
+          ? `Gemini 2.5 · ${speechEngine.aiTtsConfig.geminiVoice}`
+          : prov === 'elevenlabs'
+            ? 'ElevenLabs Studio'
+            : `OpenAI HD · ${speechEngine.aiTtsConfig.voice}`;
+      showToast('⏳ Đang tải giọng AI Studio...', provLabel);
     }
-    await speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
+    await speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.", { forceRetry: true });
     const stTts = speechEngine.lastAiTtsStatus;
-    if ((prov === 'gemini' || prov === 'openai') && stTts) {
+    if ((prov === 'gemini' || prov === 'openai' || prov === 'elevenlabs') && stTts) {
+      const name = prov === 'gemini' ? 'Gemini Studio' : prov === 'elevenlabs' ? 'ElevenLabs Studio' : 'OpenAI HD';
       if (stTts.ok) {
-        showToast(`✅ Đang phát giọng ${prov === 'gemini' ? 'Gemini Studio' : 'OpenAI HD'} (${stTts.voice})!`, 'Đã mở khóa âm thanh iOS thành công.');
+        showToast(`✅ Đang phát giọng ${name} (${stTts.voice})!`, 'Đã mở khóa âm thanh iOS thành công.');
       } else {
-        showToast(`⚠️ ${prov === 'gemini' ? 'Gemini' : 'OpenAI'} TTS chưa phát được`, `${stTts.error || 'Lỗi API'} → Đang tạm dùng giọng thiết bị.`);
+        showToast(`⚠️ ${name} chưa phát được`, `${stTts.error || 'Lỗi API'} → Đang tạm dùng giọng thiết bị.`);
       }
     }
   };
@@ -5330,10 +5339,13 @@ function openVoiceStudioModal() {
   const saveKeysFromModal = () => {
     const gemKeyEl = document.getElementById('vs-gemini-key');
     const oaiKeyEl = document.getElementById('vs-oai-key');
+    const elKeyEl = document.getElementById('vs-el-key');
     const patch = {};
     if (gemKeyEl) patch.geminiApiKey = gemKeyEl.value.trim();
     if (oaiKeyEl) patch.aiTtsApiKey = oaiKeyEl.value.trim();
+    if (elKeyEl) patch.elevenLabsApiKey = elKeyEl.value.trim();
     if (Object.keys(patch).length) storage.updateProfile(patch);
+    speechEngine._geminiCooldownUntil = 0;
     syncSpeechEngineFromStorage();
     syncShellMeta();
   };
@@ -5346,6 +5358,12 @@ function openVoiceStudioModal() {
 
   document.getElementById('vs-oai-voice')?.addEventListener('change', (e) => {
     storage.updateProfile({ aiTtsVoice: e.target.value });
+    saveKeysFromModal();
+    auditionSample();
+  });
+
+  document.getElementById('vs-el-voice')?.addEventListener('change', (e) => {
+    storage.updateProfile({ elevenLabsVoice: e.target.value });
     saveKeysFromModal();
     auditionSample();
   });

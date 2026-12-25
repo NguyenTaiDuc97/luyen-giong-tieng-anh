@@ -14,7 +14,7 @@ import {
   STUDY_SETS,
   computeCEFRJourney,
 } from '../data/elsa-suite-data.js';
-import { GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
+import { ELEVENLABS_TTS_VOICES, GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
 import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrades-state.js';
 
 const STUDIO_MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
@@ -258,10 +258,21 @@ export function renderVoiceStudioModalHtml({ state, voices = [], activeVoice = n
         <label class="elsa-field-lbl" for="vs-provider">Nguồn giọng đọc AI</label>
         <select id="vs-provider" class="elsa-dark-input">
           <option value="browser" ${provider === 'browser' ? 'selected' : ''}>Miễn phí — Giọng thiết bị (đã tinh chỉnh trầm ấm)</option>
-          <option value="gemini" ${provider === 'gemini' ? 'selected' : ''}>★ Gemini 2.5 Studio Audio (Như người thật — dùng key Gemini)</option>
+          <option value="elevenlabs" ${provider === 'elevenlabs' ? 'selected' : ''}>★ ElevenLabs Studio (Miễn phí 10.000 chữ/tháng — Siêu trầm ấm!)</option>
+          <option value="gemini" ${provider === 'gemini' ? 'selected' : ''}>★ Gemini 2.5 Studio Audio (Cần key có Billing / Quota)</option>
           <option value="openai" ${provider === 'openai' ? 'selected' : ''}>★ OpenAI HD (tts-1-hd — Siêu trầm ấm)</option>
         </select>
       </div>
+
+      ${provider === 'elevenlabs' ? `
+        <div class="elsa-voice-field">
+          <label class="elsa-field-lbl" for="vs-el-voice">Nhân vật ElevenLabs Studio</label>
+          <select id="vs-el-voice" class="elsa-dark-input">
+            ${ELEVENLABS_TTS_VOICES.map((ev) => `<option value="${ev.id}" ${(p.elevenLabsVoice || ELEVENLABS_TTS_VOICES[0].id) === ev.id ? 'selected' : ''}>${esc(ev.label)}</option>`).join('')}
+          </select>
+          <input type="password" id="vs-el-key" class="elsa-dark-input" style="margin-top:6px" placeholder="Dán ElevenLabs API Key (sk_...)" value="${esc(p.elevenLabsApiKey || '')}" />
+        </div>
+      ` : ''}
 
       ${provider === 'gemini' ? `
         <div class="elsa-voice-field">
