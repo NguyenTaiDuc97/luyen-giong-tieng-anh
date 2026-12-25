@@ -3491,9 +3491,22 @@ function openZhVoiceStudioModal() {
       updateChromeStats();
     };
 
-    document.getElementById('zvs-audition-btn')?.addEventListener('click', () => {
+    document.getElementById('zvs-audition-btn')?.addEventListener('click', async () => {
       saveStudioFields();
-      zhSpeechEngine.speak('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。');
+      const prov = zhStorage.getState().profile?.aiTtsProvider || 'browser';
+      if (prov === 'gemini' || prov === 'openai') {
+        zhSpeechEngine.lastAiTtsStatus = null;
+        showToast('⏳ Đang tải giọng AI Tiếng Trung...', prov === 'gemini' ? `Gemini 2.5 · ${zhSpeechEngine.geminiVoice}` : `OpenAI HD · ${zhSpeechEngine.openaiVoice}`);
+      }
+      await zhSpeechEngine.speak('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。');
+      const stTts = zhSpeechEngine.lastAiTtsStatus;
+      if ((prov === 'gemini' || prov === 'openai') && stTts) {
+        if (stTts.ok) {
+          showToast(`✅ Đang phát giọng ${prov === 'gemini' ? 'Gemini Studio' : 'OpenAI HD'} (${stTts.voice})!`, 'Âm thanh iOS đã mở khóa thành công.');
+        } else {
+          showToast(`⚠️ ${prov === 'gemini' ? 'Gemini' : 'OpenAI'} TTS chưa phát được`, `${stTts.error || 'Lỗi API'} → Đang tạm dùng giọng thiết bị.`);
+        }
+      }
     });
 
     document.getElementById('zvs-save-btn')?.addEventListener('click', () => {

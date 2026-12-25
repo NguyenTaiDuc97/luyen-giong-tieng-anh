@@ -285,6 +285,14 @@ class ChineseSpeechEngine {
       }
       this.currentAudioEl = null;
     }
+    if (this.currentBufferSource) {
+      try {
+        this.currentBufferSource.onended = null;
+        this.currentBufferSource.stop();
+        this.currentBufferSource.disconnect();
+      } catch {}
+      this.currentBufferSource = null;
+    }
     if ('speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -296,17 +304,105 @@ class ChineseSpeechEngine {
     this.emit();
   }
 
-  async speakWithOpenAI(text, speed = 1.0) {
-    const key = `${this.openaiVoice}|${speed.toFixed(2)}|${text}`;
-    let blobUrl = this.ttsCache.get(key);
+  _ensureUnlockedAudioContext() {
+    if (typeof window === 'undefined') return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      if (!this.playbackAudioCtx || this.playbackAudioCtx.state === 'closed') {
+        this.playbackAudioCtx = new Ctx();
+      }
+      const ctx = this.playbackAudioCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (!this._audioCtxUnlocked) {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+        this._audioCtxUnlocked = true;
+      }
+      return ctx;
+    } catch {
+      return null;
+    }
+  }
 
-    if (!blobUrl) {
+  _bindGlobalAudioUnlock() {
+    if (typeof window === 'undefined' || this._globalAudioUnlockBound) return;
+    this._globalAudioUnlockBound = true;
+    const unlock = () => this._ensureUnlockedAudioContext();
+    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('pointerdown', unlock, { passive: true });
+  }
+
+  async _playStudioPayloadZh(payload) {
+    if (!payload) return false;
+    const ctx = this._ensureUnlockedAudioContext();
+    if (!ctx) return false;
+    try {
+      if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+      let audioBuffer = null;
+      if (payload.type === 'pcm16') {
+        const bin = atob(payload.base64);
+        const sampleCount = Math.floor(bin.length / 2);
+        audioBuffer = ctx.createBuffer(1, sampleCount, payload.sampleRate || 24000);
+        const ch = audioBuffer.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          const lo = bin.charCodeAt(i * 2);
+          const hi = bin.charCodeAt(i * 2 + 1);
+          let val = (hi << 8) | lo;
+          if (val >= 0x8000) val -= 0x10000;
+          ch[i] = val / 32768;
+        }
+      } else {
+        audioBuffer = await ctx.decodeAudioData(payload.buffer.slice(0));
+      }
+      return await new Promise((resolve) => {
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuffer;
+        const lowWarm = ctx.createBiquadFilter();
+        lowWarm.type = 'lowshelf';
+        lowWarm.frequency.value = 210;
+        lowWarm.gain.value = 2.2;
+        const hiSmooth = ctx.createBiquadFilter();
+        hiSmooth.type = 'highshelf';
+        hiSmooth.frequency.value = 4600;
+        hiSmooth.gain.value = -1.8;
+        src.connect(lowWarm);
+        lowWarm.connect(hiSmooth);
+        hiSmooth.connect(ctx.destination);
+
+        this.currentBufferSource = src;
+        this.isSpeaking = true;
+        this.emit();
+        src.onended = () => {
+          if (this.currentBufferSource === src) this.currentBufferSource = null;
+          this.isSpeaking = false;
+          this.emit();
+          resolve(true);
+        };
+        src.start(0);
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async speakWithOpenAI(text, speed = 1.0) {
+    const key = `oai-buf|${this.openaiVoice}|${speed.toFixed(2)}|${text}`;
+    let payload = this.ttsCache.get(key);
+
+    if (!payload) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 14000);
       const res = await fetch('https://api.openai.com/v1/audio/speech', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.openaiApiKey}`,
           'Content-Type': 'application/json',
         },
+        signal: ctrl.signal,
         body: JSON.stringify({
           model: 'tts-1-hd',
           voice: this.openaiVoice || 'sage',
@@ -314,41 +410,29 @@ class ChineseSpeechEngine {
           speed: Math.min(1.2, Math.max(0.7, speed)),
         }),
       });
-      if (!res.ok) throw new Error('OpenAI TTS thất bại');
-      const blob = await res.blob();
-      blobUrl = URL.createObjectURL(blob);
-      this.ttsCache.set(key, blobUrl);
+      clearTimeout(timer);
+      if (!res.ok) {
+        this.lastAiTtsStatus = { ok: false, provider: 'openai', voice: this.openaiVoice, error: `HTTP ${res.status}` };
+        throw new Error(`OpenAI TTS lỗi HTTP ${res.status}`);
+      }
+      const buffer = await res.arrayBuffer();
+      payload = { type: 'encoded', buffer, mimeType: 'audio/mpeg' };
+      this.ttsCache.set(key, payload);
     }
-
-    return new Promise((resolve) => {
-      const audio = new Audio(blobUrl);
-      this.currentAudioEl = audio;
-      this.isSpeaking = true;
-      this.emit();
-
-      const finish = () => {
-        if (this.currentAudioEl === audio) this.currentAudioEl = null;
-        this.isSpeaking = false;
-        this.emit();
-        resolve(true);
-      };
-
-      audio.onended = finish;
-      audio.onerror = finish;
-      audio.play().catch(finish);
-    });
+    this.lastAiTtsStatus = { ok: true, provider: 'openai', voice: this.openaiVoice || 'sage' };
+    return this._playStudioPayloadZh(payload);
   }
 
   async speakWithGemini(text) {
     const key = (this.geminiApiKey || '').trim();
     if (!key) return false;
     const voiceName = this.geminiVoice || 'Sulafat';
-    const cacheKey = `gemzh|${voiceName}|${text}`;
-    let blobUrl = this.ttsCache.get(cacheKey);
+    const cacheKey = `gemzh-buf|${voiceName}|${text}`;
+    let payload = this.ttsCache.get(cacheKey);
 
-    if (!blobUrl) {
+    if (!payload) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const timer = setTimeout(() => ctrl.abort(), 14000);
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
         {
@@ -365,41 +449,42 @@ class ChineseSpeechEngine {
         }
       );
       clearTimeout(timer);
-      if (!res.ok) throw new Error('Gemini Mandarin TTS thất bại');
+      if (!res.ok) {
+        let errDetail = `HTTP ${res.status}`;
+        try {
+          const j = await res.json();
+          if (j?.error?.message) errDetail = `HTTP ${res.status}: ${j.error.message.slice(0, 90)}`;
+        } catch {}
+        this.lastAiTtsStatus = { ok: false, provider: 'gemini', voice: voiceName, error: errDetail };
+        throw new Error(errDetail);
+      }
       const data = await res.json();
       const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) throw new Error('Không có audio');
+      if (!inline?.data) {
+        this.lastAiTtsStatus = { ok: false, provider: 'gemini', voice: voiceName, error: 'Không có dữ liệu audio' };
+        throw new Error('Không có audio');
+      }
       if (/audio\/L16|pcm/i.test(inline.mimeType || '')) {
         const rateMatch = String(inline.mimeType || '').match(/rate=(\d+)/);
-        blobUrl = pcm16Base64ToWavUrlZh(inline.data, rateMatch ? Number(rateMatch[1]) : 24000);
+        payload = { type: 'pcm16', base64: inline.data, sampleRate: rateMatch ? Number(rateMatch[1]) : 24000 };
       } else {
-        const bytes = Uint8Array.from(atob(inline.data), (c) => c.charCodeAt(0));
-        blobUrl = URL.createObjectURL(new Blob([bytes], { type: inline.mimeType || 'audio/mp3' }));
+        const bin = atob(inline.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        payload = { type: 'encoded', buffer: bytes.buffer, mimeType: inline.mimeType || 'audio/mp3' };
       }
-      this.ttsCache.set(cacheKey, blobUrl);
+      this.ttsCache.set(cacheKey, payload);
     }
-
-    return new Promise((resolve) => {
-      const audio = new Audio(blobUrl);
-      this.currentAudioEl = audio;
-      this.isSpeaking = true;
-      this.emit();
-      const finish = () => {
-        if (this.currentAudioEl === audio) this.currentAudioEl = null;
-        this.isSpeaking = false;
-        this.emit();
-        resolve(true);
-      };
-      audio.onended = finish;
-      audio.onerror = finish;
-      audio.play().catch(finish);
-    });
+    this.lastAiTtsStatus = { ok: true, provider: 'gemini', voice: voiceName };
+    return this._playStudioPayloadZh(payload);
   }
 
   async speak(text, options = {}) {
     const clean = String(text || '').trim();
     if (!clean) return false;
 
+    this._bindGlobalAudioUnlock();
+    this._ensureUnlockedAudioContext();
     this.stopSpeaking();
     const rate = options.rate !== undefined ? options.rate : this.speechRate;
     const onEnd = typeof options.onEnd === 'function' ? options.onEnd : null;
@@ -407,18 +492,22 @@ class ChineseSpeechEngine {
     if (this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
       try {
         const ok = await this.speakWithGemini(clean);
-        if (ok && onEnd) onEnd();
-        return ok;
+        if (ok) {
+          if (onEnd) onEnd();
+          return true;
+        }
       } catch {
         // fallback xuống giọng trình duyệt zh-CN
       }
     }
 
-    if ((this.aiTtsProvider === 'openai' || this.aiTtsProvider === 'browser') && this.openaiApiKey && this.aiTtsProvider !== 'browser') {
+    if (this.aiTtsProvider === 'openai' && this.openaiApiKey) {
       try {
         const ok = await this.speakWithOpenAI(clean, rate);
-        if (ok && onEnd) onEnd();
-        return ok;
+        if (ok) {
+          if (onEnd) onEnd();
+          return true;
+        }
       } catch {
         // fallback xuống giọng trình duyệt zh-CN
       }

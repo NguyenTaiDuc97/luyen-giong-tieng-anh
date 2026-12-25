@@ -373,9 +373,53 @@ class SpeechEngine {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    if (this.currentBufferSource) {
+      try {
+        this.currentBufferSource.onended = null;
+        this.currentBufferSource.stop();
+        this.currentBufferSource.disconnect();
+      } catch (_) {}
+      this.currentBufferSource = null;
+    }
     if (this.isSpeaking) {
       this._notifySpeaking(false, '', false);
     }
+  }
+
+  _ensureUnlockedAudioContext() {
+    if (typeof window === 'undefined') return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      if (!this.playbackAudioCtx || this.playbackAudioCtx.state === 'closed') {
+        this.playbackAudioCtx = new Ctx();
+      }
+      const ctx = this.playbackAudioCtx;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      if (!this._audioCtxUnlocked) {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+        this._audioCtxUnlocked = true;
+      }
+      return ctx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _bindGlobalAudioUnlock() {
+    if (typeof window === 'undefined' || this._globalAudioUnlockBound) return;
+    this._globalAudioUnlockBound = true;
+    const unlock = () => {
+      this._ensureUnlockedAudioContext();
+    };
+    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('pointerdown', unlock, { passive: true });
   }
 
   // Fetch genuine human American English studio recording for single vocabulary words
@@ -422,12 +466,15 @@ class SpeechEngine {
     if (this.aiTtsConfig?.provider !== 'gemini' || !key) return null;
 
     const voiceName = this.aiTtsConfig.geminiVoice || VOICE_PRESETS[this.voicePreset]?.geminiVoice || 'Sulafat';
-    const cacheKey = `gemini|${voiceName}|${text}`;
-    if (this.aiAudioCache.has(cacheKey)) return this.aiAudioCache.get(cacheKey);
+    const cacheKey = `gemini-buf|${voiceName}|${text}`;
+    if (this.aiAudioCache.has(cacheKey)) {
+      this.lastAiTtsStatus = { ok: true, provider: 'gemini', voice: voiceName, cached: true };
+      return this.aiAudioCache.get(cacheKey);
+    }
 
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const timer = setTimeout(() => ctrl.abort(), 14000);
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
         {
@@ -456,28 +503,48 @@ class SpeechEngine {
         }
       );
       clearTimeout(timer);
-      if (!res.ok) return null;
+      if (!res.ok) {
+        let errDetail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.error?.message) errDetail = `HTTP ${res.status}: ${errJson.error.message.slice(0, 90)}`;
+        } catch (_) {}
+        this.lastAiTtsStatus = { ok: false, provider: 'gemini', voice: voiceName, error: errDetail };
+        return null;
+      }
       const data = await res.json();
       const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-      if (!inline?.data) return null;
+      if (!inline?.data) {
+        this.lastAiTtsStatus = { ok: false, provider: 'gemini', voice: voiceName, error: 'Gemini không trả về dữ liệu audio' };
+        return null;
+      }
 
-      let url = null;
+      let payload = null;
       if (/audio\/L16|pcm/i.test(inline.mimeType || '')) {
         const rateMatch = String(inline.mimeType || '').match(/rate=(\d+)/);
         const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-        url = pcm16Base64ToWavUrl(inline.data, sampleRate);
+        payload = { type: 'pcm16', base64: inline.data, sampleRate, voiceName };
       } else {
-        const bytes = Uint8Array.from(atob(inline.data), (c) => c.charCodeAt(0));
-        url = URL.createObjectURL(new Blob([bytes], { type: inline.mimeType || 'audio/mp3' }));
+        const bin = atob(inline.data);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        payload = { type: 'encoded', buffer: bytes.buffer, mimeType: inline.mimeType || 'audio/mp3', voiceName };
       }
 
       if (this.aiAudioCache.size > 40) {
         const firstKey = this.aiAudioCache.keys().next().value;
         this.aiAudioCache.delete(firstKey);
       }
-      this.aiAudioCache.set(cacheKey, url);
-      return url;
-    } catch (_) {
+      this.aiAudioCache.set(cacheKey, payload);
+      this.lastAiTtsStatus = { ok: true, provider: 'gemini', voice: voiceName };
+      return payload;
+    } catch (err) {
+      this.lastAiTtsStatus = {
+        ok: false,
+        provider: 'gemini',
+        voice: voiceName,
+        error: err?.name === 'AbortError' ? 'Hết thời gian chờ mạng (14s)' : String(err?.message || 'Lỗi kết nối Gemini'),
+      };
       return null;
     }
   }
@@ -488,12 +555,15 @@ class SpeechEngine {
     if (this.aiTtsConfig?.provider !== 'openai' || !key) return null;
 
     const voice = this.aiTtsConfig.voice || 'sage';
-    const cacheKey = `oai|${voice}|${speed.toFixed(2)}|${text}`;
-    if (this.aiAudioCache.has(cacheKey)) return this.aiAudioCache.get(cacheKey);
+    const cacheKey = `oai-buf|${voice}|${speed.toFixed(2)}|${text}`;
+    if (this.aiAudioCache.has(cacheKey)) {
+      this.lastAiTtsStatus = { ok: true, provider: 'openai', voice, cached: true };
+      return this.aiAudioCache.get(cacheKey);
+    }
 
     try {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const timer = setTimeout(() => ctrl.abort(), 14000);
       const res = await fetch('https://api.openai.com/v1/audio/speech', {
         method: 'POST',
         headers: {
@@ -509,45 +579,105 @@ class SpeechEngine {
         }),
       });
       clearTimeout(timer);
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      if (!res.ok) {
+        this.lastAiTtsStatus = { ok: false, provider: 'openai', voice, error: `HTTP ${res.status}` };
+        return null;
+      }
+      const buffer = await res.arrayBuffer();
+      const payload = { type: 'encoded', buffer, mimeType: 'audio/mpeg', voiceName: voice };
       if (this.aiAudioCache.size > 40) {
         const firstKey = this.aiAudioCache.keys().next().value;
         this.aiAudioCache.delete(firstKey);
       }
-      this.aiAudioCache.set(cacheKey, url);
-      return url;
-    } catch (_) {
+      this.aiAudioCache.set(cacheKey, payload);
+      this.lastAiTtsStatus = { ok: true, provider: 'openai', voice };
+      return payload;
+    } catch (err) {
+      this.lastAiTtsStatus = {
+        ok: false,
+        provider: 'openai',
+        voice,
+        error: err?.name === 'AbortError' ? 'Hết thời gian chờ mạng (14s)' : String(err?.message || 'Lỗi kết nối OpenAI'),
+      };
       return null;
     }
   }
 
-  _attachWarmthEQIfBlob(audio, url) {
-    if (typeof window === 'undefined' || !url || !url.startsWith('blob:')) return;
+  // iOS-Proof Web Audio playback: plays decoded PCM16/MP3 via unlocked AudioContext + Warmth EQ
+  // (never blocked by iOS Safari autoplay policy after async fetch!)
+  async _playStudioPayload(payload, { playbackRate = 1.0, activeText = '', sessionId, onStart, onEnd } = {}) {
+    if (!payload || sessionId !== this.speakSessionId) return false;
+    const ctx = this._ensureUnlockedAudioContext();
+    if (!ctx) {
+      const fallbackUrl =
+        payload.type === 'pcm16'
+          ? pcm16Base64ToWavUrl(payload.base64, payload.sampleRate || 24000)
+          : URL.createObjectURL(new Blob([payload.buffer], { type: payload.mimeType || 'audio/mpeg' }));
+      return this._playAudioUrl(fallbackUrl, { playbackRate, activeText, sessionId, onStart, onEnd });
+    }
+
     try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      if (!this.playbackAudioCtx) this.playbackAudioCtx = new Ctx();
-      const ctx = this.playbackAudioCtx;
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch(() => {});
+      }
+      let audioBuffer = null;
+      if (payload.type === 'pcm16') {
+        const bin = atob(payload.base64);
+        const sampleCount = Math.floor(bin.length / 2);
+        audioBuffer = ctx.createBuffer(1, sampleCount, payload.sampleRate || 24000);
+        const ch = audioBuffer.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          const lo = bin.charCodeAt(i * 2);
+          const hi = bin.charCodeAt(i * 2 + 1);
+          let val = (hi << 8) | lo;
+          if (val >= 0x8000) val -= 0x10000;
+          ch[i] = val / 32768;
+        }
+      } else {
+        // Clone ArrayBuffer because decodeAudioData detaches it
+        const copy = payload.buffer.slice(0);
+        audioBuffer = await ctx.decodeAudioData(copy);
+      }
 
-      const src = ctx.createMediaElementSource(audio);
-      const lowWarm = ctx.createBiquadFilter();
-      lowWarm.type = 'lowshelf';
-      lowWarm.frequency.value = 210;
-      lowWarm.gain.value = 2.5;
+      if (sessionId !== this.speakSessionId) return false;
 
-      const hiSmooth = ctx.createBiquadFilter();
-      hiSmooth.type = 'highshelf';
-      hiSmooth.frequency.value = 4500;
-      hiSmooth.gain.value = -2.5;
+      return await new Promise((resolve) => {
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.playbackRate.value = playbackRate;
 
-      src.connect(lowWarm);
-      lowWarm.connect(hiSmooth);
-      hiSmooth.connect(ctx.destination);
+        const lowWarm = ctx.createBiquadFilter();
+        lowWarm.type = 'lowshelf';
+        lowWarm.frequency.value = 210;
+        lowWarm.gain.value = 2.4;
+
+        const hiSmooth = ctx.createBiquadFilter();
+        hiSmooth.type = 'highshelf';
+        hiSmooth.frequency.value = 4600;
+        hiSmooth.gain.value = -2.0;
+
+        src.connect(lowWarm);
+        lowWarm.connect(hiSmooth);
+        hiSmooth.connect(ctx.destination);
+
+        this.currentBufferSource = src;
+        this._startPulse(activeText);
+        if (onStart) onStart();
+
+        src.onended = () => {
+          this._stopPulse();
+          if (this.currentBufferSource === src) this.currentBufferSource = null;
+          if (sessionId === this.speakSessionId) {
+            this._notifySpeaking(false, '', false);
+            if (onEnd) onEnd();
+          }
+          resolve(true);
+        };
+
+        src.start(0);
+      });
     } catch (_) {
-      // Fallback transparently to direct audio output
+      return false;
     }
   }
 
@@ -557,7 +687,6 @@ class SpeechEngine {
       const audio = new Audio(url);
       audio.playbackRate = playbackRate;
       if ('preservesPitch' in audio) audio.preservesPitch = true;
-      this._attachWarmthEQIfBlob(audio, url);
       this.currentAudio = audio;
 
       audio.onplay = () => {
@@ -592,6 +721,8 @@ class SpeechEngine {
     const rawText = String(text || '').trim();
     if (!rawText) return;
 
+    this._bindGlobalAudioUnlock();
+    this._ensureUnlockedAudioContext();
     this.stopSpeaking();
     const sessionId = this.speakSessionId;
     const effectiveRate = typeof rate === 'number' ? rate : this.rate;
@@ -601,12 +732,12 @@ class SpeechEngine {
         ? humanizeAmericanText(rawText)
         : rawText.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
 
-    // Tier 1A: Studio AI Neural TTS — Gemini 2.5 Native Audio
+    // Tier 1A: Studio AI Neural TTS — Gemini 2.5 Native Audio (iOS-proof Web Audio!)
     if (this.aiTtsConfig?.provider === 'gemini' && this.aiTtsConfig?.geminiApiKey && !voiceOffset) {
-      const gemUrl = await this._fetchGeminiTTS(spokenText);
-      if (gemUrl && sessionId === this.speakSessionId) {
-        const played = await this._playAudioUrl(gemUrl, {
-          playbackRate: effectiveRate < 0.82 ? 0.86 : effectiveRate > 1.08 ? 1.08 : 1.0,
+      const gemPayload = await this._fetchGeminiTTS(spokenText);
+      if (gemPayload && sessionId === this.speakSessionId) {
+        const played = await this._playStudioPayload(gemPayload, {
+          playbackRate: effectiveRate < 0.82 ? 0.88 : effectiveRate > 1.08 ? 1.06 : 1.0,
           activeText: rawText,
           sessionId,
           onStart,
@@ -616,11 +747,11 @@ class SpeechEngine {
       }
     }
 
-    // Tier 1B: Studio AI Neural TTS — OpenAI HD (tts-1-hd)
+    // Tier 1B: Studio AI Neural TTS — OpenAI HD (tts-1-hd — iOS-proof Web Audio!)
     if (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey && !voiceOffset) {
-      const aiUrl = await this._fetchOpenAITTS(spokenText, effectiveRate);
-      if (aiUrl && sessionId === this.speakSessionId) {
-        const played = await this._playAudioUrl(aiUrl, {
+      const aiPayload = await this._fetchOpenAITTS(spokenText, effectiveRate);
+      if (aiPayload && sessionId === this.speakSessionId) {
+        const played = await this._playStudioPayload(aiPayload, {
           playbackRate: 1.0,
           activeText: rawText,
           sessionId,

@@ -5254,9 +5254,22 @@ function openVoiceStudioModal() {
   });
   modal.classList.remove('hidden');
 
-  const auditionSample = () => {
+  const auditionSample = async () => {
     syncSpeechEngineFromStorage();
-    speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
+    const prov = storage.getState().profile?.aiTtsProvider || 'browser';
+    if (prov === 'gemini' || prov === 'openai') {
+      speechEngine.lastAiTtsStatus = null;
+      showToast('⏳ Đang tải giọng AI Studio...', prov === 'gemini' ? `Gemini 2.5 · ${speechEngine.aiTtsConfig.geminiVoice}` : `OpenAI HD · ${speechEngine.aiTtsConfig.voice}`);
+    }
+    await speechEngine.speak("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
+    const stTts = speechEngine.lastAiTtsStatus;
+    if ((prov === 'gemini' || prov === 'openai') && stTts) {
+      if (stTts.ok) {
+        showToast(`✅ Đang phát giọng ${prov === 'gemini' ? 'Gemini Studio' : 'OpenAI HD'} (${stTts.voice})!`, 'Đã mở khóa âm thanh iOS thành công.');
+      } else {
+        showToast(`⚠️ ${prov === 'gemini' ? 'Gemini' : 'OpenAI'} TTS chưa phát được`, `${stTts.error || 'Lỗi API'} → Đang tạm dùng giọng thiết bị.`);
+      }
+    }
   };
 
   document.getElementById('close-voice-studio-modal')?.addEventListener('click', closeVoiceStudioModal);
@@ -5314,18 +5327,6 @@ function openVoiceStudioModal() {
     openVoiceStudioModal();
   });
 
-  document.getElementById('vs-gemini-voice')?.addEventListener('change', (e) => {
-    storage.updateProfile({ geminiTtsVoice: e.target.value });
-    syncSpeechEngineFromStorage();
-    syncShellMeta();
-  });
-
-  document.getElementById('vs-oai-voice')?.addEventListener('change', (e) => {
-    storage.updateProfile({ aiTtsVoice: e.target.value });
-    syncSpeechEngineFromStorage();
-    syncShellMeta();
-  });
-
   const saveKeysFromModal = () => {
     const gemKeyEl = document.getElementById('vs-gemini-key');
     const oaiKeyEl = document.getElementById('vs-oai-key');
@@ -5336,6 +5337,18 @@ function openVoiceStudioModal() {
     syncSpeechEngineFromStorage();
     syncShellMeta();
   };
+
+  document.getElementById('vs-gemini-voice')?.addEventListener('change', (e) => {
+    storage.updateProfile({ geminiTtsVoice: e.target.value });
+    saveKeysFromModal();
+    auditionSample();
+  });
+
+  document.getElementById('vs-oai-voice')?.addEventListener('change', (e) => {
+    storage.updateProfile({ aiTtsVoice: e.target.value });
+    saveKeysFromModal();
+    auditionSample();
+  });
 
   document.getElementById('vs-audition-btn')?.addEventListener('click', () => {
     saveKeysFromModal();
