@@ -792,6 +792,77 @@ class SpeechEngine {
     });
   }
 
+  _fnv1aHex(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+
+  async _loadStudioPackManifest() {
+    if (this._studioPackManifest !== undefined) return this._studioPackManifest;
+    if (this._studioPackManifestPromise) return this._studioPackManifestPromise;
+    this._studioPackManifestPromise = fetch('./assets/audio/manifest.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.en) {
+          this._studioPackManifest = null;
+          return null;
+        }
+        this._studioPackManifest = {
+          male: new Set(data.en.male || []),
+          female: new Set(data.en.female || []),
+        };
+        return this._studioPackManifest;
+      })
+      .catch(() => {
+        this._studioPackManifest = null;
+        return null;
+      });
+    return this._studioPackManifestPromise;
+  }
+
+  async _fetchBuiltInStudioAudio(rawText) {
+    const manifest = await this._loadStudioPackManifest();
+    if (!manifest) return null;
+    const norm = String(rawText || '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+    if (!norm) return null;
+    const hash = this._fnv1aHex(norm);
+    const preferMale = this.voicePreset === 'deep-exec';
+    const gender = preferMale
+      ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
+      : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
+    if (!gender) return null;
+
+    const cacheKey = `builtin-en|${gender}|${hash}`;
+    if (this.aiAudioCache.has(cacheKey)) return this.aiAudioCache.get(cacheKey);
+    try {
+      const res = await fetch(`./assets/audio/en/${gender}/${hash}.mp3`);
+      if (!res.ok) return null;
+      const buffer = await res.arrayBuffer();
+      const payload = {
+        type: 'encoded',
+        buffer,
+        mimeType: 'audio/mpeg',
+        voiceName: gender === 'male' ? 'Andrew Studio (Nam trầm)' : 'Ava Studio (Nữ ấm)',
+      };
+      if (this.aiAudioCache.size > 48) {
+        const firstKey = this.aiAudioCache.keys().next().value;
+        this.aiAudioCache.delete(firstKey);
+      }
+      this.aiAudioCache.set(cacheKey, payload);
+      return payload;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async speak(text, { rate = null, pitch = null, conversational = true, voiceOffset = 0, forceRetry = false, onStart, onEnd, onError } = {}) {
     const rawText = String(text || '').trim();
     if (!rawText) return;
@@ -843,6 +914,21 @@ class SpeechEngine {
       if (elPayload && sessionId === this.speakSessionId) {
         const played = await this._playStudioPayload(elPayload, {
           playbackRate: effectiveRate < 0.82 ? 0.88 : effectiveRate > 1.08 ? 1.06 : 1.0,
+          activeText: rawText,
+          sessionId,
+          onStart,
+          onEnd,
+        });
+        if (played) return;
+      }
+    }
+
+    // Tier 1D: Built-in Studio Neural MP3 Pack (Andrew Nam trầm & Ava Nữ ấm — 0 API key, 0 quota!)
+    if (!voiceOffset) {
+      const builtInPayload = await this._fetchBuiltInStudioAudio(rawText);
+      if (builtInPayload && sessionId === this.speakSessionId) {
+        const played = await this._playStudioPayload(builtInPayload, {
+          playbackRate: effectiveRate < 0.82 ? 0.86 : effectiveRate > 1.08 ? 1.06 : 1.0,
           activeText: rawText,
           sessionId,
           onStart,

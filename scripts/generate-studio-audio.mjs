@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+// Generates built-in Studio Neural MP3 audio packs (EN male/female + ZH female) using edge-tts
+// Zero API key required on client, 100% free forever, instant playback on iPhone Safari PWA!
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+import {
+  SHADOWING_PACKS,
+  SHORT_VIDEO_CLIPS,
+  GRAMMAR_TUTOR_LESSONS,
+  STUDY_SETS,
+  SPEECH_ANALYZER_PROMPTS,
+} from '../src/data/elsa-suite-data.js';
+import { LIVE_CLASSES } from '../src/data/live-classes.js';
+import { CONVERSATION_SCENARIOS } from '../src/data/conversations.js';
+import {
+  ZH_SHADOWING_PACKS,
+  ZH_SHORT_VIDEO_CLIPS,
+  ZH_GRAMMAR_TUTOR_LESSONS,
+  ZH_STUDY_SETS,
+  ZH_SPEECH_ANALYZER_PROMPTS,
+} from '../src/zh/data/elsa-suite-zh-data.js';
+import { ZH_DAILY_NATIVE_TOPICS } from '../src/zh/data/daily-native-zh.js';
+
+const execFileAsync = promisify(execFile);
+
+function fnv1aHex(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function normEn(text) {
+  return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function normZh(text) {
+  return String(text || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .trim()
+    .replace(/\s+/g, '');
+}
+
+function collectEnSentences() {
+  const map = new Map();
+  const add = (t) => {
+    const raw = String(t || '').trim();
+    const key = normEn(raw);
+    if (!key || key.length < 3 || key.length > 260) return;
+    if (!map.has(key)) map.set(key, raw);
+  };
+
+  // Voice Studio audition samples
+  add("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
+  add("Good morning! Let's start today's American English coaching session together.");
+
+  for (const s of SHADOWING_PACKS || []) add(s.text);
+  for (const v of SHORT_VIDEO_CLIPS || []) {
+    add(v.setupLine);
+    add(v.targetPhrase);
+    if (v.setupLine && v.targetPhrase) add(`${v.setupLine} ${v.targetPhrase}`);
+  }
+  for (const g of GRAMMAR_TUTOR_LESSONS || []) add(g.correctSentence);
+  for (const set of STUDY_SETS || []) {
+    for (const p of set.phrases || []) add(p.text);
+  }
+  for (const p of SPEECH_ANALYZER_PROMPTS || []) add(p.sampleNative);
+  for (const cls of (LIVE_CLASSES || []).slice(0, 8)) {
+    if (cls.warmup?.coachAsk) add(cls.warmup.coachAsk);
+    if (cls.warmup?.sampleReply) add(cls.warmup.sampleReply);
+    for (const item of (cls.keyPhrases || []).slice(0, 3)) add(item.en || item.phrase);
+  }
+  for (const sc of (CONVERSATION_SCENARIOS || []).slice(0, 12)) {
+    if (sc.opener?.en) add(sc.opener.en);
+    if (sc.turns?.[0]?.coach) add(sc.turns[0].coach);
+  }
+
+  return [...map.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
+}
+
+function collectZhSentences() {
+  const map = new Map();
+  const add = (t) => {
+    const raw = String(t || '').trim();
+    const key = normZh(raw);
+    if (!key || key.length < 2 || key.length > 180) return;
+    if (!map.has(key)) map.set(key, raw);
+  };
+
+  add('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。');
+  add('你好！今天我们一起轻松地练习中文吧。');
+
+  for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
+  for (const v of ZH_SHORT_VIDEO_CLIPS || []) {
+    add(v.setupLine);
+    add(v.targetPhrase);
+    if (v.setupLine && v.targetPhrase) add(`${v.setupLine} ${v.targetPhrase}`);
+  }
+  for (const g of ZH_GRAMMAR_TUTOR_LESSONS || []) add(g.correctSentence);
+  for (const set of ZH_STUDY_SETS || []) {
+    for (const p of set.phrases || []) add(p.text);
+  }
+  for (const p of ZH_SPEECH_ANALYZER_PROMPTS || []) add(p.sampleNative);
+  for (const t of (ZH_DAILY_NATIVE_TOPICS || []).slice(0, 15)) {
+    if (t.opener?.hanzi) add(t.opener.hanzi);
+  }
+
+  return [...map.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
+}
+
+async function synthBatch(items, voice, rateStr, outDir, concurrency = 5) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const generated = [];
+  let idx = 0;
+
+  async function worker() {
+    while (idx < items.length) {
+      const cur = items[idx++];
+      const filePath = path.join(outDir, `${cur.hash}.mp3`);
+      if (fs.existsSync(filePath) && fs.statSync(filePath).size > 800) {
+        generated.push(cur.hash);
+        continue;
+      }
+      try {
+        await execFileAsync(
+          'edge-tts',
+          ['--voice', voice, '--rate', rateStr, '--text', cur.text, '--write-media', filePath],
+          { timeout: 25000 }
+        );
+        if (fs.existsSync(filePath) && fs.statSync(filePath).size > 500) {
+          generated.push(cur.hash);
+        }
+      } catch (err) {
+        console.warn(`Skipped ${cur.hash} (${voice}):`, err.message?.slice(0, 80));
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  return [...new Set(generated)].sort();
+}
+
+async function main() {
+  const enItems = collectEnSentences();
+  const zhItems = collectZhSentences();
+  console.log(`Collected ${enItems.length} EN sentences & ${zhItems.length} ZH sentences.`);
+
+  const enMale = await synthBatch(
+    enItems,
+    'en-US-AndrewMultilingualNeural',
+    '-4%',
+    path.resolve('assets/audio/en/male'),
+    6
+  );
+  const enFemale = await synthBatch(
+    enItems,
+    'en-US-AvaMultilingualNeural',
+    '-4%',
+    path.resolve('assets/audio/en/female'),
+    6
+  );
+  const zhFemale = await synthBatch(
+    zhItems,
+    'zh-CN-XiaoxiaoNeural',
+    '-5%',
+    path.resolve('assets/audio/zh/female'),
+    6
+  );
+
+  const manifest = {
+    version: 1,
+    generatedAt: new Date().toISOString(),
+    voices: {
+      enMale: 'en-US-AndrewMultilingualNeural',
+      enFemale: 'en-US-AvaMultilingualNeural',
+      zhFemale: 'zh-CN-XiaoxiaoNeural',
+    },
+    en: { male: enMale, female: enFemale },
+    zh: { female: zhFemale },
+  };
+
+  fs.mkdirSync(path.resolve('assets/audio'), { recursive: true });
+  fs.writeFileSync(path.resolve('assets/audio/manifest.json'), JSON.stringify(manifest));
+  console.log('Generated Studio Audio Pack manifest:', {
+    enMale: enMale.length,
+    enFemale: enFemale.length,
+    zhFemale: zhFemale.length,
+  });
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

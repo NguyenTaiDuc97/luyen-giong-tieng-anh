@@ -536,6 +536,59 @@ class ChineseSpeechEngine {
     return this._playStudioPayloadZh(payload);
   }
 
+  _fnv1aHex(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+
+  async _loadStudioPackManifestZh() {
+    if (this._studioPackManifest !== undefined) return this._studioPackManifest;
+    if (this._studioPackManifestPromise) return this._studioPackManifestPromise;
+    this._studioPackManifestPromise = fetch('./assets/audio/manifest.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.zh?.female) {
+          this._studioPackManifest = null;
+          return null;
+        }
+        this._studioPackManifest = new Set(data.zh.female);
+        return this._studioPackManifest;
+      })
+      .catch(() => {
+        this._studioPackManifest = null;
+        return null;
+      });
+    return this._studioPackManifestPromise;
+  }
+
+  async _fetchBuiltInStudioAudioZh(rawText) {
+    const manifest = await this._loadStudioPackManifestZh();
+    if (!manifest) return null;
+    const norm = String(rawText || '')
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+      .trim()
+      .replace(/\s+/g, '');
+    if (!norm) return null;
+    const hash = this._fnv1aHex(norm);
+    if (!manifest.has(hash)) return null;
+    const cacheKey = `builtin-zh|${hash}`;
+    if (this.ttsCache.has(cacheKey)) return this.ttsCache.get(cacheKey);
+    try {
+      const res = await fetch(`./assets/audio/zh/female/${hash}.mp3`);
+      if (!res.ok) return null;
+      const buffer = await res.arrayBuffer();
+      const payload = { type: 'encoded', buffer, mimeType: 'audio/mpeg' };
+      this.ttsCache.set(cacheKey, payload);
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+
   async speak(text, options = {}) {
     const clean = String(text || '').trim();
     if (!clean) return false;
@@ -554,7 +607,7 @@ class ChineseSpeechEngine {
           return true;
         }
       } catch {
-        // fallback xuống giọng trình duyệt zh-CN
+        // fallback xuống giọng Studio tích hợp sẵn / trình duyệt
       }
     }
 
@@ -566,7 +619,7 @@ class ChineseSpeechEngine {
           return true;
         }
       } catch {
-        // fallback xuống giọng trình duyệt zh-CN
+        // fallback xuống giọng Studio tích hợp sẵn / trình duyệt
       }
     }
 
@@ -578,7 +631,19 @@ class ChineseSpeechEngine {
           return true;
         }
       } catch {
-        // fallback xuống giọng trình duyệt zh-CN
+        // fallback xuống giọng Studio tích hợp sẵn / trình duyệt
+      }
+    }
+
+    // Built-in Studio Neural Mandarin Pack (Xiaoxiao Bắc Kinh — 0 API key, 0 quota!)
+    if (rate >= 0.82) {
+      const builtIn = await this._fetchBuiltInStudioAudioZh(clean);
+      if (builtIn) {
+        const ok = await this._playStudioPayloadZh(builtIn);
+        if (ok) {
+          if (onEnd) onEnd();
+          return true;
+        }
       }
     }
 
