@@ -71,13 +71,94 @@ function rankMandarinVoice(voice) {
   return score;
 }
 
+export const ZH_VOICE_PRESETS = {
+  'warm-lin': {
+    id: 'warm-lin',
+    label: 'Trầm ấm · Cô Linh',
+    short: '🎙 Trầm ấm',
+    desc: 'Giọng Phổ thông Bắc Kinh trầm ấm, tự nhiên, dễ nghe nhất (Khuyên dùng).',
+    rate: 0.91,
+    pitch: 0.93,
+    geminiVoice: 'Sulafat',
+    openaiVoice: 'sage',
+  },
+  'gentle-story': {
+    id: 'gentle-story',
+    label: 'Dịu dàng · Êm tai',
+    short: '🎧 Dịu dàng',
+    desc: 'Nhịp dịu nhẹ, trầm êm — hợp luyện nghe lâu không mệt tai.',
+    rate: 0.88,
+    pitch: 0.90,
+    geminiVoice: 'Aoede',
+    openaiVoice: 'shimmer',
+  },
+  'native-chat': {
+    id: 'native-chat',
+    label: 'Bản xứ tự nhiên',
+    short: '💬 Bản xứ',
+    desc: 'Tốc độ giao tiếp đời thường của người Trung Quốc bản xứ.',
+    rate: 0.97,
+    pitch: 0.95,
+    geminiVoice: 'Kore',
+    openaiVoice: 'nova',
+  },
+  'clear-slow': {
+    id: 'clear-slow',
+    label: 'Chậm rõ 4 thanh',
+    short: '🐢 Chậm rõ',
+    desc: 'Chậm rãi, tách rõ 4 thanh điệu và âm cong lưỡi zh/ch/sh.',
+    rate: 0.78,
+    pitch: 0.93,
+    geminiVoice: 'Charon',
+    openaiVoice: 'echo',
+  },
+};
+
+export const ZH_GEMINI_TTS_VOICES = [
+  { id: 'Sulafat', label: 'Sulafat — Nữ trầm ấm, tự nhiên nhất (Khuyên dùng)' },
+  { id: 'Aoede', label: 'Aoede — Nữ êm dịu, mượt mà kiểu Podcast' },
+  { id: 'Kore', label: 'Kore — Rõ âm 4 thanh điệu, chuẩn giảng dạy' },
+  { id: 'Charon', label: 'Charon — Nam trầm ấm, điềm tĩnh' },
+];
+
+function pcm16Base64ToWavUrlZh(base64Pcm, sampleRate = 24000) {
+  const binaryStr = atob(base64Pcm);
+  const pcmLen = binaryStr.length;
+  const buffer = new ArrayBuffer(44 + pcmLen);
+  const view = new DataView(buffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + pcmLen, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, pcmLen, true);
+  const bytes = new Uint8Array(buffer, 44);
+  for (let i = 0; i < pcmLen; i++) bytes[i] = binaryStr.charCodeAt(i);
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
 class ChineseSpeechEngine {
   constructor() {
     this.voices = [];
     this.preferredVoiceURI = null;
-    this.speechRate = 0.94;
+    this.voicePreset = 'warm-lin';
+    this.speechRate = 0.91;
+    this.speechPitch = 0.93;
+    this.aiTtsProvider = 'browser'; // 'browser' | 'gemini' | 'openai'
     this.openaiApiKey = '';
-    this.openaiVoice = 'nova';
+    this.openaiVoice = 'sage';
+    this.geminiApiKey = '';
+    this.geminiVoice = 'Sulafat';
     this.isSpeaking = false;
     this.isListening = false;
     this.recognition = null;
@@ -89,10 +170,6 @@ class ChineseSpeechEngine {
     this.currentAudioEl = null;
     this.ttsCache = new Map();
     this.listeners = new Set();
-    this._listenSessionId = 0;
-    this._activeFlushStop = null;
-    this._activeAbortStop = null;
-    this._recWedged = false;
 
     this.loadVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -119,11 +196,27 @@ class ChineseSpeechEngine {
     }
   }
 
-  configure({ voiceURI, rate, openaiApiKey, openaiVoice }) {
+  applyVoicePreset(presetId) {
+    const preset = ZH_VOICE_PRESETS[presetId] || ZH_VOICE_PRESETS['warm-lin'];
+    this.voicePreset = preset.id;
+    this.speechRate = preset.rate;
+    this.speechPitch = preset.pitch;
+    this.geminiVoice = preset.geminiVoice;
+    this.openaiVoice = preset.openaiVoice;
+    this.emit();
+    return preset;
+  }
+
+  configure({ voiceURI, rate, pitch, voicePreset, aiTtsProvider, openaiApiKey, openaiVoice, geminiApiKey, geminiVoice }) {
     if (voiceURI !== undefined) this.preferredVoiceURI = voiceURI;
-    if (rate !== undefined) this.speechRate = Number(rate) || 0.94;
+    if (voicePreset && ZH_VOICE_PRESETS[voicePreset]) this.voicePreset = voicePreset;
+    if (rate !== undefined) this.speechRate = Math.min(1.18, Math.max(0.7, Number(rate) || 0.91));
+    if (pitch !== undefined) this.speechPitch = Math.min(1.04, Math.max(0.8, Number(pitch) || 0.93));
+    if (aiTtsProvider !== undefined) this.aiTtsProvider = aiTtsProvider || 'browser';
     if (openaiApiKey !== undefined) this.openaiApiKey = String(openaiApiKey || '').trim();
-    if (openaiVoice !== undefined) this.openaiVoice = openaiVoice || 'nova';
+    if (openaiVoice !== undefined) this.openaiVoice = openaiVoice || 'sage';
+    if (geminiApiKey !== undefined) this.geminiApiKey = String(geminiApiKey || '').trim();
+    if (geminiVoice !== undefined) this.geminiVoice = geminiVoice || 'Sulafat';
     this.emit();
   }
 
@@ -154,18 +247,22 @@ class ChineseSpeechEngine {
   }
 
   getBestVoiceLabel() {
-    if (this.openaiApiKey) {
-      return `AI Trung Quốc HD (${this.openaiVoice})`;
+    if (this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
+      return `Gemini AI (${this.geminiVoice})`;
     }
+    if ((this.aiTtsProvider === 'openai' || this.openaiApiKey) && this.openaiApiKey) {
+      return `OpenAI HD (${this.openaiVoice})`;
+    }
+    const preset = ZH_VOICE_PRESETS[this.voicePreset] || ZH_VOICE_PRESETS['warm-lin'];
     const v = this.getSelectedVoice();
     if (v) {
       const clean = v.name
         .replace(/Microsoft\s+/i, '')
         .replace(/Online \(Natural\)/i, 'Neural')
         .replace(/Chinese \(Simplified, China\)/i, 'zh-CN');
-      return `${clean}`;
+      return `${clean} · ${preset.short.replace(/^[^\s]+\s/, '')}`;
     }
-    return 'Tiếng Trung Phổ Thông (zh-CN)';
+    return `Phổ Thông · ${preset.short.replace(/^[^\s]+\s/, '')}`;
   }
 
   hasRecognition() {
@@ -236,6 +333,63 @@ class ChineseSpeechEngine {
     });
   }
 
+  async speakWithGemini(text) {
+    const key = (this.geminiApiKey || '').trim();
+    if (!key) return false;
+    const voiceName = this.geminiVoice || 'Sulafat';
+    const cacheKey = `gemzh|${voiceName}|${text}`;
+    let blobUrl = this.ttsCache.get(cacheKey);
+
+    if (!blobUrl) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `Speak in warm, gentle, natural Mandarin Chinese: ${text}` }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+            },
+          }),
+        }
+      );
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('Gemini Mandarin TTS thất bại');
+      const data = await res.json();
+      const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+      if (!inline?.data) throw new Error('Không có audio');
+      if (/audio\/L16|pcm/i.test(inline.mimeType || '')) {
+        const rateMatch = String(inline.mimeType || '').match(/rate=(\d+)/);
+        blobUrl = pcm16Base64ToWavUrlZh(inline.data, rateMatch ? Number(rateMatch[1]) : 24000);
+      } else {
+        const bytes = Uint8Array.from(atob(inline.data), (c) => c.charCodeAt(0));
+        blobUrl = URL.createObjectURL(new Blob([bytes], { type: inline.mimeType || 'audio/mp3' }));
+      }
+      this.ttsCache.set(cacheKey, blobUrl);
+    }
+
+    return new Promise((resolve) => {
+      const audio = new Audio(blobUrl);
+      this.currentAudioEl = audio;
+      this.isSpeaking = true;
+      this.emit();
+      const finish = () => {
+        if (this.currentAudioEl === audio) this.currentAudioEl = null;
+        this.isSpeaking = false;
+        this.emit();
+        resolve(true);
+      };
+      audio.onended = finish;
+      audio.onerror = finish;
+      audio.play().catch(finish);
+    });
+  }
+
   async speak(text, options = {}) {
     const clean = String(text || '').trim();
     if (!clean) return false;
@@ -244,7 +398,17 @@ class ChineseSpeechEngine {
     const rate = options.rate !== undefined ? options.rate : this.speechRate;
     const onEnd = typeof options.onEnd === 'function' ? options.onEnd : null;
 
-    if (this.openaiApiKey) {
+    if (this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
+      try {
+        const ok = await this.speakWithGemini(clean);
+        if (ok && onEnd) onEnd();
+        return ok;
+      } catch {
+        // fallback xuống giọng trình duyệt zh-CN
+      }
+    }
+
+    if ((this.aiTtsProvider === 'openai' || this.aiTtsProvider === 'browser') && this.openaiApiKey && this.aiTtsProvider !== 'browser') {
       try {
         const ok = await this.speakWithOpenAI(clean, rate);
         if (ok && onEnd) onEnd();
@@ -254,7 +418,7 @@ class ChineseSpeechEngine {
       }
     }
 
-    if (!('speechSynthesis' in window)) return false;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
 
     const chunks = splitMandarinClauses(clean);
     const voice = this.getSelectedVoice();
@@ -270,13 +434,15 @@ class ChineseSpeechEngine {
       }
       const chunk = chunks[i];
       const prosody = computeMandarinProsody(chunk, rate);
+      const userPitch = typeof this.speechPitch === 'number' ? this.speechPitch : 0.93;
+      const blendedPitch = Math.min(1.02, Math.max(0.8, userPitch + (prosody.pitch - 0.94)));
 
       await new Promise((resolve) => {
         const utt = new SpeechSynthesisUtterance(chunk);
         utt.lang = 'zh-CN';
         if (voice) utt.voice = voice;
         utt.rate = prosody.rate;
-        utt.pitch = prosody.pitch;
+        utt.pitch = Number(blendedPitch.toFixed(2));
 
         let settled = false;
         const done = () => {
@@ -292,7 +458,7 @@ class ChineseSpeechEngine {
       });
 
       if (i < chunks.length - 1 && this.isSpeaking) {
-        const pauseMs = /[。！？；…]$/.test(chunk) ? 145 : 85;
+        const pauseMs = /[。！？；…]$/.test(chunk) ? 90 : 55;
         await new Promise((r) => setTimeout(r, pauseMs));
       }
     }
@@ -307,7 +473,7 @@ class ChineseSpeechEngine {
   }
 
   speakSlow(text) {
-    return this.speak(text, { rate: 0.72 });
+    return this.speak(text, { rate: 0.76 });
   }
 
   _isIOSDevice() {

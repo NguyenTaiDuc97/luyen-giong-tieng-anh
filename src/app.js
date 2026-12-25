@@ -7811,6 +7811,18 @@ document.addEventListener('click', async (e) => {
 
   if (target.dataset.elsaAction) {
     const act = target.dataset.elsaAction;
+    if (act === 'open-evolution-today') {
+      const pubDay = getActiveUpgradeDay();
+      const todayUpgrade =
+        DAILY_UPGRADE_SCHEDULE.find((item) => item.day === pubDay) || DAILY_UPGRADE_SCHEDULE[0];
+      ui.elsa.activeTool = null;
+      ui.tab = 'conversation';
+      ui.convSubMode = 'upgrades';
+      if (todayUpgrade?.featureId) ui.activeUpgradeFeature = todayUpgrade.featureId;
+      renderMain();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (act === 'open-mission-phoneme') {
       openElsaRoute({ tab: 'pronunciation', drillIdx: 2 });
       return;

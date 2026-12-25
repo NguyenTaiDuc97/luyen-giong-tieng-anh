@@ -15,6 +15,7 @@ import {
   computeCEFRJourney,
 } from '../data/elsa-suite-data.js';
 import { GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
+import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrades-state.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -74,6 +75,10 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
   const journey = computeCEFRJourney(state, radarMetrics);
   const completedMissions = state.elsa?.completedMissions || [];
   const activePreset = VOICE_PRESETS[state.profile?.voicePreset || 'warm-coach'] || VOICE_PRESETS['warm-coach'];
+  const pubDay = AUTO_UPGRADE_STATE?.publishedDay ?? 0;
+  const totalDays = AUTO_UPGRADE_STATE?.totalScheduledDays ?? 30;
+  const todayUpgrade =
+    DAILY_UPGRADE_SCHEDULE.find((item) => item.day === pubDay) || DAILY_UPGRADE_SCHEDULE[0];
 
   return `
     <section class="elsa-screen">
@@ -90,6 +95,22 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
           </div>
         `).join('')}
       </div>
+
+      ${todayUpgrade ? `
+        <!-- 30-Day Evolution Spotlight Card -->
+        <button type="button" class="elsa-card elsa-journey-card" data-elsa-action="open-evolution-today" style="text-align:left; border-color: rgba(99, 102, 241, 0.45); background: linear-gradient(135deg, rgba(30, 41, 82, 0.92), rgba(17, 23, 48, 0.96));">
+          <div class="elsa-journey-top" style="margin-bottom:6px;">
+            <div>
+              <span class="elsa-journey-kicker" style="color:#a5b4fc;">🚀 Tiến hóa tự động · Ngày ${pubDay}/${totalDays}</span>
+              <strong class="elsa-journey-lvl" style="font-size:15px;">${todayUpgrade.icon} ${esc(todayUpgrade.shortTitle)} · ${todayUpgrade.listeningTotal} bài Nghe Ẩn Chữ</strong>
+            </div>
+            <span class="elsa-journey-badge">Mở ngay ›</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--ink-secondary); line-height:1.45;">
+            ${esc(todayUpgrade.title)}
+          </div>
+        </button>
+      ` : ''}
 
       <!-- Daily Missions Card -->
       <div class="elsa-card elsa-missions-card">

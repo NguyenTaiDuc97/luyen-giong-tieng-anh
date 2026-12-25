@@ -10,18 +10,30 @@ function todayISO() {
   return `${y}-${m}-${day}`;
 }
 
+function addDaysISO(baseISO, days) {
+  const [y, m, d] = baseISO.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
 function defaultState() {
+  const today = todayISO();
   return {
-    version: 1,
+    version: 2,
     profile: {
       name: 'Chị yêu',
       dailyMinutesGoal: 15,
       dailySpokenGoal: 20,
       preferredVoiceURI: '',
-      speechRate: 0.94,
+      voicePreset: 'warm-lin',
+      speechRate: 0.91,
+      speechPitch: 0.93,
+      aiTtsProvider: 'browser',
       openaiApiKey: '',
-      openaiVoice: 'nova',
+      openaiVoice: 'sage',
       geminiApiKey: '',
+      geminiTtsVoice: 'Sulafat',
       handsFreeMode: false,
       showPinyin: true,
     },
@@ -33,16 +45,35 @@ function defaultState() {
     },
     stats: {
       xp: 0,
+      gems: 10,
       streak: 1,
       longestStreak: 1,
-      lastActiveDate: todayISO(),
+      lastActiveDate: today,
+      activeDates: [],
       todayMinutes: 0,
       todaySpokenTurns: 0,
       totalSpokenTurns: 0,
-      todayDate: todayISO(),
+      todayDate: today,
       sessionsCompleted: 0,
       scoreSum: 0,
       scoreCount: 0,
+    },
+    skills: {
+      pronunciation: [],
+      fluency: [],
+      intonation: [],
+      grammar: [],
+      vocab: [],
+    },
+    elsa: {
+      missionDate: today,
+      completedMissions: [],
+      completedChapterLessons: [],
+      completedGrammar: [],
+      speechAnalyses: [],
+      savedMeetings: [],
+      bookmarkedSets: [],
+      customRoleplays: [],
     },
     completedDays: [],
     completedScenarios: [],
@@ -93,6 +124,8 @@ class ChineseStorageManager {
         profile: { ...def.profile, ...(parsed.profile || {}) },
         reminder: { ...def.reminder, ...(parsed.reminder || {}) },
         stats: { ...def.stats, ...(parsed.stats || {}) },
+        skills: { ...def.skills, ...(parsed.skills || {}) },
+        elsa: { ...def.elsa, ...(parsed.elsa || {}) },
         game: { ...def.game, ...(parsed.game || {}) },
         completedDays: Array.isArray(parsed.completedDays) ? parsed.completedDays : [],
         completedScenarios: Array.isArray(parsed.completedScenarios) ? parsed.completedScenarios : [],
@@ -120,6 +153,11 @@ class ChineseStorageManager {
 
   syncDayRollover() {
     const today = todayISO();
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    if (this.state.elsa.missionDate !== today) {
+      this.state.elsa.missionDate = today;
+      this.state.elsa.completedMissions = [];
+    }
     if (this.state.stats.todayDate !== today) {
       const last = this.state.stats.lastActiveDate;
       const diffDays = last ? Math.round((new Date(today) - new Date(last)) / 86400000) : 1;
@@ -149,6 +187,14 @@ class ChineseStorageManager {
 
   addProgress({ xp = 0, minutes = 0, score = null, spokenTurns = 0 }) {
     this.syncDayRollover();
+    const today = todayISO();
+    if (!Array.isArray(this.state.stats.activeDates)) this.state.stats.activeDates = [];
+    if (!this.state.stats.activeDates.includes(today)) {
+      this.state.stats.activeDates.push(today);
+      if (this.state.stats.activeDates.length > 60) {
+        this.state.stats.activeDates = this.state.stats.activeDates.slice(-60);
+      }
+    }
     this.state.stats.xp += xp;
     this.state.stats.todayMinutes = Math.round((this.state.stats.todayMinutes + minutes) * 10) / 10;
     this.state.stats.todaySpokenTurns += spokenTurns;
@@ -284,6 +330,131 @@ class ChineseStorageManager {
     }
     const def = defaultState();
     this.state = { ...def, ...parsed };
+    this.save();
+  }
+
+  // ==================== BỘ TÍNH NĂNG ELSA CHO TIẾNG TRUNG ====================
+  getWeeklyActivityDays() {
+    this.syncDayRollover();
+    const today = todayISO();
+    const activeSet = new Set(this.state.stats.activeDates || []);
+    if ((this.state.stats.todaySpokenTurns || 0) > 0 || (this.state.stats.todayMinutes || 0) > 0) {
+      activeSet.add(today);
+    }
+    const labels = ['CN', 'Th 2', 'Th 3', 'Th 4', 'Th 5', 'Th 6', 'Th 7'];
+    const out = [];
+    for (let offset = -6; offset <= 0; offset++) {
+      const iso = addDaysISO(today, offset);
+      const [y, m, d] = iso.split('-').map(Number);
+      out.push({
+        iso,
+        label: labels[new Date(y, m - 1, d).getDay()],
+        isToday: offset === 0,
+        active: activeSet.has(iso),
+      });
+    }
+    return out;
+  }
+
+  recordSkillScore(domain, score) {
+    const valid = ['pronunciation', 'fluency', 'intonation', 'grammar', 'vocab'];
+    if (!valid.includes(domain)) return;
+    if (!this.state.skills) this.state.skills = { pronunciation: [], fluency: [], intonation: [], grammar: [], vocab: [] };
+    const clamped = Math.max(20, Math.min(100, Math.round(Number(score) || 0)));
+    const arr = this.state.skills[domain] || [];
+    arr.push(clamped);
+    if (arr.length > 25) arr.splice(0, arr.length - 25);
+    this.state.skills[domain] = arr;
+    this.save();
+  }
+
+  completeDailyMission(missionId, rewardGems = 5, rewardXp = 30) {
+    this.syncDayRollover();
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const done = this.state.elsa.completedMissions || [];
+    if (done.includes(missionId)) return false;
+    done.push(missionId);
+    this.state.elsa.completedMissions = done;
+    this.state.stats.gems = (this.state.stats.gems ?? 10) + rewardGems;
+    this.addProgress({ xp: rewardXp, minutes: 1 });
+    return true;
+  }
+
+  markChapterLessonDone(lessonId) {
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const list = this.state.elsa.completedChapterLessons || [];
+    if (!list.includes(lessonId)) {
+      list.push(lessonId);
+      this.state.elsa.completedChapterLessons = list;
+      this.state.stats.gems = (this.state.stats.gems ?? 10) + 3;
+      this.save();
+    }
+  }
+
+  markGrammarDone(grammarId, score = 85) {
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const list = this.state.elsa.completedGrammar || [];
+    if (!list.includes(grammarId)) {
+      list.push(grammarId);
+      this.state.elsa.completedGrammar = list;
+    }
+    this.recordSkillScore('grammar', score);
+    this.completeDailyMission('grammar', 5, 30);
+  }
+
+  recordSpeechAnalysis(analysis) {
+    if (!analysis) return;
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const list = Array.isArray(this.state.elsa.speechAnalyses) ? [...this.state.elsa.speechAnalyses] : [];
+    list.unshift(analysis);
+    this.state.elsa.speechAnalyses = list.slice(0, 12);
+    if (analysis.scores) {
+      this.recordSkillScore('pronunciation', analysis.scores.pronunciation);
+      this.recordSkillScore('fluency', analysis.scores.fluency);
+      this.recordSkillScore('intonation', analysis.scores.intonation);
+      this.recordSkillScore('grammar', analysis.scores.grammar);
+      this.recordSkillScore('vocab', analysis.scores.vocab);
+    }
+    this.state.stats.gems = (this.state.stats.gems ?? 10) + 6;
+    this.addProgress({
+      xp: 45,
+      minutes: Math.max(1, Math.round((analysis.durationSec || 20) / 30)),
+      score: analysis.overall,
+      spokenTurns: 2,
+    });
+  }
+
+  saveMeetingRecord(report) {
+    if (!report) return;
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const list = Array.isArray(this.state.elsa.savedMeetings) ? [...this.state.elsa.savedMeetings] : [];
+    list.unshift(report);
+    this.state.elsa.savedMeetings = list.slice(0, 10);
+    this.state.stats.gems = (this.state.stats.gems ?? 10) + 8;
+    this.addProgress({
+      xp: 55,
+      minutes: Math.max(2, Math.round((report.durationSec || 60) / 60)),
+      score: report.overall,
+      spokenTurns: Math.max(1, report.segmentCount || 1),
+    });
+  }
+
+  toggleBookmarkSet(setId) {
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const list = Array.isArray(this.state.elsa.bookmarkedSets) ? [...this.state.elsa.bookmarkedSets] : [];
+    const idx = list.indexOf(setId);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(setId);
+    this.state.elsa.bookmarkedSets = list;
+    this.save();
+    return idx < 0;
+  }
+
+  addCustomRoleplay(rp) {
+    if (!this.state.elsa) this.state.elsa = defaultState().elsa;
+    const list = Array.isArray(this.state.elsa.customRoleplays) ? [...this.state.elsa.customRoleplays] : [];
+    list.unshift(rp);
+    this.state.elsa.customRoleplays = list.slice(0, 12);
     this.save();
   }
 }

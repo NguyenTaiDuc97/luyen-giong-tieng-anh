@@ -20,9 +20,32 @@ import {
   ZH_NATIVE_FILLERS,
   getTodayNativeTopic,
 } from './data/daily-native-zh.js';
-import { zhSpeechEngine } from './engine/speech-zh.js';
+import { zhSpeechEngine, ZH_VOICE_PRESETS } from './engine/speech-zh.js';
 import { scoreMandarinSpeech } from './engine/scorer-zh.js';
 import { zhStorage } from './engine/storage-zh.js';
+import {
+  ZH_CHAPTER_ROADMAP,
+  ZH_GRAMMAR_TUTOR_LESSONS,
+  ZH_SHADOWING_PACKS,
+  ZH_SHORT_VIDEO_CLIPS,
+  ZH_SPEECH_ANALYZER_PROMPTS,
+  ZH_STUDY_SETS,
+  ZH_FEATURED_COURSES,
+  computeHSKJourney,
+  analyzeMandarinFreeSpeech,
+  analyzeMandarinMeeting,
+  lookupChineseDictionaryTerm,
+} from './data/elsa-suite-zh-data.js';
+import {
+  renderTodayHubZhView,
+  renderHskJourneyModalHtml,
+  renderVoiceStudioZhModalHtml,
+  renderLearnChaptersZhView,
+  renderTutorsHubZhView,
+  renderExploreHubZhView,
+  renderProgressHubZhView,
+  renderActiveToolZhRouter,
+} from './engine/elsa-suite-zh-ui.js';
 import {
   getNotificationPermissionZh,
   requestNotificationPermissionZh,
@@ -65,12 +88,57 @@ function loadSavedHskLevel() {
   return 'hsk3';
 }
 
+let zhSaTimer = null;
+let zhMtgTimer = null;
+
 const ui = {
   hskLevel: loadSavedHskLevel(), // 'hsk3' | 'hsk4'
-  tab: 'conversation',
+  tab: 'today',
   convSubMode: 'daily-native', // daily-native | classroom | listening | scenarios | reflex | game
   zhHintOpen: {},
   zhKbdOpen: {},
+
+  // ELSA-style 5-tab & 6-AI-tool state for Mandarin
+  elsa: {
+    activeTool: null,
+    learnSubMode: 'chapters',
+    activeChapterIdx: 0,
+    tutorFilter: 'all',
+    exploreSeg: 'discover',
+    exploreTopic: 'all',
+    progressSub: 'profile',
+    customRoleplayOpen: false,
+    saPromptIdx: 0,
+    saTranscript: '',
+    saListening: false,
+    saStartTs: 0,
+    saElapsedSec: 0,
+    saResult: null,
+    dictQuery: '',
+    dictEntry: null,
+    dictListening: false,
+    dictScore: null,
+    videoIdx: 0,
+    videoListening: false,
+    videoScore: null,
+    shadowIdx: 0,
+    shadowSpeed: 0.92,
+    shadowListening: false,
+    shadowScore: null,
+    mtgRecording: false,
+    mtgStartTs: 0,
+    mtgElapsedSec: 0,
+    mtgEntries: [],
+    mtgInterim: '',
+    mtgReport: null,
+    grammarIdx: 0,
+    grammarListening: false,
+    grammarScore: null,
+    activeStudySetId: 'zh-set-daily',
+    studySetPhraseIdx: 0,
+    studySetListening: false,
+    studySetScore: null,
+  },
 
   // Giao tiếp Bản xứ Mỗi ngày (地道日常口语)
   nativeTopicId: getTodayNativeTopic().id,
@@ -254,11 +322,17 @@ function showToast(title, detail = '') {
 
 function syncSpeechConfig() {
   const p = zhStorage.getState().profile;
+  const provider = p.aiTtsProvider || (p.openaiApiKey ? 'openai' : 'browser');
   zhSpeechEngine.configure({
     voiceURI: p.preferredVoiceURI,
-    rate: p.speechRate,
+    rate: p.speechRate ?? 0.91,
+    pitch: p.speechPitch ?? 0.93,
+    voicePreset: p.voicePreset || 'warm-lin',
+    aiTtsProvider: provider,
     openaiApiKey: p.openaiApiKey,
-    openaiVoice: p.openaiVoice,
+    openaiVoice: p.openaiVoice || 'sage',
+    geminiApiKey: p.geminiApiKey,
+    geminiVoice: p.geminiTtsVoice || 'Aoede',
   });
   document.body.classList.toggle('pinyin-hidden', !p.showPinyin);
 }
@@ -287,20 +361,32 @@ function updateChromeStats() {
   if (barEl) barEl.style.width = `${pct}%`;
   if (voiceEl) voiceEl.textContent = zhSpeechEngine.getBestVoiceLabel();
   if (dueEl) dueEl.textContent = String(zhStorage.getDueVocabIds(activeVocab).length);
-  if (mStreak) mStreak.textContent = `🔥 ${st.stats.streak} ngày`;
-  if (mXp) mXp.textContent = `🎙 ${spoken} câu`;
+  if (mStreak) mStreak.textContent = `🔥 ${st.stats.streak}`;
+  if (mXp) mXp.textContent = `🎙 ${spoken}`;
 
   if (brandName) brandName.textContent = isHsk3() ? 'HuaSpeak HSK 3' : 'HuaSpeak HSK 4';
   if (mobileBrand) mobileBrand.textContent = isHsk3() ? 'HuaSpeak HSK3' : 'HuaSpeak HSK4';
-  if (convLabel) convLabel.textContent = isHsk3() ? 'Giao tiếp HSK 3' : 'Giao tiếp HSK 4';
+  if (convLabel) convLabel.textContent = isHsk3() ? 'Cô Linh HSK 3' : 'Cô Linh HSK 4';
   if (roadmapLabel) roadmapLabel.textContent = isHsk3() ? 'Lộ trình HSK 3 (20 bài)' : 'Lộ trình HSK 4 (28 ngày)';
 
   document.querySelectorAll('#sidebar-hsk-switcher [data-set-hsk-level]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.setHskLevel === ui.hskLevel);
   });
 
-  document.querySelectorAll('[data-tab]').forEach((btn) => {
+  const mobileTabMap = {
+    conversation: 'tutors',
+    pronunciation: 'tutors',
+    roadmap: 'learn',
+    vocab: 'learn',
+    reminders: 'progress',
+  };
+  const mobileActiveTab = mobileTabMap[ui.tab] || ui.tab;
+
+  document.querySelectorAll('#desktop-nav [data-tab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.tab);
+  });
+  document.querySelectorAll('#mobile-nav [data-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === mobileActiveTab);
   });
 }
 
@@ -1466,6 +1552,7 @@ function handleUserChatSubmit(text) {
   });
 
   zhStorage.addProgress({ xp: 18, minutes: 0.8, spokenTurns: 1 });
+  zhStorage.completeDailyMission('roleplay', 4, 30);
 
   let reply = null;
   if (sc.isFreeTalk) {
@@ -2034,6 +2121,7 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
   };
   ui.nativeMessages.push(userMsg);
   zhStorage.addProgress({ xp: 20, minutes: 1, score: 88, spokenTurns: 1 });
+  zhStorage.completeDailyMission('roleplay', 4, 30);
 
   const geminiKey = (zhStorage.getState().profile.geminiApiKey || '').trim();
 
@@ -3183,21 +3271,75 @@ function renderLessonModal() {
 // ==================== RENDER CHÍNH & GẮN SỰ KIỆN ====================
 function renderMain() {
   if (!mainEl) return;
+  const st = zhStorage.getState();
   let html = '';
-  if (ui.tab === 'conversation') html = renderConversationView();
-  else if (ui.tab === 'roadmap') html = renderRoadmapView();
-  else if (ui.tab === 'pronunciation') html = renderPronunciationView();
-  else if (ui.tab === 'vocab') html = renderVocabView();
-  else if (ui.tab === 'reminders') html = renderRemindersView();
+
+  if (ui.elsa.activeTool) {
+    html = renderActiveToolZhRouter({
+      activeTool: ui.elsa.activeTool,
+      state: st,
+      elsaUi: ui.elsa,
+    });
+  } else if (ui.tab === 'today') {
+    html = renderTodayHubZhView({
+      state: st,
+      weeklyDays: zhStorage.getWeeklyActivityDays(),
+      hskLevel: ui.hskLevel,
+    });
+  } else if (ui.tab === 'learn') {
+    html = renderLearnChaptersZhView({
+      state: st,
+      elsaUi: ui.elsa,
+      hskLevel: ui.hskLevel,
+      renderRoadmapView,
+      renderVocabView,
+    });
+  } else if (ui.tab === 'tutors') {
+    html = renderTutorsHubZhView({ state: st, elsaUi: ui.elsa });
+  } else if (ui.tab === 'explore') {
+    html = renderExploreHubZhView({ state: st, elsaUi: ui.elsa });
+  } else if (ui.tab === 'progress') {
+    html = renderProgressHubZhView({ state: st, elsaUi: ui.elsa });
+  } else if (ui.tab === 'conversation') {
+    html = renderConversationView();
+  } else if (ui.tab === 'roadmap') {
+    html = renderRoadmapView();
+  } else if (ui.tab === 'pronunciation') {
+    html = renderPronunciationView();
+  } else if (ui.tab === 'vocab') {
+    html = renderVocabView();
+  } else if (ui.tab === 'reminders') {
+    html = renderRemindersView();
+  } else {
+    html = renderTodayHubZhView({
+      state: st,
+      weeklyDays: zhStorage.getWeeklyActivityDays(),
+      hskLevel: ui.hskLevel,
+    });
+  }
 
   mainEl.innerHTML = html;
   updateChromeStats();
   bindViewHandlers();
 }
 
+function stopZhElsaTimersAndMic() {
+  if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+  if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
+  ui.elsa.saListening = false;
+  ui.elsa.dictListening = false;
+  ui.elsa.videoListening = false;
+  ui.elsa.shadowListening = false;
+  ui.elsa.mtgRecording = false;
+  ui.elsa.grammarListening = false;
+  ui.elsa.studySetListening = false;
+}
+
 function switchTab(nextTab) {
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening({ abort: true });
+  stopZhElsaTimersAndMic();
+  ui.elsa.activeTool = null;
   ui.tab = nextTab;
   ui.nativeListening = false;
   ui.nativeStopping = false;
@@ -3213,7 +3355,567 @@ function switchTab(nextTab) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function openZhRoute(route) {
+  if (!route) return;
+  zhSpeechEngine.stopSpeaking();
+  zhSpeechEngine.stopListening({ abort: true });
+  stopZhElsaTimersAndMic();
+  if (route.tool) {
+    ui.elsa.activeTool = route.tool;
+    if (route.tool === 'grammar-tutor' && typeof route.idx === 'number') {
+      ui.elsa.grammarIdx = route.idx % ZH_GRAMMAR_TUTOR_LESSONS.length;
+      ui.elsa.grammarScore = null;
+    } else if (route.tool === 'short-videos' && typeof route.idx === 'number') {
+      ui.elsa.videoIdx = route.idx % ZH_SHORT_VIDEO_CLIPS.length;
+      ui.elsa.videoScore = null;
+    } else if (route.tool === 'shadowing' && typeof route.idx === 'number') {
+      ui.elsa.shadowIdx = route.idx % ZH_SHADOWING_PACKS.length;
+      ui.elsa.shadowScore = null;
+    } else if (route.tool === 'speech-analyzer' && typeof route.idx === 'number') {
+      ui.elsa.saPromptIdx = route.idx % ZH_SPEECH_ANALYZER_PROMPTS.length;
+    }
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  ui.elsa.activeTool = null;
+  if (route.tab === 'conversation') {
+    ui.tab = 'conversation';
+    if (route.mode) ui.convSubMode = route.mode;
+    if (route.mode === 'daily-native') ensureDailyNativeReady();
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  if (route.tab === 'pronunciation' || route.tab === 'vocab' || route.tab === 'learn' || route.tab === 'roadmap') {
+    if (route.tab === 'vocab') {
+      ui.elsa.learnSubMode = 'vocab';
+      switchTab('learn');
+    } else {
+      switchTab(route.tab);
+    }
+  }
+}
+
+function openZhJourneyModal() {
+  const modal = document.getElementById('zh-journey-modal');
+  const body = document.getElementById('zh-journey-modal-body');
+  if (!modal || !body) return;
+  const journey = computeHSKJourney(zhStorage.getState());
+  body.innerHTML = renderHskJourneyModalHtml(journey);
+  modal.classList.remove('hidden');
+  document.getElementById('close-zh-journey-modal')?.addEventListener('click', closeZhJourneyModal);
+  document.getElementById('ack-zh-journey-modal')?.addEventListener('click', closeZhJourneyModal);
+}
+
+function closeZhJourneyModal() {
+  document.getElementById('zh-journey-modal')?.classList.add('hidden');
+}
+
+function openZhVoiceStudioModal() {
+  const modal = document.getElementById('zh-voice-studio-modal');
+  const body = document.getElementById('zh-voice-studio-modal-body');
+  if (!modal || !body) return;
+
+  const renderModal = () => {
+    const st = zhStorage.getState();
+    const voices = zhSpeechEngine.getMandarinVoices();
+    const activeVoice = zhSpeechEngine.getSelectedVoice();
+    body.innerHTML = renderVoiceStudioZhModalHtml({
+      state: st,
+      voices,
+      activeVoice,
+      voiceLabel: zhSpeechEngine.getBestVoiceLabel(),
+    });
+
+    document.getElementById('close-zh-voice-modal')?.addEventListener('click', closeZhVoiceStudioModal);
+
+    body.querySelectorAll('[data-pick-zh-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const presetId = btn.dataset.pickZhPreset;
+        const preset = zhSpeechEngine.applyVoicePreset(presetId);
+        zhStorage.updateProfile({
+          voicePreset: preset.id,
+          speechRate: preset.rate,
+          speechPitch: preset.pitch,
+          openaiVoice: preset.openaiVoice,
+          geminiTtsVoice: preset.geminiVoice,
+        });
+        syncSpeechConfig();
+        renderModal();
+        zhSpeechEngine.speak('你好！今天我们一起轻松地练习中文吧。');
+      });
+    });
+
+    const rateSlider = document.getElementById('zvs-rate-slider');
+    const rateVal = document.getElementById('zvs-rate-val');
+    rateSlider?.addEventListener('input', () => {
+      const v = Number(rateSlider.value);
+      if (rateVal) rateVal.textContent = `${v.toFixed(2)}x`;
+      zhStorage.updateProfile({ speechRate: v });
+      syncSpeechConfig();
+    });
+
+    const pitchSlider = document.getElementById('zvs-pitch-slider');
+    const pitchVal = document.getElementById('zvs-pitch-val');
+    pitchSlider?.addEventListener('input', () => {
+      const v = Number(pitchSlider.value);
+      if (pitchVal) pitchVal.textContent = v.toFixed(2);
+      zhStorage.updateProfile({ speechPitch: v });
+      syncSpeechConfig();
+    });
+
+    document.getElementById('zvs-device-voice')?.addEventListener('change', (e) => {
+      zhStorage.updateProfile({ preferredVoiceURI: e.target.value });
+      syncSpeechConfig();
+      updateChromeStats();
+    });
+
+    document.getElementById('zvs-provider')?.addEventListener('change', (e) => {
+      zhStorage.updateProfile({ aiTtsProvider: e.target.value });
+      syncSpeechConfig();
+      renderModal();
+    });
+
+    const saveStudioFields = () => {
+      const provider = document.getElementById('zvs-provider')?.value || zhStorage.getState().profile.aiTtsProvider || 'browser';
+      const geminiTtsVoice = document.getElementById('zvs-gemini-voice')?.value || zhStorage.getState().profile.geminiTtsVoice || 'Aoede';
+      const geminiApiKey = document.getElementById('zvs-gemini-key')?.value?.trim();
+      const openaiVoice = document.getElementById('zvs-oai-voice')?.value || zhStorage.getState().profile.openaiVoice || 'sage';
+      const openaiApiKey = document.getElementById('zvs-oai-key')?.value?.trim();
+      const patch = { aiTtsProvider: provider, geminiTtsVoice, openaiVoice };
+      if (geminiApiKey !== undefined) patch.geminiApiKey = geminiApiKey;
+      if (openaiApiKey !== undefined) patch.openaiApiKey = openaiApiKey;
+      zhStorage.updateProfile(patch);
+      syncSpeechConfig();
+      updateChromeStats();
+    };
+
+    document.getElementById('zvs-audition-btn')?.addEventListener('click', () => {
+      saveStudioFields();
+      zhSpeechEngine.speak('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。');
+    });
+
+    document.getElementById('zvs-save-btn')?.addEventListener('click', () => {
+      saveStudioFields();
+      closeZhVoiceStudioModal();
+      renderMain();
+      showToast('🎙 Đã lưu cấu hình Giọng Tiếng Trung trầm ấm!', zhSpeechEngine.getBestVoiceLabel());
+    });
+  };
+
+  renderModal();
+  modal.classList.remove('hidden');
+}
+
+function closeZhVoiceStudioModal() {
+  document.getElementById('zh-voice-studio-modal')?.classList.add('hidden');
+}
+
+function bindZhElsaHandlers() {
+  document.getElementById('open-zh-journey-modal-btn')?.addEventListener('click', openZhJourneyModal);
+
+  // Custom Roleplay launcher
+  document.getElementById('zh-launch-custom-rp-btn')?.addEventListener('click', () => {
+    const topicVal = (document.getElementById('zh-custom-rp-topic')?.value || '').trim();
+    const partnerVal = (document.getElementById('zh-custom-rp-partner')?.value || 'Bạn bản xứ Trung Quốc').trim();
+    if (!topicVal) {
+      showToast('Chị nhập chủ đề muốn nhập vai nhé!', 'Ví dụ: Đặt bàn ăn lẩu Tứ Xuyên, trả giá mua đồ ở chợ...');
+      return;
+    }
+    zhStorage.addCustomRoleplay({ topic: topicVal, partner: partnerVal });
+    ui.elsa.customRoleplayOpen = false;
+    const customId = `zh-custom-rp-${Date.now()}`;
+    const list = getActiveScenarios();
+    list.unshift({
+      id: customId,
+      title: topicVal,
+      subtitle: `Nhập vai tự do cùng ${partnerVal}`,
+      level: getHskTag(),
+      isFreeTalk: true,
+      opener: {
+        hanzi: `你好！今天我们来聊聊“${topicVal}”吧，你先说说你的想法？`,
+        pinyin: `Nǐ hǎo! Jīntiān wǒmen lái liáo liao "${topicVal}" ba, nǐ xiān shuōshuo nǐ de xiǎngfǎ?`,
+        vi: `Chào chị! Hôm nay mình cùng nhập vai "${topicVal}" nhé, chị nói trước ý của chị đi!`,
+      },
+      turns: [],
+    });
+    ui.elsa.activeTool = null;
+    ui.tab = 'conversation';
+    ui.convSubMode = 'scenarios';
+    startScenario(customId);
+    showToast('🎭 Đã mở tình huống nhập vai riêng!', 'Cô Linh đang chờ chị mở lời bằng tiếng Trung.');
+  });
+
+  // 1. Speech Analyzer (5 trục tiếng Trung)
+  const saInput = document.getElementById('zh-sa-transcript-input');
+  saInput?.addEventListener('input', () => {
+    ui.elsa.saTranscript = saInput.value;
+  });
+
+  document.getElementById('zh-sa-mic-btn')?.addEventListener('click', () => {
+    if (ui.elsa.saListening) {
+      zhSpeechEngine.stopListening();
+      if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+      ui.elsa.saListening = false;
+      renderMain();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.saListening = true;
+    ui.elsa.saStartTs = Date.now();
+    ui.elsa.saElapsedSec = 0;
+    if (zhSaTimer) clearInterval(zhSaTimer);
+    zhSaTimer = setInterval(() => {
+      ui.elsa.saElapsedSec = Math.round((Date.now() - ui.elsa.saStartTs) / 1000);
+      const cap = document.querySelector('.elsa-mic-caption');
+      if (cap && ui.elsa.saListening) {
+        const m = String(Math.floor(ui.elsa.saElapsedSec / 60)).padStart(2, '0');
+        const s = String(ui.elsa.saElapsedSec % 60).padStart(2, '0');
+        cap.textContent = `🔴 Đang ghi âm (${m}:${s}) — Bấm lần nữa để dừng`;
+      }
+    }, 1000);
+    renderMain();
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onInterim: (txt) => {
+        const box = document.getElementById('zh-sa-transcript-input');
+        if (box) box.value = [ui.elsa.saTranscript, txt].filter(Boolean).join(' ').trim();
+      },
+      onResult: (r) => {
+        if (r?.transcript) {
+          ui.elsa.saTranscript = [ui.elsa.saTranscript, r.transcript].filter(Boolean).join(' ').trim();
+        }
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        ui.elsa.saListening = false;
+        renderMain();
+      },
+      onError: (msg) => {
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        ui.elsa.saListening = false;
+        showToast('Thông báo Micro', msg);
+        renderMain();
+      },
+      onEnd: () => {
+        if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
+        ui.elsa.saListening = false;
+        renderMain();
+      },
+    });
+  });
+
+  document.getElementById('zh-sa-analyze-btn')?.addEventListener('click', () => {
+    const txt = (document.getElementById('zh-sa-transcript-input')?.value || ui.elsa.saTranscript || '').trim();
+    if (!txt) {
+      showToast('Chưa có câu tiếng Trung để chấm!', 'Chị bấm Mic nói 15–30 giây hoặc gõ chữ Hán vào ô nhé.');
+      return;
+    }
+    const promptObj = ZH_SPEECH_ANALYZER_PROMPTS[ui.elsa.saPromptIdx || 0];
+    const report = analyzeMandarinFreeSpeech(txt, ui.elsa.saElapsedSec || 18, promptObj);
+    ui.elsa.saTranscript = txt;
+    ui.elsa.saResult = report;
+    zhStorage.recordSpeechAnalysis(report);
+    playPassFanfare();
+    showToast(`🧠 Đã chấm 5 trục: ${report.overall}% · ${report.hsk}`, '+45 XP & +6 💎 đã cập nhật vào Tiến độ!');
+    renderMain();
+  });
+
+  // 2. Từ điển Phát âm Hán – Việt
+  const runZhDict = (override = null) => {
+    const inp = document.getElementById('zh-dict-search-input');
+    const q = (override !== null ? override : inp?.value || ui.elsa.dictQuery || '').trim();
+    if (!q) return;
+    ui.elsa.dictQuery = q;
+    ui.elsa.dictScore = null;
+    const entry = lookupChineseDictionaryTerm(q, getActiveAllVocab());
+    ui.elsa.dictEntry = entry;
+    renderMain();
+    if (entry?.hanzi) zhSpeechEngine.speak(entry.hanzi, { rate: 0.88 });
+  };
+
+  document.getElementById('zh-dict-search-btn')?.addEventListener('click', () => runZhDict());
+  document.getElementById('zh-dict-search-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); runZhDict(); }
+  });
+  document.querySelectorAll('[data-zh-dict-quick]').forEach((btn) => {
+    btn.addEventListener('click', () => runZhDict(btn.dataset.zhDictQuick));
+  });
+
+  document.getElementById('zh-dict-mic-btn')?.addEventListener('click', () => {
+    const entry = ui.elsa.dictEntry;
+    if (!entry?.hanzi) return;
+    if (ui.elsa.dictListening) {
+      zhSpeechEngine.stopListening();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.dictListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onResult: (r) => {
+        const res = scoreMandarinSpeech(entry.hanzi, r.alternatives, entry.pinyin || '');
+        ui.elsa.dictScore = res;
+        ui.elsa.dictListening = false;
+        zhStorage.recordSkillScore('pronunciation', res.overall);
+        zhStorage.addProgress({ xp: 15, minutes: 0.5, score: res.overall, spokenTurns: 1 });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: (msg) => { ui.elsa.dictListening = false; showToast('Thông báo Micro', msg); renderMain(); },
+      onEnd: () => { ui.elsa.dictListening = false; renderMain(); },
+    });
+  });
+
+  // 3. Video Ngắn (Short Videos)
+  document.getElementById('zh-video-mic-btn')?.addEventListener('click', () => {
+    const clip = ZH_SHORT_VIDEO_CLIPS[ui.elsa.videoIdx || 0];
+    if (!clip) return;
+    if (ui.elsa.videoListening) {
+      zhSpeechEngine.stopListening();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.videoListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onResult: (r) => {
+        const res = scoreMandarinSpeech(clip.targetPhrase, r.alternatives, clip.pinyin || '');
+        ui.elsa.videoScore = res;
+        ui.elsa.videoListening = false;
+        zhStorage.recordSkillScore('intonation', res.overall);
+        zhStorage.addProgress({ xp: 25, minutes: 1, score: res.overall, spokenTurns: 1 });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: (msg) => { ui.elsa.videoListening = false; showToast('Thông báo Micro', msg); renderMain(); },
+      onEnd: () => { ui.elsa.videoListening = false; renderMain(); },
+    });
+  });
+
+  // 4. Shadowing Nhại giọng Bắc Kinh
+  document.getElementById('zh-shadow-play-btn')?.addEventListener('click', () => {
+    const item = ZH_SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
+    if (item) zhSpeechEngine.speak(item.text, { rate: ui.elsa.shadowSpeed || 0.92 });
+  });
+  document.getElementById('zh-shadow-next-btn')?.addEventListener('click', () => {
+    ui.elsa.shadowIdx = ((ui.elsa.shadowIdx || 0) + 1) % ZH_SHADOWING_PACKS.length;
+    ui.elsa.shadowScore = null;
+    renderMain();
+  });
+  document.getElementById('zh-shadow-mic-btn')?.addEventListener('click', () => {
+    const item = ZH_SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
+    if (!item) return;
+    if (ui.elsa.shadowListening) {
+      zhSpeechEngine.stopListening();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.shadowListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onResult: (r) => {
+        const res = scoreMandarinSpeech(item.text, r.alternatives, item.pinyin || '');
+        ui.elsa.shadowScore = res;
+        ui.elsa.shadowListening = false;
+        zhStorage.recordSkillScore('fluency', res.overall);
+        zhStorage.recordSkillScore('intonation', res.overall);
+        zhStorage.addProgress({ xp: 25, minutes: 1, score: res.overall, spokenTurns: 1 });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: (msg) => { ui.elsa.shadowListening = false; showToast('Thông báo Micro', msg); renderMain(); },
+      onEnd: () => { ui.elsa.shadowListening = false; renderMain(); },
+    });
+  });
+
+  // 5. Ghi âm hội thoại & phân tích
+  const startZhMtgSegment = () => {
+    if (!ui.elsa.mtgRecording) return;
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onInterim: (txt) => {
+        ui.elsa.mtgInterim = txt;
+        const log = document.querySelector('.elsa-meeting-log');
+        if (log) {
+          let el = log.querySelector('.elsa-log-item.interim');
+          if (!el) {
+            el = document.createElement('div');
+            el.className = 'elsa-log-item interim';
+            log.appendChild(el);
+          }
+          el.innerHTML = `<span>...</span><p class="zh-hanzi">${esc(txt)}</p>`;
+          log.scrollTop = log.scrollHeight;
+        }
+      },
+      onResult: (r) => {
+        if (r?.transcript?.trim()) {
+          const sec = Math.max(0, Math.round((Date.now() - (ui.elsa.mtgStartTs || Date.now())) / 1000));
+          const ts = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+          ui.elsa.mtgEntries.push({ ts, text: r.transcript.trim() });
+        }
+        ui.elsa.mtgInterim = '';
+        if (ui.elsa.mtgRecording) {
+          renderMain();
+          setTimeout(() => startZhMtgSegment(), 220);
+        } else {
+          renderMain();
+        }
+      },
+      onError: () => {
+        if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
+        ui.elsa.mtgRecording = false;
+        ui.elsa.mtgInterim = '';
+        renderMain();
+      },
+      onEnd: () => {
+        if (!ui.elsa.mtgRecording) renderMain();
+      },
+    });
+  };
+
+  document.getElementById('zh-mtg-toggle-btn')?.addEventListener('click', () => {
+    if (ui.elsa.mtgRecording) {
+      ui.elsa.mtgRecording = false;
+      zhSpeechEngine.stopListening();
+      if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
+      renderMain();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.mtgRecording = true;
+    ui.elsa.mtgStartTs = Date.now() - (ui.elsa.mtgElapsedSec || 0) * 1000;
+    if (zhMtgTimer) clearInterval(zhMtgTimer);
+    zhMtgTimer = setInterval(() => {
+      ui.elsa.mtgElapsedSec = Math.round((Date.now() - ui.elsa.mtgStartTs) / 1000);
+      const clk = document.querySelector('.elsa-meeting-clock');
+      if (clk) {
+        const m = String(Math.floor(ui.elsa.mtgElapsedSec / 60)).padStart(2, '0');
+        const s = String(ui.elsa.mtgElapsedSec % 60).padStart(2, '0');
+        clk.textContent = `${m}:${s}`;
+      }
+    }, 1000);
+    renderMain();
+    startZhMtgSegment();
+  });
+
+  document.getElementById('zh-mtg-add-line-btn')?.addEventListener('click', () => {
+    const inp = document.getElementById('zh-mtg-manual-line');
+    const txt = (inp?.value || '').trim();
+    if (!txt) return;
+    const sec = ui.elsa.mtgElapsedSec || ui.elsa.mtgEntries.length * 12;
+    const ts = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    ui.elsa.mtgEntries.push({ ts, text: txt });
+    ui.elsa.mtgElapsedSec = Math.max(ui.elsa.mtgElapsedSec, sec + 8);
+    renderMain();
+  });
+
+  document.getElementById('zh-mtg-analyze-btn')?.addEventListener('click', () => {
+    if (ui.elsa.mtgRecording) {
+      ui.elsa.mtgRecording = false;
+      zhSpeechEngine.stopListening();
+      if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
+    }
+    if (!ui.elsa.mtgEntries.length) {
+      showToast('Chưa có câu tiếng Trung nào!', 'Chị bấm ghi âm hoặc thêm 1 câu tiếng Trung rồi bấm Phân tích nhé.');
+      return;
+    }
+    const report = analyzeMandarinMeeting(ui.elsa.mtgEntries, ui.elsa.mtgElapsedSec || 35);
+    ui.elsa.mtgReport = report;
+    zhStorage.saveMeetingRecord(report);
+    playPassFanfare();
+    showToast(`🎧 Báo cáo hội thoại hoàn tất (${report.overall}%)`, '+55 XP & +8 💎 đã lưu!');
+    renderMain();
+  });
+
+  document.getElementById('zh-mtg-clear-btn')?.addEventListener('click', () => {
+    ui.elsa.mtgRecording = false;
+    zhSpeechEngine.stopListening({ abort: true });
+    if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
+    ui.elsa.mtgEntries = [];
+    ui.elsa.mtgInterim = '';
+    ui.elsa.mtgElapsedSec = 0;
+    ui.elsa.mtgReport = null;
+    renderMain();
+  });
+
+  // 6. Gia sư Ngữ pháp nói (HSK 3-4)
+  document.getElementById('zh-grammar-next-btn')?.addEventListener('click', () => {
+    ui.elsa.grammarIdx = ((ui.elsa.grammarIdx || 0) + 1) % ZH_GRAMMAR_TUTOR_LESSONS.length;
+    ui.elsa.grammarScore = null;
+    renderMain();
+  });
+
+  document.getElementById('zh-grammar-mic-btn')?.addEventListener('click', () => {
+    const item = ZH_GRAMMAR_TUTOR_LESSONS[ui.elsa.grammarIdx || 0];
+    if (!item) return;
+    if (ui.elsa.grammarListening) {
+      zhSpeechEngine.stopListening();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.grammarListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onResult: (r) => {
+        const res = scoreMandarinSpeech(item.correctSentence, r.alternatives, item.pinyin || '');
+        ui.elsa.grammarScore = res;
+        ui.elsa.grammarListening = false;
+        if (res.overall >= 72) {
+          zhStorage.markGrammarDone(item.id, res.overall);
+          playPassFanfare();
+          showToast(`📐 Chuẩn ngữ pháp HSK (${res.overall}%)!`, 'Đã hoàn thành nhiệm vụ Luyện ngữ pháp hôm nay.');
+        } else {
+          zhStorage.recordSkillScore('grammar', res.overall);
+        }
+        renderMain();
+      },
+      onError: (msg) => { ui.elsa.grammarListening = false; showToast('Thông báo Micro', msg); renderMain(); },
+      onEnd: () => { ui.elsa.grammarListening = false; renderMain(); },
+    });
+  });
+
+  // 7. Study Set Runner
+  document.getElementById('zh-studyset-next-btn')?.addEventListener('click', () => {
+    const setObj = ZH_STUDY_SETS.find((s) => s.id === ui.elsa.activeStudySetId) || ZH_STUDY_SETS[0];
+    ui.elsa.studySetPhraseIdx = ((ui.elsa.studySetPhraseIdx || 0) + 1) % setObj.phrases.length;
+    ui.elsa.studySetScore = null;
+    renderMain();
+  });
+
+  document.getElementById('zh-studyset-mic-btn')?.addEventListener('click', () => {
+    const setObj = ZH_STUDY_SETS.find((s) => s.id === ui.elsa.activeStudySetId) || ZH_STUDY_SETS[0];
+    const phrase = setObj.phrases[ui.elsa.studySetPhraseIdx || 0];
+    if (!phrase) return;
+    if (ui.elsa.studySetListening) {
+      zhSpeechEngine.stopListening();
+      return;
+    }
+    zhSpeechEngine.stopSpeaking();
+    ui.elsa.studySetListening = true;
+    renderMain();
+    zhSpeechEngine.startListening({
+      fastMode: true,
+      onResult: (r) => {
+        const res = scoreMandarinSpeech(phrase.text, r.alternatives, phrase.pinyin || '');
+        ui.elsa.studySetScore = res;
+        ui.elsa.studySetListening = false;
+        zhStorage.recordSkillScore('pronunciation', res.overall);
+        zhStorage.addProgress({ xp: 20, minutes: 0.8, score: res.overall, spokenTurns: 1 });
+        if (res.overall >= 72) playPassFanfare();
+        renderMain();
+      },
+      onError: (msg) => { ui.elsa.studySetListening = false; showToast('Thông báo Micro', msg); renderMain(); },
+      onEnd: () => { ui.elsa.studySetListening = false; renderMain(); },
+    });
+  });
+}
+
 function bindViewHandlers() {
+  bindZhElsaHandlers();
   // Bật/tắt Pinyin toàn trang
   document.getElementById('toggle-global-pinyin-btn')?.addEventListener('click', () => {
     const cur = zhStorage.getState().profile.showPinyin;
@@ -3749,6 +4451,8 @@ function bindViewHandlers() {
         ui.studioRecordingUrl = r.recordingUrl;
         if (ui.studioScore.weakWords.length) zhStorage.recordWeakWords(ui.studioScore.weakWords);
         zhStorage.addProgress({ xp: 15, minutes: 0.7, score: ui.studioScore.overall, spokenTurns: 1 });
+        zhStorage.recordSkillScore('pronunciation', ui.studioScore.overall);
+        zhStorage.completeDailyMission('tone', 3, 25);
         if (ui.studioScore.overall >= 80) playPassFanfare();
         renderMain();
       },
@@ -4148,6 +4852,225 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  if (target.dataset.openZhVoiceStudio) {
+    openZhVoiceStudioModal();
+    return;
+  }
+
+  if (target.dataset.openZhTool) {
+    const toolId = target.dataset.openZhTool;
+    zhSpeechEngine.stopSpeaking();
+    zhSpeechEngine.stopListening({ abort: true });
+    stopZhElsaTimersAndMic();
+    if (toolId === 'voice-coach') {
+      openZhRoute({ tab: 'conversation', mode: 'daily-native' });
+      return;
+    }
+    ui.elsa.activeTool = toolId;
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (target.dataset.closeZhTool) {
+    zhSpeechEngine.stopSpeaking();
+    zhSpeechEngine.stopListening({ abort: true });
+    stopZhElsaTimersAndMic();
+    ui.elsa.activeTool = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhElsaAction) {
+    const act = target.dataset.zhElsaAction;
+    if (act === 'open-mission-tone') {
+      openZhRoute({ tab: 'pronunciation' });
+      return;
+    }
+    if (act === 'open-mission-roleplay' || act === 'open-daily-native') {
+      openZhRoute({ tab: 'conversation', mode: 'daily-native' });
+      return;
+    }
+    if (act === 'open-mission-grammar') {
+      openZhRoute({ tool: 'grammar-tutor', idx: 0 });
+      return;
+    }
+    if (act === 'open-live-class') {
+      openZhRoute({ tab: 'conversation', mode: 'classroom' });
+      return;
+    }
+    if (act === 'open-listening') {
+      openZhRoute({ tab: 'conversation', mode: 'listening' });
+      return;
+    }
+    if (act === 'open-scenarios') {
+      openZhRoute({ tab: 'conversation', mode: 'scenarios' });
+      return;
+    }
+    if (act === 'open-vocab') {
+      ui.elsa.learnSubMode = 'vocab';
+      switchTab('learn');
+      return;
+    }
+    if (act === 'surprise-roleplay') {
+      const pool = getActiveScenarios().filter((s) => s && s.id);
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (pick) {
+        ui.elsa.activeTool = null;
+        ui.tab = 'conversation';
+        ui.convSubMode = 'scenarios';
+        startScenario(pick.id);
+        showToast('🎁 Tình huống bất ngờ!', `Đang mở "${pick.title}" — Chị sẵn sàng nói tiếng Trung nhé!`);
+      }
+      return;
+    }
+    if (act === 'toggle-custom-roleplay') {
+      ui.elsa.customRoleplayOpen = !ui.elsa.customRoleplayOpen;
+      renderMain();
+      return;
+    }
+  }
+
+  if (target.dataset.zhLearnSub) {
+    ui.elsa.learnSubMode = target.dataset.zhLearnSub;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhSelectChapter !== undefined) {
+    ui.elsa.activeChapterIdx = Number(target.dataset.zhSelectChapter) || 0;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhStartLesson) {
+    const lessonId = target.dataset.zhStartLesson;
+    for (const ch of ZH_CHAPTER_ROADMAP) {
+      const found = ch.lessons.find((l) => l.id === lessonId);
+      if (found) {
+        zhStorage.markChapterLessonDone(lessonId);
+        openZhRoute(found.route);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (target.dataset.zhTutorFilter) {
+    ui.elsa.tutorFilter = target.dataset.zhTutorFilter;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhExploreSeg) {
+    ui.elsa.exploreSeg = target.dataset.zhExploreSeg;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhExploreTopic) {
+    ui.elsa.exploreTopic = target.dataset.zhExploreTopic;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhBookmarkSet) {
+    e.stopPropagation();
+    const saved = zhStorage.toggleBookmarkSet(target.dataset.zhBookmarkSet);
+    renderMain();
+    showToast(saved ? '🔖 Đã lưu bộ học!' : 'Đã bỏ lưu bộ học', 'Chị xem lại ở mục Khám phá → Bộ học của chị.');
+    return;
+  }
+
+  if (target.dataset.zhOpenStudySet) {
+    ui.elsa.activeStudySetId = target.dataset.zhOpenStudySet;
+    ui.elsa.studySetPhraseIdx = 0;
+    ui.elsa.studySetScore = null;
+    ui.elsa.activeTool = 'study-set';
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (target.dataset.zhOpenCourse) {
+    const course = ZH_FEATURED_COURSES.find((c) => c.id === target.dataset.zhOpenCourse);
+    if (course?.route) openZhRoute(course.route);
+    return;
+  }
+
+  if (target.dataset.zhStartCustomRp) {
+    const rp = (zhStorage.getState().elsa?.customRoleplays || []).find((r) => r.id === target.dataset.zhStartCustomRp);
+    if (rp) {
+      const customId = `zh-custom-rp-${Date.now()}`;
+      getActiveScenarios().unshift({
+        id: customId,
+        title: rp.topic,
+        subtitle: `Nhập vai tự do cùng ${rp.partner || 'Bạn bản xứ'}`,
+        level: getHskTag(),
+        isFreeTalk: true,
+        opener: {
+          hanzi: `你好！我们今天来聊聊“${rp.topic}”吧！`,
+          pinyin: `Nǐ hǎo! Wǒmen jīntiān lái liáo liao "${rp.topic}" ba!`,
+          vi: `Chào chị! Hôm nay mình cùng nhập vai "${rp.topic}" nhé!`,
+        },
+        turns: [],
+      });
+      ui.elsa.activeTool = null;
+      ui.tab = 'conversation';
+      ui.convSubMode = 'scenarios';
+      startScenario(customId);
+    }
+    return;
+  }
+
+  if (target.dataset.zhProgressSub) {
+    ui.elsa.progressSub = target.dataset.zhProgressSub;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhSaPrompt !== undefined) {
+    ui.elsa.saPromptIdx = Number(target.dataset.zhSaPrompt) || 0;
+    ui.elsa.saResult = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhVideoIdx !== undefined) {
+    ui.elsa.videoIdx = Number(target.dataset.zhVideoIdx) || 0;
+    ui.elsa.videoScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhSpeakClip) {
+    const clip = ZH_SHORT_VIDEO_CLIPS.find((c) => c.id === target.dataset.zhSpeakClip);
+    if (clip) {
+      zhSpeechEngine.speak(`${clip.setupLine} ${clip.targetPhrase}`);
+    }
+    return;
+  }
+
+  if (target.dataset.zhShadowIdx !== undefined) {
+    ui.elsa.shadowIdx = Number(target.dataset.zhShadowIdx) || 0;
+    ui.elsa.shadowScore = null;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhShadowSpeed !== undefined) {
+    ui.elsa.shadowSpeed = Number(target.dataset.zhShadowSpeed) || 0.92;
+    renderMain();
+    return;
+  }
+
+  if (target.dataset.zhGrammarIdx !== undefined) {
+    ui.elsa.grammarIdx = Number(target.dataset.zhGrammarIdx) || 0;
+    ui.elsa.grammarScore = null;
+    renderMain();
+    return;
+  }
+
   if (target.dataset.speakWord) {
     zhSpeechEngine.speak(target.dataset.speakWord, { rate: 0.88 });
     return;
@@ -4173,6 +5096,12 @@ document.addEventListener('click', (e) => {
 document.getElementById('close-lesson-modal')?.addEventListener('click', closeLessonModal);
 document.getElementById('lesson-modal')?.addEventListener('click', (e) => {
   if (e.target.id === 'lesson-modal') closeLessonModal();
+});
+document.getElementById('zh-journey-modal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'zh-journey-modal') closeZhJourneyModal();
+});
+document.getElementById('zh-voice-studio-modal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'zh-voice-studio-modal') closeZhVoiceStudioModal();
 });
 
 zhSpeechEngine.onChange(() => {

@@ -51,36 +51,49 @@
       </div>
 
       <nav class="nav-list" id="desktop-nav">
-        <button class="nav-item active" data-tab="conversation" id="nav-conversation">
+        <button class="nav-item active" data-tab="today" id="nav-today">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          </span>
+          <span>Hôm nay</span>
+        </button>
+        <button class="nav-item" data-tab="learn" id="nav-learn">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          </span>
+          <span>Học</span>
+          <span class="nav-badge" id="nav-vocab-due">0</span>
+        </button>
+        <button class="nav-item" data-tab="tutors" id="nav-tutors">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/></svg>
+          </span>
+          <span>Gia sư</span>
+        </button>
+        <button class="nav-item" data-tab="explore" id="nav-explore">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+          </span>
+          <span>Khám phá</span>
+        </button>
+        <button class="nav-item" data-tab="progress" id="nav-progress">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          </span>
+          <span>Tiến độ</span>
+        </button>
+        <div class="nav-divider" aria-hidden="true"></div>
+        <button class="nav-item nav-item-sub" data-tab="conversation" id="nav-conversation">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </span>
-          <span id="nav-conv-label">Giao tiếp HSK 3</span>
+          <span id="nav-conv-label">Cô Linh 1–1</span>
         </button>
-        <button class="nav-item" data-tab="roadmap" id="nav-roadmap">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
-          </span>
-          <span id="nav-roadmap-label">Lộ trình HSK 3 (20 bài)</span>
-        </button>
-        <button class="nav-item" data-tab="pronunciation" id="nav-pronunciation">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-          </span>
-          <span>Luyện 4 thanh điệu</span>
-        </button>
-        <button class="nav-item" data-tab="vocab" id="nav-vocab">
-          <span class="nav-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-          </span>
-          <span>Từ vựng mỗi ngày</span>
-          <span class="nav-badge" id="nav-vocab-due">0</span>
-        </button>
-        <button class="nav-item" data-tab="reminders" id="nav-reminders">
+        <button class="nav-item nav-item-sub" data-tab="reminders" id="nav-reminders">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
           </span>
-          <span>Nhắc lịch & Giọng Trung</span>
+          <span>Nhắc lịch &amp; Giọng</span>
         </button>
       </nav>
 
@@ -98,10 +111,10 @@
           </div>
         </div>
 
-        <div class="voice-pill" id="sidebar-voice-status" title="Giọng Tiếng Trung Phổ Thông đang dùng">
+        <button type="button" class="voice-pill" id="sidebar-voice-status" data-open-zh-voice-studio="1" title="Bấm để chỉnh giọng Tiếng Trung trầm ấm, tự nhiên" style="cursor:pointer; width:100%;">
           <span class="voice-dot"></span>
-          <span id="active-voice-label">Tiếng Trung Phổ Thông (zh-CN)</span>
-        </div>
+          <span id="active-voice-label">Phổ Thông (Trầm ấm)</span>
+        </button>
       </div>
     </aside>
 
@@ -110,13 +123,14 @@
       <!-- Tiêu đề di động -->
       <header class="mobile-header">
         <div class="mobile-brand">
-          <img src="./assets/icon-zh.svg" alt="HuaSpeak Tiếng Trung" width="32" height="32" />
+          <img src="./assets/icon-zh.svg" alt="HuaSpeak Tiếng Trung" width="30" height="30" />
           <span id="mobile-zh-brand">HuaSpeak HSK3</span>
         </div>
         <div class="mobile-meta">
           <a href="./index.html" class="lang-mobile-pill" title="Chuyển sang trang Tiếng Anh">🇺🇸 Anh</a>
-          <span class="chip chip-coral" id="mobile-streak-chip">🔥 1 ngày</span>
-          <span class="chip chip-navy" id="mobile-xp-chip">🎙 0 câu</span>
+          <button type="button" class="chip chip-navy" data-open-zh-voice-studio="1" title="Chỉnh giọng Tiếng Trung trầm ấm" style="cursor:pointer">🎙</button>
+          <button type="button" class="chip chip-navy" data-tab="reminders" title="Nhắc lịch học Tiếng Trung" style="cursor:pointer">⏰</button>
+          <span class="chip chip-coral" id="mobile-streak-chip">🔥 1</span>
         </div>
       </header>
 
@@ -124,29 +138,39 @@
       <main id="main-content" class="main-content" tabindex="-1"></main>
     </div>
 
-    <!-- Thanh điều hướng dưới cùng trên điện thoại -->
+    <!-- Thanh điều hướng dưới cùng trên điện thoại (5 Tab đồng bộ như Tiếng Anh) -->
     <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng di động">
-      <button class="mnav-item active" data-tab="conversation">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Giao tiếp</span>
+      <button class="mnav-item active" data-tab="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+        <span>Hôm nay</span>
       </button>
-      <button class="mnav-item" data-tab="roadmap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-9 4 18 3-9h4"/></svg>
-        <span>Lộ trình</span>
+      <button class="mnav-item" data-tab="learn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span>Học</span>
       </button>
-      <button class="mnav-item" data-tab="pronunciation">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-        <span>Thanh điệu</span>
+      <button class="mnav-item" data-tab="tutors">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="14" x="3" y="5" rx="4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/></svg>
+        <span>Gia sư</span>
       </button>
-      <button class="mnav-item" data-tab="vocab">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-        <span>Từ vựng</span>
+      <button class="mnav-item" data-tab="explore">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        <span>Khám phá</span>
       </button>
-      <button class="mnav-item" data-tab="reminders">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-        <span>Nhắc lịch</span>
+      <button class="mnav-item" data-tab="progress">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        <span>Tiến độ</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Cửa sổ Hành trình HSK 3 → HSK 4 -->
+  <div id="zh-journey-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hành trình HSK của chị">
+    <div id="zh-journey-modal-body" class="elsa-journey-modal-host"></div>
+  </div>
+
+  <!-- Studio Giọng Tiếng Trung Trầm Ấm -->
+  <div id="zh-voice-studio-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Studio Giọng Tiếng Trung Trầm Ấm">
+    <div id="zh-voice-studio-modal-body" class="elsa-journey-modal-host"></div>
   </div>
 
   <!-- Cửa sổ Bài học Ngày -->
