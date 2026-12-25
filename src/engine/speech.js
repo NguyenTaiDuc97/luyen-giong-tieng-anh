@@ -1,8 +1,9 @@
 // USpeak Daily — Enhanced Natural American English (en-US) Voice Engine
 // 3-Tier Naturalness:
-//   1. Optional Studio AI Neural TTS (OpenAI tts-1 nova/shimmer/alloy)
+//   1. Optional Studio AI Neural TTS (Gemini 2.5 Native Audio / OpenAI tts-1-hd)
 //   2. Real Human Native US Audio (Dictionary API -us.mp3) for single vocabulary words
 //   3. Smart Neural/HD Browser Voice selector + natural clause breath pauses + prosody tuning
+import { playMicStartChime, playMicDoneChime, playMicCancelTone } from './sfx.js';
 
 const ROBOTIC_VOICE_BLOCKLIST =
   /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Jester|Junior|Kathy|Organ|Ralph|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox|eSpeak|Festival/i;
@@ -752,7 +753,18 @@ class SpeechEngine {
     } catch (_) {}
   }
 
-  startListening({ canvas = null, fastMode = false, onInterim, onResult, onError, onEnd } = {}) {
+  _setStudioRecordingFlag(active, meta = {}) {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('is-studio-recording', Boolean(active));
+    }
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('studio-mic-state', { detail: { active: Boolean(active), lang: 'en-US', ...meta } }));
+      } catch (_) {}
+    }
+  }
+
+  startListening({ canvas = null, fastMode = false, silenceMs = 1250, onInterim, onResult, onError, onEnd } = {}) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (onError) {
@@ -766,8 +778,6 @@ class SpeechEngine {
 
     const sessionId = ++this._listenSessionId;
 
-    // Tái sử dụng cùng 1 phiên SpeechRecognition khi phiên trước kết thúc sạch;
-    // nếu phiên trước bị treo/force-abort thì tạo mới để tránh InvalidStateError trên Safari/iOS.
     if (!this._sharedRec || this._recWedged) {
       this._sharedRec = this._createRecognitionInstance(SpeechRec);
       this._recWedged = false;
@@ -781,36 +791,56 @@ class SpeechEngine {
     let ended = false;
     let stopRequested = false;
     let flushTimer = null;
+    let silenceTimer = null;
 
-    const deliverOnce = (recordingUrl = null) => {
+    const clearTimers = () => {
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+    };
+
+    const deliverOnce = (recordingUrl = null, { notifyEmpty = false } = {}) => {
       if (ended || sessionId !== this._listenSessionId) return;
-      if (flushTimer) {
-        clearTimeout(flushTimer);
-        flushTimer = null;
-      }
+      clearTimers();
       this._activeFlushStop = null;
       this._activeAbortStop = null;
       if (this.recognition === rec) this.recognition = null;
       this.isListening = false;
+      this._setStudioRecordingFlag(false);
 
       if (!delivered) {
         delivered = true;
         const durationMs = speechStartTs ? Math.max(300, Math.round(performance.now() - speechStartTs)) : 0;
 
         if (finalAlternatives.length) {
+          const transcript = finalAlternatives[0].transcript;
+          const wordCount = transcript.split(/\s+/).filter(Boolean).length;
+          const wpm = Math.round((wordCount / Math.max(1, durationMs / 1000)) * 60);
+          playMicDoneChime();
           onResult?.({
-            transcript: finalAlternatives[0].transcript,
+            transcript,
             alternatives: finalAlternatives,
+            confidence: finalAlternatives[0].confidence || 0.88,
             recordingUrl,
             durationMs,
+            wordCount,
+            wpm,
           });
         } else if (latestInterim) {
+          const wordCount = latestInterim.split(/\s+/).filter(Boolean).length;
+          const wpm = Math.round((wordCount / Math.max(1, durationMs / 1000)) * 60);
+          playMicDoneChime();
           onResult?.({
             transcript: latestInterim,
-            alternatives: [{ transcript: latestInterim, confidence: 0.8 }],
+            alternatives: [{ transcript: latestInterim, confidence: 0.82 }],
+            confidence: 0.82,
             recordingUrl,
             durationMs,
+            wordCount,
+            wpm,
           });
+        } else if (notifyEmpty) {
+          playMicCancelTone();
+          onError?.('Chưa nghe rõ giọng nói. Anh nói gần Micro hơn một chút (hoặc dùng nút Bàn phím bên phải) nhé!');
         }
       }
       ended = true;
@@ -819,6 +849,7 @@ class SpeechEngine {
 
     const forceResetAndDeliver = () => {
       if (ended || sessionId !== this._listenSessionId) return;
+      clearTimers();
       this._recWedged = true;
       this._clearRecognitionHandlers(rec);
       try {
@@ -826,10 +857,10 @@ class SpeechEngine {
       } catch (_) {}
       if (this._sharedRec === rec) this._sharedRec = null;
       if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-        this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl));
+        this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl, { notifyEmpty: true }));
       } else {
         this._stopMicCapture();
-        deliverOnce(null);
+        deliverOnce(null, { notifyEmpty: true });
       }
     };
 
@@ -838,40 +869,56 @@ class SpeechEngine {
         if (sessionId !== this._listenSessionId) return;
         this.isListening = true;
         speechStartTs = performance.now();
+        this._setStudioRecordingFlag(true);
+        playMicStartChime();
       };
 
       targetRec.onresult = (event) => {
         if (sessionId !== this._listenSessionId) return;
         if (!speechStartTs) speechStartTs = performance.now();
         let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
+        let fullFinal = '';
+        for (let i = 0; i < event.results.length; i++) {
           const res = event.results[i];
           if (res.isFinal) {
-            finalAlternatives = [];
-            for (let j = 0; j < res.length; j++) {
-              const tr = (res[j].transcript || '').trim();
-              if (tr) {
-                finalAlternatives.push({
-                  transcript: tr,
-                  confidence: res[j].confidence || 0.88,
-                });
+            const seg = (res[0]?.transcript || '').trim();
+            if (seg) fullFinal += `${fullFinal ? ' ' : ''}${seg}`;
+            if (i >= event.resultIndex) {
+              finalAlternatives = [];
+              for (let j = 0; j < res.length; j++) {
+                const tr = (res[j].transcript || '').trim();
+                if (tr) {
+                  finalAlternatives.push({
+                    transcript: fullFinal && j === 0 ? fullFinal : tr,
+                    confidence: res[j].confidence || 0.88,
+                  });
+                }
               }
             }
           } else {
-            interim += res[0].transcript;
+            const seg = res[0]?.transcript || '';
+            if (seg) interim += `${interim && !interim.endsWith(' ') && !seg.startsWith(' ') ? ' ' : ''}${seg}`;
           }
         }
 
-        if (interim) {
-          latestInterim = interim.trim();
+        const combined = `${fullFinal} ${interim}`.trim();
+        if (combined) {
+          latestInterim = combined;
           onInterim?.(latestInterim);
+          if (silenceMs > 0) {
+            if (silenceTimer) clearTimeout(silenceTimer);
+            silenceTimer = setTimeout(() => {
+              if (!delivered && !ended && sessionId === this._listenSessionId && latestInterim) {
+                this._activeFlushStop?.();
+              }
+            }, Math.max(850, silenceMs));
+          }
         }
 
-        // Phản hồi ngay lập tức khi có kết quả cuối cùng — không phải chờ onend + MediaRecorder chậm 1-2 giây!
-        if (finalAlternatives.length && !delivered) {
-          if (flushTimer) {
-            clearTimeout(flushTimer);
-            flushTimer = null;
+        if ((finalAlternatives.length || fullFinal) && !delivered) {
+          clearTimers();
+          if (!finalAlternatives.length && fullFinal) {
+            finalAlternatives = [{ transcript: fullFinal, confidence: 0.86 }];
           }
           if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
             this._stopMicCapture().then((recordingUrl) => {
@@ -888,12 +935,10 @@ class SpeechEngine {
 
       targetRec.onerror = (event) => {
         if (sessionId !== this._listenSessionId) return;
-        if (flushTimer) {
-          clearTimeout(flushTimer);
-          flushTimer = null;
-        }
+        clearTimers();
         const code = event.error;
         this.isListening = false;
+        this._setStudioRecordingFlag(false);
         this._stopMicCapture();
         if (code === 'aborted') {
           if (stopRequested && !delivered && latestInterim) {
@@ -901,6 +946,10 @@ class SpeechEngine {
             return;
           }
           delivered = true;
+          deliverOnce(null);
+          return;
+        }
+        if (latestInterim && !delivered) {
           deliverOnce(null);
           return;
         }
@@ -912,6 +961,7 @@ class SpeechEngine {
         } else if (code === 'network') {
           msg = 'Nhận diện giọng nói cần kết nối mạng ổn định trên Chrome/Safari.';
         }
+        playMicCancelTone();
         delivered = true;
         onError?.(msg);
         deliverOnce(null);
@@ -919,13 +969,14 @@ class SpeechEngine {
 
       targetRec.onend = () => {
         if (sessionId !== this._listenSessionId || ended) return;
+        clearTimers();
         this.isListening = false;
         if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
           this._stopMicCapture().then((recordingUrl) => {
-            deliverOnce(recordingUrl);
+            deliverOnce(recordingUrl, { notifyEmpty: true });
           });
         } else {
-          deliverOnce(null);
+          deliverOnce(null, { notifyEmpty: true });
         }
       };
     };
@@ -938,15 +989,15 @@ class SpeechEngine {
         return;
       }
       stopRequested = true;
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
       try {
         rec.stop();
       } catch (_) {
         forceResetAndDeliver();
         return;
       }
-      // Luôn đặt safety timeout (không phụ thuộc latestInterim) để tránh kẹt "Đang gửi..." khi Safari/iOS nuốt onend!
       if (!flushTimer) {
-        const waitMs = latestInterim ? 350 : 750;
+        const waitMs = latestInterim ? 220 : 600;
         flushTimer = setTimeout(() => {
           flushTimer = null;
           forceResetAndDeliver();
@@ -957,10 +1008,8 @@ class SpeechEngine {
     this._activeAbortStop = () => {
       delivered = true;
       ended = true;
-      if (flushTimer) {
-        clearTimeout(flushTimer);
-        flushTimer = null;
-      }
+      clearTimers();
+      this._setStudioRecordingFlag(false);
       this._clearRecognitionHandlers(rec);
       try {
         rec.abort();

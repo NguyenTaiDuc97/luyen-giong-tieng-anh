@@ -6341,3 +6341,147 @@ textarea:focus {
   line-height: 1.48;
   color: #C7E8FF;
 }
+
+/* ==================== PRO STUDIO RECORDING ENGINE UI ==================== */
+@keyframes studioSonar {
+  0% { transform: scale(0.98); opacity: 0.72; }
+  70% { transform: scale(1.48); opacity: 0.08; }
+  100% { transform: scale(1.62); opacity: 0; }
+}
+
+@keyframes studioEqWave {
+  0%, 100% { transform: scaleY(0.22); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes studioRecBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.82); }
+}
+
+@keyframes studioCaretBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.mic-btn-main,
+.elsa-big-mic-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+.mic-btn-main.listening::before,
+.mic-btn-main.listening::after,
+.elsa-big-mic-btn.recording::before,
+.elsa-big-mic-btn.recording::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid rgba(255, 75, 92, 0.62);
+  pointer-events: none;
+  z-index: -1;
+  animation: studioSonar 1.7s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+.mic-btn-main.listening::after,
+.elsa-big-mic-btn.recording::after {
+  border-color: rgba(56, 189, 248, 0.55);
+  animation-delay: 0.75s;
+}
+
+.elsa-big-mic-btn {
+  width: 76px;
+  height: 76px;
+  background: linear-gradient(145deg, #2563EB 0%, #4F46E5 55%, #0EA5E9 100%);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.elsa-big-mic-btn svg {
+  width: 30px;
+  height: 30px;
+}
+
+.elsa-big-mic-btn.recording {
+  background: linear-gradient(145deg, #FF4B5C 0%, #E11D48 100%);
+  box-shadow: 0 0 0 8px rgba(255, 75, 92, 0.2), 0 12px 26px rgba(225, 29, 72, 0.48);
+  transform: scale(1.04);
+}
+
+.studio-eq-bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 52, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  box-shadow: 0 6px 20px rgba(7, 11, 25, 0.42);
+  opacity: 0;
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s ease, max-height 0.2s ease, margin 0.2s ease;
+}
+
+.studio-eq-bars.active {
+  opacity: 1;
+  max-height: 36px;
+  margin: 4px 0 2px;
+}
+
+.studio-eq-bars span {
+  display: block;
+  width: 3px;
+  height: 20px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #38BDF8 0%, #818CF8 55%, #FF4B5C 100%);
+  transform-origin: center;
+  transform: scaleY(0.24);
+  will-change: transform;
+}
+
+.studio-eq-bars.active span {
+  animation: studioEqWave 0.78s ease-in-out infinite;
+}
+
+.studio-eq-bars.active span:nth-child(2n) { animation-duration: 0.62s; animation-delay: 0.12s; }
+.studio-eq-bars.active span:nth-child(3n) { animation-duration: 0.92s; animation-delay: 0.24s; }
+.studio-eq-bars.active span:nth-child(4n) { animation-duration: 0.56s; animation-delay: 0.36s; }
+.studio-eq-bars.active span:nth-child(5n) { animation-duration: 0.84s; animation-delay: 0.18s; }
+.studio-eq-bars.active span:nth-child(7),
+.studio-eq-bars.active span:nth-child(8),
+.studio-eq-bars.active span:nth-child(9) {
+  height: 24px;
+}
+
+.studio-rec-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #FF4B5C;
+  box-shadow: 0 0 10px rgba(255, 75, 92, 0.85);
+  margin-right: 6px;
+  vertical-align: middle;
+  animation: studioRecBlink 1s ease-in-out infinite;
+}
+
+body.is-studio-recording .elsa-live-transcript:not(.hidden)::after {
+  content: '▋';
+  display: inline-block;
+  margin-left: 4px;
+  color: #38BDF8;
+  animation: studioCaretBlink 0.9s steps(1) infinite;
+}
+
+.elsa-live-transcript {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.16), rgba(15, 23, 52, 0.82));
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow: 0 8px 22px rgba(7, 11, 25, 0.35);
+}
+

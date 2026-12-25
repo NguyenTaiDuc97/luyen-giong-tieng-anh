@@ -17,6 +17,12 @@ import {
 import { GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
 import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrades-state.js';
 
+const STUDIO_MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
+const STUDIO_STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`;
+function renderStudioEq(active) {
+  return `<div class="studio-eq-bars ${active ? 'active' : ''}" aria-hidden="true">${'<span></span>'.repeat(15)}</div>`;
+}
+
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -952,8 +958,9 @@ function renderSpeechAnalyzerView({ state, elsaUi }) {
 
         <div class="elsa-mic-center-box">
           <button type="button" class="elsa-big-mic-btn ${listening ? 'recording' : ''}" id="sa-mic-btn">
-            <span>${listening ? '⏹' : '🎙'}</span>
+            ${listening ? STUDIO_STOP_SVG : STUDIO_MIC_SVG}
           </button>
+          ${renderStudioEq(listening)}
           <div class="elsa-mic-caption">
             ${listening ? `🔴 Đang ghi âm (${formatSec(elsaUi.saElapsedSec || 0)}) — Bấm lần nữa để dừng` : 'Bấm Mic và nói tự do 15–45 giây bằng tiếng Anh'}
           </div>
@@ -1091,8 +1098,9 @@ function renderDictionaryToolView({ elsaUi }) {
 
           <div class="elsa-mic-center-box">
             <button type="button" class="elsa-big-mic-btn ${listening ? 'recording' : ''}" id="dict-mic-btn">
-              <span>${listening ? '⏹' : '🎙'}</span>
+              ${listening ? STUDIO_STOP_SVG : STUDIO_MIC_SVG}
             </button>
+          ${renderStudioEq(listening)}
             <div class="elsa-mic-caption">${listening ? '🔴 Đang nghe anh đọc...' : `Bấm Mic đọc to "${entry.word}" để chấm điểm`}</div>
           </div>
 
@@ -1162,8 +1170,9 @@ function renderShortVideosView({ elsaUi }) {
 
         <div class="elsa-mic-center-box">
           <button type="button" class="elsa-big-mic-btn ${listening ? 'recording' : ''}" id="video-mic-btn">
-            <span>${listening ? '⏹' : '🎙'}</span>
+            ${listening ? STUDIO_STOP_SVG : STUDIO_MIC_SVG}
           </button>
+          ${renderStudioEq(listening)}
           <div class="elsa-mic-caption">${listening ? '🔴 Đang nghe anh nói lại...' : 'Bấm Mic để nói lại câu trên theo ngữ điệu Mỹ'}</div>
         </div>
 
@@ -1215,8 +1224,9 @@ function renderShadowingToolView({ elsaUi }) {
 
         <div class="elsa-mic-center-box">
           <button type="button" class="elsa-big-mic-btn ${listening ? 'recording' : ''}" id="shadow-mic-btn">
-            <span>${listening ? '⏹' : '🎙'}</span>
+            ${listening ? STUDIO_STOP_SVG : STUDIO_MIC_SVG}
           </button>
+          ${renderStudioEq(listening)}
           <div class="elsa-mic-caption">${listening ? '🔴 Đang thu giọng Shadowing...' : 'Bấm Mic nói đuổi theo đúng nhịp điệu Mỹ'}</div>
         </div>
 
@@ -1250,6 +1260,7 @@ function renderMeetingRecorderView({ state, elsaUi }) {
           <button type="button" class="elsa-big-mic-btn ${recording ? 'recording' : ''}" id="mtg-toggle-btn">
             <span>${recording ? '⏹' : '🎧'}</span>
           </button>
+          ${renderStudioEq(recording)}
           <div class="elsa-mic-caption">
             ${recording ? '🔴 Đang ghi âm cuộc họp... Bấm để dừng' : 'Bấm bắt đầu ghi âm cuộc họp tiếng Anh trực tiếp'}
           </div>
@@ -1366,8 +1377,9 @@ function renderGrammarTutorView({ state, elsaUi }) {
 
         <div class="elsa-mic-center-box">
           <button type="button" class="elsa-big-mic-btn ${listening ? 'recording' : ''}" id="grammar-mic-btn">
-            <span>${listening ? '⏹' : '🎙'}</span>
+            ${listening ? STUDIO_STOP_SVG : STUDIO_MIC_SVG}
           </button>
+          ${renderStudioEq(listening)}
           <div class="elsa-mic-caption">${listening ? '🔴 Đang chấm ngữ pháp & phát âm...' : 'Bấm Mic đọc to câu ĐÚNG để hoàn thành bài'}</div>
         </div>
 
@@ -1402,8 +1414,9 @@ function renderStudySetRunnerView({ elsaUi }) {
 
         <div class="elsa-mic-center-box">
           <button type="button" class="elsa-big-mic-btn ${listening ? 'recording' : ''}" id="studyset-mic-btn">
-            <span>${listening ? '⏹' : '🎙'}</span>
+            ${listening ? STUDIO_STOP_SVG : STUDIO_MIC_SVG}
           </button>
+          ${renderStudioEq(listening)}
           <div class="elsa-mic-caption">${listening ? '🔴 Đang thu âm...' : 'Bấm Mic đọc chuẩn câu này'}</div>
         </div>
 

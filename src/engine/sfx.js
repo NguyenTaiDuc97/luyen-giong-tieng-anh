@@ -51,6 +51,29 @@ export function playUnlockClick() {
   playTone(698.46, 0, 0.1, 'sine', 0.08);
 }
 
+// Subtle Apple/ELSA-style studio earcons for voice recording (zero harshness, 100% Web Audio)
+export function playMicStartChime() {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(12);
+    playTone(587.33, 0, 0.075, 'sine', 0.075); // D5
+    playTone(880.0, 0.055, 0.11, 'sine', 0.085); // A5
+  } catch (_) {}
+}
+
+export function playMicDoneChime() {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(15);
+    playTone(783.99, 0, 0.07, 'sine', 0.075); // G5
+    playTone(1046.5, 0.05, 0.11, 'sine', 0.08); // C6
+  } catch (_) {}
+}
+
+export function playMicCancelTone() {
+  try {
+    playTone(349.23, 0, 0.08, 'sine', 0.055); // F4
+  } catch (_) {}
+}
+
 let alarmIntervalId = null;
 
 export function playAlarmChime() {

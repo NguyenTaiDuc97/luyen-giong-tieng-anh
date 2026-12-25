@@ -1,5 +1,6 @@
 // HuaSpeak Daily — Động cơ Giọng đọc & Nhận diện Tiếng Trung Phổ Thông (zh-CN)
-// Ưu tiên giọng Neural / HD tiếng Trung chuẩn Bắc Kinh + tùy chọn OpenAI TTS siêu tự nhiên
+// Ưu tiên giọng Neural / HD tiếng Trung chuẩn Bắc Kinh + tùy chọn Gemini 2.5 / OpenAI TTS siêu tự nhiên
+import { playMicStartChime, playMicDoneChime, playMicCancelTone } from '../../engine/sfx.js';
 
 const SpeechRecognitionAPI =
   typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition || null : null;
@@ -643,6 +644,17 @@ class ChineseSpeechEngine {
 
     const hasActiveRecorder = () => Boolean(this.mediaRecorder && this.mediaRecorder.state !== 'inactive');
 
+    const setStudioRecFlag = (active) => {
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.toggle('is-studio-recording', Boolean(active));
+      }
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        try {
+          window.dispatchEvent(new CustomEvent('studio-mic-state', { detail: { active: Boolean(active), lang: 'zh-CN' } }));
+        } catch (_) {}
+      }
+    };
+
     const emitEndOnce = () => {
       if (ended || sessionId !== this._listenSessionId) return;
       ended = true;
@@ -651,6 +663,7 @@ class ChineseSpeechEngine {
       this._activeAbortStop = null;
       if (this.recognition === rec) this.recognition = null;
       this.isListening = false;
+      setStudioRecFlag(false);
       this.emit();
       onEnd?.();
     };
@@ -666,13 +679,18 @@ class ChineseSpeechEngine {
       delivered = true;
       clearTimers();
       const durationMs = Math.max(300, Date.now() - startedAt);
-      const finalAlts = cleanAlts.length ? cleanAlts : [{ transcript: primary, confidence: 0.8 }];
+      const finalAlts = cleanAlts.length ? cleanAlts : [{ transcript: primary, confidence: 0.82 }];
+      const charCount = primary.replace(/[\s，。！？、,.!?]/g, '').length;
+      const cpm = Math.round((charCount / Math.max(1, durationMs / 1000)) * 60);
+      playMicDoneChime();
       onResult?.({
         transcript: primary,
         alternatives: finalAlts,
         confidence: finalAlts[0].confidence,
         recordingUrl,
         durationMs,
+        charCount,
+        cpm,
       });
     };
 
@@ -680,6 +698,8 @@ class ChineseSpeechEngine {
       targetRec.onstart = () => {
         if (sessionId !== this._listenSessionId) return;
         this.isListening = true;
+        setStudioRecFlag(true);
+        playMicStartChime();
         this.emit();
       };
 

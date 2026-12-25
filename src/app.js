@@ -419,8 +419,11 @@ function renderElsaSpeakDock({
     `
     : '';
 
+  const eqBarsHtml = `<div class="studio-eq-bars ${listening ? 'active' : ''}" id="elsa-eq-${esc(dockKey)}" aria-hidden="true">${'<span></span>'.repeat(15)}</div>`;
+
   const liveMiddleHtml = `
     <div class="elsa-stage-middle">
+      ${eqBarsHtml}
       ${waveformId ? `<canvas id="${esc(waveformId)}" class="waveform-canvas ${listening ? '' : 'hidden'}"></canvas>` : ''}
       <div class="elsa-live-transcript ${listening && interim ? '' : 'hidden'}" id="elsa-live-tr-${esc(dockKey)}">${listening && interim ? `"${esc(interim)}"` : ''}</div>
       ${feedbackHtml}
