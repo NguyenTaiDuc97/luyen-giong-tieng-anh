@@ -134,7 +134,7 @@ async function synthBatch(items, voice, rateStr, outDir, concurrency = 5) {
       try {
         await execFileAsync(
           'edge-tts',
-          ['--voice', voice, '--rate', rateStr, '--text', cur.text, '--write-media', filePath],
+          ['--voice', voice, `--rate=${rateStr}`, '--text', cur.text, '--write-media', filePath],
           { timeout: 25000 }
         );
         if (fs.existsSync(filePath) && fs.statSync(filePath).size > 500) {
