@@ -122,6 +122,13 @@ export const ZH_GEMINI_TTS_VOICES = [
   { id: 'Charon', label: 'Charon — Nam trầm ấm, điềm tĩnh' },
 ];
 
+export const ZH_ELEVENLABS_TTS_VOICES = [
+  { id: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah — Nữ nói tiếng Trung êm dịu, tự nhiên nhất (Khuyên dùng)' },
+  { id: '21m00Tcm4TlvDq8ikWAM', label: 'Rachel — Nữ ấm áp, rõ 4 thanh điệu chuẩn Bắc Kinh' },
+  { id: 'nPczCjzI2devNBz1zQrb', label: 'Brian — Nam trầm ấm, điềm tĩnh, dễ nghe' },
+  { id: 'pNInz6obpgDQGcFmaJgB', label: 'Adam — Nam trầm mạnh mẽ, rõ từng âm' },
+];
+
 function pcm16Base64ToWavUrlZh(base64Pcm, sampleRate = 24000) {
   const binaryStr = atob(base64Pcm);
   const pcmLen = binaryStr.length;
@@ -213,7 +220,7 @@ class ChineseSpeechEngine {
     return preset;
   }
 
-  configure({ voiceURI, rate, pitch, voicePreset, aiTtsProvider, openaiApiKey, openaiVoice, geminiApiKey, geminiVoice }) {
+  configure({ voiceURI, rate, pitch, voicePreset, aiTtsProvider, openaiApiKey, openaiVoice, geminiApiKey, geminiVoice, elevenLabsApiKey, elevenLabsVoice }) {
     if (voiceURI !== undefined) this.preferredVoiceURI = voiceURI;
     if (voicePreset && ZH_VOICE_PRESETS[voicePreset]) this.voicePreset = voicePreset;
     if (rate !== undefined) this.speechRate = Math.min(1.18, Math.max(0.7, Number(rate) || 0.91));
@@ -223,6 +230,8 @@ class ChineseSpeechEngine {
     if (openaiVoice !== undefined) this.openaiVoice = openaiVoice || 'sage';
     if (geminiApiKey !== undefined) this.geminiApiKey = String(geminiApiKey || '').trim();
     if (geminiVoice !== undefined) this.geminiVoice = geminiVoice || 'Sulafat';
+    if (elevenLabsApiKey !== undefined) this.elevenLabsApiKey = String(elevenLabsApiKey || '').trim();
+    if (elevenLabsVoice !== undefined) this.elevenLabsVoice = elevenLabsVoice || ZH_ELEVENLABS_TTS_VOICES[0].id;
     this.emit();
   }
 
@@ -423,7 +432,7 @@ class ChineseSpeechEngine {
     return this._playStudioPayloadZh(payload);
   }
 
-  async speakWithGemini(text) {
+  async speakWithGemini(text, { forceRetry = false } = {}) {
     const key = (this.geminiApiKey || '').trim();
     if (!key) return false;
     const voiceName = this.geminiVoice || 'Sulafat';
@@ -431,6 +440,9 @@ class ChineseSpeechEngine {
     let payload = this.ttsCache.get(cacheKey);
 
     if (!payload) {
+      if (!forceRetry && this._geminiCooldownUntil && Date.now() < this._geminiCooldownUntil) {
+        return false;
+      }
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 14000);
       const res = await fetch(
@@ -451,13 +463,19 @@ class ChineseSpeechEngine {
       clearTimeout(timer);
       if (!res.ok) {
         let errDetail = `HTTP ${res.status}`;
-        try {
-          const j = await res.json();
-          if (j?.error?.message) errDetail = `HTTP ${res.status}: ${j.error.message.slice(0, 90)}`;
-        } catch {}
+        if (res.status === 429) {
+          this._geminiCooldownUntil = Date.now() + 60000;
+          errDetail = 'Key Gemini miễn phí đang hết hạn mức Audio (HTTP 429). Chị chuyển sang ElevenLabs (miễn phí 10.000 chữ/tháng) hoặc tải giọng Tingting / Lili (Nâng cao) miễn phí trên iPhone nhé!';
+        } else {
+          try {
+            const j = await res.json();
+            if (j?.error?.message) errDetail = `HTTP ${res.status}: ${j.error.message.slice(0, 90)}`;
+          } catch {}
+        }
         this.lastAiTtsStatus = { ok: false, provider: 'gemini', voice: voiceName, error: errDetail };
         throw new Error(errDetail);
       }
+      this._geminiCooldownUntil = 0;
       const data = await res.json();
       const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       if (!inline?.data) {
@@ -479,6 +497,45 @@ class ChineseSpeechEngine {
     return this._playStudioPayloadZh(payload);
   }
 
+  async speakWithElevenLabs(text) {
+    const key = (this.elevenLabsApiKey || '').trim();
+    if (!key) return false;
+    const voiceId = this.elevenLabsVoice || ZH_ELEVENLABS_TTS_VOICES[0].id;
+    const voiceLabel = ZH_ELEVENLABS_TTS_VOICES.find((v) => v.id === voiceId)?.label.split(' — ')[0] || 'ElevenLabs';
+    const cacheKey = `elzh-buf|${voiceId}|${text}`;
+    let payload = this.ttsCache.get(cacheKey);
+
+    if (!payload) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 14000);
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': key,
+          'Content-Type': 'application/json',
+          Accept: 'audio/mpeg',
+        },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          text,
+          model_id: 'eleven_multilingual_v2',
+          voice_settings: { stability: 0.5, similarity_boost: 0.78, style: 0.22, use_speaker_boost: true },
+        }),
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        const errDetail = res.status === 401 ? 'Key ElevenLabs không hợp lệ (HTTP 401).' : res.status === 429 ? 'Hết hạn mức ElevenLabs (HTTP 429).' : `HTTP ${res.status}`;
+        this.lastAiTtsStatus = { ok: false, provider: 'elevenlabs', voice: voiceLabel, error: errDetail };
+        throw new Error(errDetail);
+      }
+      const buffer = await res.arrayBuffer();
+      payload = { type: 'encoded', buffer, mimeType: 'audio/mpeg' };
+      this.ttsCache.set(cacheKey, payload);
+    }
+    this.lastAiTtsStatus = { ok: true, provider: 'elevenlabs', voice: voiceLabel };
+    return this._playStudioPayloadZh(payload);
+  }
+
   async speak(text, options = {}) {
     const clean = String(text || '').trim();
     if (!clean) return false;
@@ -491,7 +548,19 @@ class ChineseSpeechEngine {
 
     if (this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
       try {
-        const ok = await this.speakWithGemini(clean);
+        const ok = await this.speakWithGemini(clean, { forceRetry: Boolean(options.forceRetry) });
+        if (ok) {
+          if (onEnd) onEnd();
+          return true;
+        }
+      } catch {
+        // fallback xuống giọng trình duyệt zh-CN
+      }
+    }
+
+    if (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) {
+      try {
+        const ok = await this.speakWithElevenLabs(clean);
         if (ok) {
           if (onEnd) onEnd();
           return true;

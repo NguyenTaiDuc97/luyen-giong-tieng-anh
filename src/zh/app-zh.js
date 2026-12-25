@@ -3483,10 +3483,14 @@ function openZhVoiceStudioModal() {
       const geminiApiKey = document.getElementById('zvs-gemini-key')?.value?.trim();
       const openaiVoice = document.getElementById('zvs-oai-voice')?.value || zhStorage.getState().profile.openaiVoice || 'sage';
       const openaiApiKey = document.getElementById('zvs-oai-key')?.value?.trim();
-      const patch = { aiTtsProvider: provider, geminiTtsVoice, openaiVoice };
+      const elevenLabsVoice = document.getElementById('zvs-el-voice')?.value || zhStorage.getState().profile.elevenLabsVoice || 'EXAVITQu4vr4xnSDxMaL';
+      const elevenLabsApiKey = document.getElementById('zvs-el-key')?.value?.trim();
+      const patch = { aiTtsProvider: provider, geminiTtsVoice, openaiVoice, elevenLabsVoice };
       if (geminiApiKey !== undefined) patch.geminiApiKey = geminiApiKey;
       if (openaiApiKey !== undefined) patch.openaiApiKey = openaiApiKey;
+      if (elevenLabsApiKey !== undefined) patch.elevenLabsApiKey = elevenLabsApiKey;
       zhStorage.updateProfile(patch);
+      zhSpeechEngine._geminiCooldownUntil = 0;
       syncSpeechConfig();
       updateChromeStats();
     };
@@ -3494,17 +3498,24 @@ function openZhVoiceStudioModal() {
     document.getElementById('zvs-audition-btn')?.addEventListener('click', async () => {
       saveStudioFields();
       const prov = zhStorage.getState().profile?.aiTtsProvider || 'browser';
-      if (prov === 'gemini' || prov === 'openai') {
+      if (prov === 'gemini' || prov === 'openai' || prov === 'elevenlabs') {
         zhSpeechEngine.lastAiTtsStatus = null;
-        showToast('⏳ Đang tải giọng AI Tiếng Trung...', prov === 'gemini' ? `Gemini 2.5 · ${zhSpeechEngine.geminiVoice}` : `OpenAI HD · ${zhSpeechEngine.openaiVoice}`);
+        const lbl =
+          prov === 'gemini'
+            ? `Gemini 2.5 · ${zhSpeechEngine.geminiVoice}`
+            : prov === 'elevenlabs'
+              ? 'ElevenLabs Studio'
+              : `OpenAI HD · ${zhSpeechEngine.openaiVoice}`;
+        showToast('⏳ Đang tải giọng AI Tiếng Trung...', lbl);
       }
-      await zhSpeechEngine.speak('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。');
+      await zhSpeechEngine.speak('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。', { forceRetry: true });
       const stTts = zhSpeechEngine.lastAiTtsStatus;
-      if ((prov === 'gemini' || prov === 'openai') && stTts) {
+      if ((prov === 'gemini' || prov === 'openai' || prov === 'elevenlabs') && stTts) {
+        const name = prov === 'gemini' ? 'Gemini Studio' : prov === 'elevenlabs' ? 'ElevenLabs Studio' : 'OpenAI HD';
         if (stTts.ok) {
-          showToast(`✅ Đang phát giọng ${prov === 'gemini' ? 'Gemini Studio' : 'OpenAI HD'} (${stTts.voice})!`, 'Âm thanh iOS đã mở khóa thành công.');
+          showToast(`✅ Đang phát giọng ${name} (${stTts.voice})!`, 'Âm thanh iOS đã mở khóa thành công.');
         } else {
-          showToast(`⚠️ ${prov === 'gemini' ? 'Gemini' : 'OpenAI'} TTS chưa phát được`, `${stTts.error || 'Lỗi API'} → Đang tạm dùng giọng thiết bị.`);
+          showToast(`⚠️ ${name} chưa phát được`, `${stTts.error || 'Lỗi API'} → Đang tạm dùng giọng thiết bị.`);
         }
       }
     });
