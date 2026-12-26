@@ -46,6 +46,32 @@ import {
   renderProgressHubZhView,
   renderActiveToolZhRouter,
 } from './engine/elsa-suite-zh-ui.js';
+import { ZH_PRO_REALWORLD_PACKS, getAllZhProPhrases } from './data/pro-curriculum-zh-pack.js';
+import { createProStudioController } from '../engine/pro-studio-ui.js';
+
+const proStudioZh = createProStudioController({
+  lang: 'zh',
+  speechEngine: zhSpeechEngine,
+  packs: ZH_PRO_REALWORLD_PACKS,
+  allPhrases: getAllZhProPhrases(),
+  onSessionReward: (xp) => {
+    try {
+      zhStorage.addXp?.(xp);
+      renderMain?.();
+    } catch {}
+  },
+  onToast: (msg) => {
+    try { showToast?.(msg); } catch {}
+  },
+});
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-pro-action]');
+    if (!btn) return;
+    proStudioZh.handleAction(btn.dataset.proAction);
+  });
+}
 import {
   getNotificationPermissionZh,
   requestNotificationPermissionZh,

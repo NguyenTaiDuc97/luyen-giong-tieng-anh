@@ -24,6 +24,8 @@ import {
   ZH_SPEECH_ANALYZER_PROMPTS,
 } from '../src/zh/data/elsa-suite-zh-data.js';
 import { ZH_DAILY_NATIVE_TOPICS } from '../src/zh/data/daily-native-zh.js';
+import { getAllEnProPhrases } from '../src/data/pro-curriculum-pack.js';
+import { getAllZhProPhrases } from '../src/zh/data/pro-curriculum-zh-pack.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -64,6 +66,10 @@ function collectEnSentences() {
   add("Hi! Take a deep breath and relax. Let's practice smooth, warm American English together today.");
   add("Good morning! Let's start today's American English coaching session together.");
 
+  for (const p of getAllEnProPhrases()) {
+    add(p.text);
+    add(p.promptQuestion);
+  }
   for (const s of SHADOWING_PACKS || []) add(s.text);
   for (const v of SHORT_VIDEO_CLIPS || []) {
     add(v.setupLine);
@@ -100,6 +106,10 @@ function collectZhSentences() {
   add('你好！今天我们一起轻松地练习中文吧，发音清晰又自然。');
   add('你好！今天我们一起轻松地练习中文吧。');
 
+  for (const p of getAllZhProPhrases()) {
+    add(p.text);
+    add(p.promptQuestion);
+  }
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
   for (const v of ZH_SHORT_VIDEO_CLIPS || []) {
     add(v.setupLine);
@@ -176,17 +186,25 @@ async function main() {
     path.resolve('assets/audio/zh/female'),
     6
   );
+  const zhMale = await synthBatch(
+    zhItems,
+    'zh-CN-YunxiNeural',
+    '-5%',
+    path.resolve('assets/audio/zh/male'),
+    6
+  );
 
   const manifest = {
-    version: 1,
+    version: 2,
     generatedAt: new Date().toISOString(),
     voices: {
       enMale: 'en-US-AndrewMultilingualNeural',
       enFemale: 'en-US-AvaMultilingualNeural',
       zhFemale: 'zh-CN-XiaoxiaoNeural',
+      zhMale: 'zh-CN-YunxiNeural',
     },
     en: { male: enMale, female: enFemale },
-    zh: { female: zhFemale },
+    zh: { female: zhFemale, male: zhMale },
   };
 
   fs.mkdirSync(path.resolve('assets/audio'), { recursive: true });
@@ -195,6 +213,7 @@ async function main() {
     enMale: enMale.length,
     enFemale: enFemale.length,
     zhFemale: zhFemale.length,
+    zhMale: zhMale.length,
   });
 }
 

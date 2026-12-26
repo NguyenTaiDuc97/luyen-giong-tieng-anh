@@ -937,6 +937,58 @@ class SpeechEngine {
     return this._getBuiltInStudioAudioUrlSync(rawText);
   }
 
+  /**
+   * Phát lại bản ghi âm của người dùng trên cùng HTMLAudioElement (hoạt động cả khi iPhone gạt im lặng).
+   */
+  async playRecordingUrl(recordingUrl, { onStart, onEnd } = {}) {
+    if (!recordingUrl) return false;
+    this.stopSpeaking();
+    const sessionId = this.speakSessionId;
+    return this._playUrlOnSharedAudio(recordingUrl, {
+      playbackRate: 1.0,
+      activeText: 'Giọng của anh',
+      sessionId,
+      onStart,
+      onEnd,
+    });
+  }
+
+  /**
+   * So sánh A/B liên tiếp: Giọng mẫu Studio -> nghỉ 360ms -> Giọng của anh -> nghỉ 360ms -> Giọng mẫu Studio.
+   */
+  async playABCompare(text, recordingUrl, { rate = null, onStage } = {}) {
+    const clean = String(text || '').trim();
+    if (!clean) return false;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const notify = (stage) => {
+      if (typeof onStage === 'function') {
+        try { onStage(stage); } catch {}
+      }
+    };
+    this._abCompareToken = (this._abCompareToken || 0) + 1;
+    const token = this._abCompareToken;
+
+    notify('model-1');
+    await this.speak(clean, { rate });
+    if (token !== this._abCompareToken) return false;
+
+    if (recordingUrl) {
+      await wait(360);
+      if (token !== this._abCompareToken) return false;
+      notify('user');
+      await this.playRecordingUrl(recordingUrl);
+      if (token !== this._abCompareToken) return false;
+
+      await wait(360);
+      if (token !== this._abCompareToken) return false;
+      notify('model-2');
+      await this.speak(clean, { rate });
+    }
+
+    if (token === this._abCompareToken) notify('done');
+    return true;
+  }
+
   async speak(text, { rate = null, pitch = null, conversational = true, voiceOffset = 0, forceRetry = false, onStart, onEnd, onError } = {}) {
     const rawText = String(text || '').trim();
     if (!rawText) return;
@@ -960,8 +1012,9 @@ class SpeechEngine {
     if (!useCloudAi && !voiceOffset) {
       const syncBuiltIn = this._getBuiltInStudioAudioUrlSync(rawText);
       if (syncBuiltIn) {
+        const clampedRate = Math.max(0.72, Math.min(1.25, effectiveRate || 1.0));
         const played = await this._playUrlOnSharedAudio(syncBuiltIn.url, {
-          playbackRate: effectiveRate < 0.82 ? 0.86 : effectiveRate > 1.08 ? 1.06 : 1.0,
+          playbackRate: clampedRate,
           activeText: rawText,
           sessionId,
           onStart,

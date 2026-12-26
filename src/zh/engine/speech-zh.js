@@ -103,6 +103,16 @@ export const ZH_VOICE_PRESETS = {
     geminiVoice: 'Kore',
     openaiVoice: 'nova',
   },
+  'deep-male-zh': {
+    id: 'deep-male-zh',
+    label: 'Nam trầm ấm · Vân Hy',
+    short: '🎙 Nam trầm',
+    desc: 'Giọng nam Phổ thông trầm ấm, chững chạc chuẩn phát thanh viên (Yunxi Studio).',
+    rate: 0.92,
+    pitch: 0.88,
+    geminiVoice: 'Charon',
+    openaiVoice: 'onyx',
+  },
   'clear-slow': {
     id: 'clear-slow',
     label: 'Chậm rõ 4 thanh',
@@ -555,11 +565,14 @@ class ChineseSpeechEngine {
     this._studioPackManifestPromise = fetch('./assets/audio/manifest.json')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!data?.zh?.female) {
+        if (!data?.zh) {
           this._studioPackManifest = null;
           return null;
         }
-        this._studioPackManifest = new Set(data.zh.female);
+        this._studioPackManifest = {
+          female: new Set(data.zh.female || []),
+          male: new Set(data.zh.male || []),
+        };
         return this._studioPackManifest;
       })
       .catch(() => {
@@ -621,13 +634,56 @@ class ChineseSpeechEngine {
       .replace(/\s+/g, '');
     if (!norm) return null;
     const hash = this._fnv1aHex(norm);
-    if (!manifest.has(hash)) return null;
-    return `./assets/audio/zh/female/${hash}.mp3`;
+    const preferMale = this.voicePreset === 'deep-male-zh';
+    const gender = preferMale
+      ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
+      : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
+    if (!gender) return null;
+    return `./assets/audio/zh/${gender}/${hash}.mp3`;
   }
 
   async _fetchBuiltInStudioAudioZh(rawText) {
     await this._loadStudioPackManifestZh();
     return this._getBuiltInStudioAudioUrlZhSync(rawText);
+  }
+
+  async playRecordingUrl(recordingUrl) {
+    if (!recordingUrl) return false;
+    this.stopSpeaking();
+    return this._playUrlOnSharedAudioZh(recordingUrl, 1.0);
+  }
+
+  async playABCompare(text, recordingUrl, { rate = null, onStage } = {}) {
+    const clean = String(text || '').trim();
+    if (!clean) return false;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const notify = (stage) => {
+      if (typeof onStage === 'function') {
+        try { onStage(stage); } catch {}
+      }
+    };
+    this._abCompareToken = (this._abCompareToken || 0) + 1;
+    const token = this._abCompareToken;
+
+    notify('model-1');
+    await this.speak(clean, rate != null ? { rate } : {});
+    if (token !== this._abCompareToken) return false;
+
+    if (recordingUrl) {
+      await wait(360);
+      if (token !== this._abCompareToken) return false;
+      notify('user');
+      await this.playRecordingUrl(recordingUrl);
+      if (token !== this._abCompareToken) return false;
+
+      await wait(360);
+      if (token !== this._abCompareToken) return false;
+      notify('model-2');
+      await this.speak(clean, rate != null ? { rate } : {});
+    }
+
+    if (token === this._abCompareToken) notify('done');
+    return true;
   }
 
   async speak(text, options = {}) {
@@ -643,11 +699,12 @@ class ChineseSpeechEngine {
       (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) ||
       (this.aiTtsProvider === 'openai' && this.openaiApiKey);
 
-    // Phát đồng bộ ngay giọng Studio Cô Linh Bắc Kinh (bỏ qua nút gạt im lặng iPhone!)
-    if (!useCloudAi && rate >= 0.82) {
+    // Phát đồng bộ ngay giọng Studio Bắc Kinh (Nam trầm Vân Hy / Nữ ấm Cô Linh — bỏ qua nút gạt im lặng iPhone!)
+    if (!useCloudAi) {
       const syncUrl = this._getBuiltInStudioAudioUrlZhSync(clean);
       if (syncUrl) {
-        const ok = await this._playUrlOnSharedAudioZh(syncUrl, rate > 1.06 ? 1.06 : 1.0);
+        const clampedRate = Math.max(0.72, Math.min(1.25, rate || 1.0));
+        const ok = await this._playUrlOnSharedAudioZh(syncUrl, clampedRate);
         if (ok) {
           if (onEnd) onEnd();
           return true;

@@ -86,6 +86,32 @@ import {
   renderTutorsHubView,
   renderVoiceStudioModalHtml,
 } from './engine/elsa-suite-ui.js';
+import { PRO_EXECUTIVE_PACKS, getAllEnProPhrases } from './data/pro-curriculum-pack.js';
+import { createProStudioController } from './engine/pro-studio-ui.js';
+
+const proStudioEn = createProStudioController({
+  lang: 'en',
+  speechEngine,
+  packs: PRO_EXECUTIVE_PACKS,
+  allPhrases: getAllEnProPhrases(),
+  onSessionReward: (xp) => {
+    try {
+      storage.addXp?.(xp);
+      renderMain?.();
+    } catch {}
+  },
+  onToast: (msg) => {
+    try { showToast?.(msg); } catch {}
+  },
+});
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-pro-action]');
+    if (!btn) return;
+    proStudioEn.handleAction(btn.dataset.proAction);
+  });
+}
 
 function loadSavedScaffoldLevel() {
   try {

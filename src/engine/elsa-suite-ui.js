@@ -16,6 +16,7 @@ import {
 } from '../data/elsa-suite-data.js';
 import { ELEVENLABS_TTS_VOICES, GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
 import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrades-state.js';
+import { renderProStudioDockHtml } from './pro-studio-ui.js';
 
 const STUDIO_MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STUDIO_STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`;
@@ -101,6 +102,8 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
           </div>
         `).join('')}
       </div>
+
+      ${renderProStudioDockHtml('en')}
 
       ${todayUpgrade ? `
         <!-- 30-Day Evolution Spotlight Card -->
