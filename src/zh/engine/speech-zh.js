@@ -181,12 +181,16 @@ class ChineseSpeechEngine {
     this.analyser = null;
     this.micStream = null;
     this.currentAudioEl = null;
+    this._sharedAudioEl = null;
     this.ttsCache = new Map();
     this.listeners = new Set();
 
     this.loadVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.onvoiceschanged = () => this.loadVoices();
+    }
+    if (typeof fetch === 'function') {
+      this._loadStudioPackManifestZh();
     }
   }
 
@@ -565,8 +569,51 @@ class ChineseSpeechEngine {
     return this._studioPackManifestPromise;
   }
 
-  async _fetchBuiltInStudioAudioZh(rawText) {
-    const manifest = await this._loadStudioPackManifestZh();
+  _getSharedAudioElZh() {
+    if (typeof Audio === 'undefined') return null;
+    if (!this._sharedAudioEl) {
+      const a = new Audio();
+      a.setAttribute('playsinline', '');
+      a.preload = 'auto';
+      this._sharedAudioEl = a;
+    }
+    return this._sharedAudioEl;
+  }
+
+  _playUrlOnSharedAudioZh(url, playbackRate = 1.0) {
+    return new Promise((resolve) => {
+      if (!url) return resolve(false);
+      const audio = this._getSharedAudioElZh() || new Audio();
+      try { audio.pause(); } catch {}
+      audio.onended = null;
+      audio.onerror = null;
+      audio.src = url;
+      audio.playbackRate = playbackRate;
+      if ('preservesPitch' in audio) audio.preservesPitch = true;
+      this.currentAudioEl = audio;
+      this.isSpeaking = true;
+      this.emit();
+
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (this.currentAudioEl === audio) this.currentAudioEl = null;
+        this.isSpeaking = false;
+        this.emit();
+        resolve(ok);
+      };
+      audio.onended = () => done(true);
+      audio.onerror = () => done(false);
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => done(false));
+      }
+    });
+  }
+
+  _getBuiltInStudioAudioUrlZhSync(rawText) {
+    const manifest = this._studioPackManifest;
     if (!manifest) return null;
     const norm = String(rawText || '')
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
@@ -575,29 +622,41 @@ class ChineseSpeechEngine {
     if (!norm) return null;
     const hash = this._fnv1aHex(norm);
     if (!manifest.has(hash)) return null;
-    const cacheKey = `builtin-zh|${hash}`;
-    if (this.ttsCache.has(cacheKey)) return this.ttsCache.get(cacheKey);
-    try {
-      const res = await fetch(`./assets/audio/zh/female/${hash}.mp3`);
-      if (!res.ok) return null;
-      const buffer = await res.arrayBuffer();
-      const payload = { type: 'encoded', buffer, mimeType: 'audio/mpeg' };
-      this.ttsCache.set(cacheKey, payload);
-      return payload;
-    } catch {
-      return null;
-    }
+    return `./assets/audio/zh/female/${hash}.mp3`;
+  }
+
+  async _fetchBuiltInStudioAudioZh(rawText) {
+    await this._loadStudioPackManifestZh();
+    return this._getBuiltInStudioAudioUrlZhSync(rawText);
   }
 
   async speak(text, options = {}) {
     const clean = String(text || '').trim();
     if (!clean) return false;
 
-    this._bindGlobalAudioUnlock();
-    this._ensureUnlockedAudioContext();
     this.stopSpeaking();
     const rate = options.rate !== undefined ? options.rate : this.speechRate;
     const onEnd = typeof options.onEnd === 'function' ? options.onEnd : null;
+
+    const useCloudAi =
+      (this.aiTtsProvider === 'gemini' && this.geminiApiKey) ||
+      (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) ||
+      (this.aiTtsProvider === 'openai' && this.openaiApiKey);
+
+    // Phát đồng bộ ngay giọng Studio Cô Linh Bắc Kinh (bỏ qua nút gạt im lặng iPhone!)
+    if (!useCloudAi && rate >= 0.82) {
+      const syncUrl = this._getBuiltInStudioAudioUrlZhSync(clean);
+      if (syncUrl) {
+        const ok = await this._playUrlOnSharedAudioZh(syncUrl, rate > 1.06 ? 1.06 : 1.0);
+        if (ok) {
+          if (onEnd) onEnd();
+          return true;
+        }
+      }
+    }
+
+    this._bindGlobalAudioUnlock();
+    this._ensureUnlockedAudioContext();
 
     if (this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
       try {
@@ -635,11 +694,11 @@ class ChineseSpeechEngine {
       }
     }
 
-    // Built-in Studio Neural Mandarin Pack (Xiaoxiao Bắc Kinh — 0 API key, 0 quota!)
+    // Built-in Studio Neural Mandarin Pack (Xiaoxiao Bắc Kinh — 0 API key, 0 quota, bỏ qua nút im lặng iPhone!)
     if (rate >= 0.82) {
-      const builtIn = await this._fetchBuiltInStudioAudioZh(clean);
-      if (builtIn) {
-        const ok = await this._playStudioPayloadZh(builtIn);
+      const url = await this._fetchBuiltInStudioAudioZh(clean);
+      if (url) {
+        const ok = await this._playUrlOnSharedAudioZh(url, rate > 1.06 ? 1.06 : 1.0);
         if (ok) {
           if (onEnd) onEnd();
           return true;
