@@ -26,11 +26,15 @@ function escHtml(s) {
 }
 
 function srsKey(lang) {
-  return lang === 'zh' ? 'huaspeak_srs_deck_v1' : 'uspeak_srs_deck_v1';
+  if (lang === 'zh') return 'huaspeak_srs_deck_v1';
+  if (lang === 'ru') return 'ruspeak_srs_deck_v1';
+  return 'uspeak_srs_deck_v1';
 }
 
 function speedKey(lang) {
-  return lang === 'zh' ? 'huaspeak_pro_speed_v1' : 'uspeak_pro_speed_v1';
+  if (lang === 'zh') return 'huaspeak_pro_speed_v1';
+  if (lang === 'ru') return 'ruspeak_pro_speed_v1';
+  return 'uspeak_pro_speed_v1';
 }
 
 export function getSavedProSpeed(lang) {
@@ -188,17 +192,25 @@ function quickScoreSpeech(lang, spoken, target) {
  */
 export function renderProStudioDockHtml(lang) {
   const isZh = lang === 'zh';
+  const isRu = lang === 'ru';
   const deck = loadSrsDeck(lang);
   const due = getDueSrsItems(lang);
   const vault = loadReflexVault(lang);
   const srsBadge = due.length > 0 ? `${due.length} cần ôn` : `${deck.length} câu`;
+  const targetLangLabel = isZh ? 'Trung' : isRu ? 'Tiếng Nga' : 'Anh Mỹ';
+  const fiveMinTitle = isZh
+    ? 'Học Nhanh 5 Phút Cùng Cô Linh'
+    : isRu
+    ? 'Học Nhanh 5 Phút Chuẩn Moskva'
+    : 'Học Nhanh 5 Phút Chuẩn Studio';
+  const packSub = isZh ? 'HSK 1–9 · Mẹo Việt' : isRu ? 'TRKI A1–C2' : 'EV · Quản lý';
 
   return `
     <div class="pro-studio-dock" data-pro-lang="${lang}">
       <button type="button" class="pro-reflex-vip-card" data-pro-action="open-reflex-brain">
         <div class="pro-five-min-left">
           <span class="pro-vip-pill">👑 VIP ĐỘC QUYỀN · ${vault.length} CÂU CỦA RIÊNG ${isZh ? 'CHỊ' : 'ANH'}</span>
-          <strong class="pro-five-min-title">🧠 Bộ Não Phản Xạ Cá Nhân (Việt → ${isZh ? 'Trung' : 'Anh Mỹ'})</strong>
+          <strong class="pro-five-min-title">🧠 Bộ Não Phản Xạ Cá Nhân (Việt → ${targetLangLabel})</strong>
           <span class="pro-five-min-sub">Nói suy nghĩ Tiếng Việt → 3 cấp bản xứ + Luyện DSP + Tắm Nghe</span>
         </div>
         <span class="pro-vip-go">Mở VIP ›</span>
@@ -207,7 +219,7 @@ export function renderProStudioDockHtml(lang) {
       <button type="button" class="pro-five-min-hero" data-pro-action="open-five-min">
         <div class="pro-five-min-left">
           <span class="pro-five-min-pill">⚡ 1 CHẠM · 3 CHẶNG</span>
-          <strong class="pro-five-min-title">${isZh ? 'Học Nhanh 5 Phút Cùng Cô Linh' : 'Học Nhanh 5 Phút Chuẩn Studio'}</strong>
+          <strong class="pro-five-min-title">${fiveMinTitle}</strong>
           <span class="pro-five-min-sub">1p Nghe nóng máy → 2p Nhại giọng A/B → 2p Phản xạ</span>
         </div>
         <span class="pro-five-min-go">Bắt đầu ›</span>
@@ -227,7 +239,7 @@ export function renderProStudioDockHtml(lang) {
         <button type="button" class="pro-quick-tile" data-pro-action="open-packs">
           <span class="pro-quick-ic">📚</span>
           <strong>Thực Chiến</strong>
-          <span>${isZh ? 'HSK 1–9 · Mẹo Việt' : 'EV · Quản lý'}</span>
+          <span>${packSub}</span>
         </button>
       </div>
       ${isZh ? `

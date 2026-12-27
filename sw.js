@@ -5,6 +5,7 @@ const ASSETS = [
   './',
   './index.html',
   './zh.html',
+  './ru.html',
   './manifest.json',
   './manifest-zh.json',
   './styles/tokens.css',

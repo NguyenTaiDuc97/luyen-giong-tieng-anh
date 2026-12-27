@@ -38,10 +38,11 @@
         </div>
       </div>
 
-      <!-- Chuyển trang riêng biệt: Tiếng Anh <-> Tiếng Trung -->
-      <div class="lang-switcher" role="navigation" aria-label="Chọn ngôn ngữ học">
-        <a href="./index.html" class="lang-switch-btn" id="switch-to-en">🇺🇸 Tiếng Anh</a>
-        <a href="./zh.html" class="lang-switch-btn active" id="switch-to-zh" aria-current="page">🇨🇳 Tiếng Trung</a>
+      <!-- Chuyển trang riêng biệt: Tiếng Anh · Tiếng Trung · Tiếng Nga -->
+      <div class="lang-switcher" role="navigation" aria-label="Chọn ngôn ngữ học" style="grid-template-columns:repeat(3,1fr);">
+        <a href="./index.html" class="lang-switch-btn" id="switch-to-en">🇺🇸 Anh</a>
+        <a href="./zh.html" class="lang-switch-btn active" id="switch-to-zh" aria-current="page">🇨🇳 Trung</a>
+        <a href="./ru.html" class="lang-switch-btn" id="switch-to-ru">🇷🇺 Nga</a>
       </div>
 
       <!-- Chuyển cấp độ đào tạo: HSK 3 <-> HSK 4 -->
@@ -128,6 +129,7 @@
         </div>
         <div class="mobile-meta">
           <a href="./index.html" class="lang-mobile-pill" title="Chuyển sang trang Tiếng Anh">🇺🇸 Anh</a>
+          <a href="./ru.html" class="lang-mobile-pill" title="Chuyển sang trang Tiếng Nga TRKI A1-C2">🇷🇺 Nga</a>
           <button type="button" class="chip chip-navy" data-open-zh-voice-studio="1" title="Chỉnh giọng Tiếng Trung trầm ấm" style="cursor:pointer">🎙</button>
           <button type="button" class="chip chip-navy" data-tab="reminders" title="Nhắc lịch học Tiếng Trung" style="cursor:pointer">⏰</button>
           <span class="chip chip-coral" id="mobile-streak-chip">🔥 1</span>

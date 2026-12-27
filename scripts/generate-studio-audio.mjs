@@ -26,6 +26,7 @@ import {
 import { ZH_DAILY_NATIVE_TOPICS } from '../src/zh/data/daily-native-zh.js';
 import { getAllEnProPhrases } from '../src/data/pro-curriculum-pack.js';
 import { getAllZhProPhrases } from '../src/zh/data/pro-curriculum-zh-pack.js';
+import { RU_CURRICULUM_BY_LEVEL, getAllRuProPhrases } from '../src/ru/data/curriculum-ru.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -194,17 +195,40 @@ async function main() {
     6
   );
 
+  // Russian Studio Neural Voices (Dmitry Male + Svetlana Female)
+  const ruMap = new Map();
+  const addRu = (t) => {
+    const raw = String(t || '').replace(/[\u0301]/g, '').trim();
+    const key = raw.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!key || key.length < 3 || key.length > 260) return;
+    if (!ruMap.has(key)) ruMap.set(key, raw);
+  };
+  addRu('Здравствуйте! Давайте практиковать красивый русский язык вместе.');
+  for (const p of getAllRuProPhrases()) {
+    addRu(p.text);
+    addRu(p.promptQuestion);
+  }
+  for (const lessons of Object.values(RU_CURRICULUM_BY_LEVEL)) {
+    for (const ls of lessons) addRu(ls.drillRu);
+  }
+  const ruItems = [...ruMap.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
+  const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 6);
+  const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 6);
+
   const manifest = {
-    version: 2,
+    version: 3,
     generatedAt: new Date().toISOString(),
     voices: {
       enMale: 'en-US-AndrewMultilingualNeural',
       enFemale: 'en-US-AvaMultilingualNeural',
       zhFemale: 'zh-CN-XiaoxiaoNeural',
       zhMale: 'zh-CN-YunxiNeural',
+      ruMale: 'ru-RU-DmitryNeural',
+      ruFemale: 'ru-RU-SvetlanaNeural',
     },
     en: { male: enMale, female: enFemale },
     zh: { female: zhFemale, male: zhMale },
+    ru: { male: ruMale, female: ruFemale },
   };
 
   fs.mkdirSync(path.resolve('assets/audio'), { recursive: true });
@@ -214,6 +238,8 @@ async function main() {
     enFemale: enFemale.length,
     zhFemale: zhFemale.length,
     zhMale: zhMale.length,
+    ruMale: ruMale.length,
+    ruFemale: ruFemale.length,
   });
 }
 

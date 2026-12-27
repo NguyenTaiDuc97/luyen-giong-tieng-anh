@@ -3,7 +3,9 @@
 // Works seamlessly with Gemini/OpenAI API if configured AND has a rich zero-latency offline VIP synthesizer!
 
 function vaultKey(lang) {
-  return lang === 'zh' ? 'huaspeak_reflex_vault_v1' : 'uspeak_reflex_vault_v1';
+  if (lang === 'zh') return 'huaspeak_reflex_vault_v1';
+  if (lang === 'ru') return 'ruspeak_reflex_vault_v1';
+  return 'uspeak_reflex_vault_v1';
 }
 
 export function loadReflexVault(lang) {
@@ -67,6 +69,12 @@ export const QUICK_VIET_PROMPTS = {
     'Cho tôi một ly trà sữa trân châu ít đá nửa đường nhé',
     'Xin lỗi làm phiền, tài liệu này bây giờ có tiện xác nhận luôn không',
     'Cảm ơn bạn nhiều lắm, hôm nào rảnh mình mời bạn đi uống cà phê',
+  ],
+  ru: [
+    'Xin chào, rất vui được làm quen! Làm ơn cho tôi một ly cà phê sữa',
+    'Để tôi kiểm tra lại mọi chi tiết rồi báo lại anh trước 5 giờ chiều nay',
+    'Hãy cùng tìm phương án đôi bên cùng có lợi cho cả ngân sách lẫn tiến độ',
+    'Cảm ơn vì cuộc gặp hôm nay, chúng ta giữ liên lạc tuần này nhé',
   ],
 };
 
@@ -508,6 +516,79 @@ Return STRICT JSON ONLY (no markdown) matching this exact schema:
   return null;
 }
 
+function synthesizeRussianOffline(viRaw) {
+  const vi = String(viRaw || '').trim();
+  const low = vi.toLowerCase();
+  if (/(cà phê|chào|làm quen|gọi|uống)/i.test(low)) {
+    return {
+      source: 'vip-offline',
+      viInput: vi,
+      options: [
+        {
+          tier: 'casual',
+          tierLabel: '🟢 Tự nhiên · Bật miệng ngay',
+          text: 'Здра́вствуйте! Мне, пожа́луйста, оди́н ко́фе с молоко́м.',
+          rhythmMarked: 'Zdrást-vuy-te! / Mne, po-ZHÁ-luy-sta, / o-DÍN KÓ-fe s ma-la-KÓM.',
+          phonetic: 'Zdrástvuyte! Mne, pozháluysta, odín kófe s molokóm.',
+          chunk: 'Мне, пожа́луйста...',
+          vietTip: 'Áp dụng Аканье: "мо-ло-КО́М" đọc thành "ma-la-KÓM".',
+        },
+        {
+          tier: 'vip',
+          tierLabel: '🔵 Lịch thiệp · Chuẩn Moskva',
+          text: 'Здра́вствуйте! О́чень прия́тно познако́миться. Мо́жно, пожа́луйста, ко́фе с молоко́м?',
+          rhythmMarked: 'Zdrást-vuy-te! / Ó-chen’ pri-YÁT-no po-zna-KÓ-mit’-sya. / MÓZH-no KÓ-fe s ma-la-KÓM?',
+          phonetic: 'Zdrástvuyte! Óchen’ priyátno poznakómit’sya. Mózhno, pozháluysta, kófe s molokóm?',
+          chunk: 'О́чень прия́тно познако́миться',
+          vietTip: 'Đuôi "-ться" luôn đọc gọn thành "-tsa"; lên giọng hỏi rõ ở "MÓZH-no".',
+        },
+        {
+          tier: 'smooth',
+          tierLabel: '⚡ 1-Hơi Siêu Mượt',
+          text: 'Приве́т! Рад встре́че, дава́йте возьмём по ча́шке горя́чего ко́фе!',
+          rhythmMarked: 'Pri-VÉT! / Rad VSTRÉ-che, / da-VÁY-te voz’-MYÓM pa CHÁSH-ke KÓ-fe!',
+          phonetic: 'Privét! Rad vstréche, daváyte voz’myóm po cháshke goryáchego kófe!',
+          chunk: 'Рад встре́че (Rất vui được gặp)',
+          vietTip: 'Đuôi "-его" trong "горя́чего" đọc là "-yeva" (ga-ryá-che-va).',
+        },
+      ],
+    };
+  }
+  return {
+    source: 'vip-offline',
+    viInput: vi,
+    options: [
+      {
+        tier: 'casual',
+        tierLabel: '🟢 Tự nhiên · Bật miệng ngay',
+        text: 'Я обяза́тельно прове́рю все дета́ли и напишу́ вам до пяти́.',
+        rhythmMarked: 'Ya o-bya-ZÁ-tel’-no / pro-VÉ-ryu vse de-TÁ-li / i na-pi-SHÚ vam do pya-TÍ.',
+        phonetic: 'Ya obyazátel’no provéryu vse detáli i napishú vam do pyatí.',
+        chunk: 'обяза́тельно прове́рю и напишу́',
+        vietTip: 'Dùng thể hoàn thành "прове́рю / напишу́" thể hiện cam kết chắc chắn.',
+      },
+      {
+        tier: 'vip',
+        tierLabel: '🔵 Phong thái Giám đốc · Đối tác Nga',
+        text: 'Дава́йте найдём взаимовы́годное реше́ние, кото́рое защити́т и бюдже́т, и сро́ки.',
+        rhythmMarked: 'Da-VÁY-te nay-DYÓM / vza-i-mo-VÝ-god-no-ye re-SHÉ-ni-ye / dlya byud-ZHÉ-ta i SRÓ-kov.',
+        phonetic: 'Daváyte naydyóm vzaimovýgodnoye reshéniye, kotóroye zashchitít i byudzhét, i sróki.',
+        chunk: 'взаимовы́годное реше́ние',
+        vietTip: 'Nhấn mạnh "ВЫ́" trong "взаимовы́годное" và rung nhẹ đầu lưỡi âm "р".',
+      },
+      {
+        tier: 'smooth',
+        tierLabel: '⚡ 1-Hơi Siêu Mượt · Chốt liên lạc',
+        text: 'Спаси́бо за встре́чу сего́дня — бу́дем на свя́зи на э́той неде́ле!',
+        rhythmMarked: 'Spa-SÍ-bo za VSTRÉ-chu se-VÓD-nya / — BÚ-dem na SVYÁ-zi / na É-toy ne-DÉ-le!',
+        phonetic: 'Spasíbo za vstréchu sevódnya — búdem na svyázi na étoy nedéle!',
+        chunk: 'бу́дем на свя́зи (giữ liên lạc nhé)',
+        vietTip: 'Chữ "сего́дня" luôn đọc là "se-VÓD-nya" (chữ "г" đọc thành "v")!',
+      },
+    ],
+  };
+}
+
 /**
  * Main entry point: converts Vietnamese thought -> 3 Native VIP levels.
  * Uses Cloud AI if user configured a working key, otherwise instant VIP Offline Synthesizer.
@@ -519,5 +600,7 @@ export async function transformVietToNative(lang, viInput) {
   const cloud = await tryCloudAiTransform(lang, clean);
   if (cloud) return cloud;
 
-  return lang === 'zh' ? synthesizeMandarinOffline(clean) : synthesizeEnglishOffline(clean);
+  if (lang === 'zh') return synthesizeMandarinOffline(clean);
+  if (lang === 'ru') return synthesizeRussianOffline(clean);
+  return synthesizeEnglishOffline(clean);
 }

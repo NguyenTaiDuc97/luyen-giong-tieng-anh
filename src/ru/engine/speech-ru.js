@@ -1,0 +1,445 @@
+// RuSpeak Daily — Russian Speech Engine (ru-RU)
+// Built-in Studio Neural Voice Pack (Dmitry Male & Svetlana Female) with 0ms HTMLAudioElement playback
+// (plays loud even when iPhone Silent switch is ON) + A/B Compare + MediaRecorder PCM capture for Acoustic DSP!
+
+export const RU_VOICE_PRESETS = {
+  'deep-dmitry': {
+    id: 'deep-dmitry',
+    label: 'Nam trầm · Dmitry',
+    short: '🎙 Nam trầm',
+    desc: 'Giọng nam Moskva trầm ấm, đĩnh đạc chuẩn phát thanh viên (Dmitry Studio).',
+    rate: 0.94,
+    pitch: 0.92,
+  },
+  'warm-svetlana': {
+    id: 'warm-svetlana',
+    label: 'Nữ ấm · Cô Katya',
+    short: '🎧 Nữ ấm',
+    desc: 'Giọng nữ Nga ấm áp, rõ trọng âm và dễ nghe nhất (Svetlana Studio).',
+    rate: 0.92,
+    pitch: 0.96,
+  },
+  'clear-slow': {
+    id: 'clear-slow',
+    label: 'Chậm rõ trọng âm',
+    short: '🐢 Chậm rõ',
+    desc: 'Tốc độ chậm 0.8x giúp nghe rõ âm rung Р, dấu mềm Ь và biến đổi 6 Cách.',
+    rate: 0.8,
+    pitch: 0.95,
+  },
+  'native-fast': {
+    id: 'native-fast',
+    label: 'Bản xứ Moskva',
+    short: '💬 Bản xứ',
+    desc: 'Nhịp giao tiếp tự nhiên của người Nga bản xứ tại Moskva.',
+    rate: 1.04,
+    pitch: 0.96,
+  },
+};
+
+function fnv1aHex(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+export function normalizeRuText(text) {
+  return String(text || '')
+    .replace(/[\u0301]/g, '') // strip stress accent marks before hashing/speaking
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+class RussianSpeechEngine {
+  constructor() {
+    this.voices = [];
+    this.voicePreset = 'warm-svetlana';
+    this.speechRate = 0.92;
+    this.isSpeaking = false;
+    this.isListening = false;
+    this._sharedAudioEl = null;
+    this.currentAudioEl = null;
+    this.mediaRecorder = null;
+    this.recordedChunks = [];
+    this.lastRecordingUrl = null;
+    this.lastRecordingBlob = null;
+    this.micStream = null;
+    this._sharedRec = null;
+    this._listenSessionId = 0;
+    this._studioPackManifest = undefined;
+    this._studioPackManifestPromise = null;
+    this.listeners = new Set();
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      this._loadVoices();
+      window.speechSynthesis.onvoiceschanged = () => this._loadVoices();
+    }
+    if (typeof fetch === 'function') {
+      this._loadStudioPackManifestRu();
+    }
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  emit() {
+    for (const fn of this.listeners) {
+      try {
+        fn({
+          isSpeaking: this.isSpeaking,
+          isListening: this.isListening,
+          activeVoice: this.getBestVoiceLabel(),
+        });
+      } catch {}
+    }
+  }
+
+  _loadVoices() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const all = window.speechSynthesis.getVoices() || [];
+    this.voices = all.filter((v) => /^ru/i.test(v.lang));
+  }
+
+  setPreset(presetId) {
+    const p = RU_VOICE_PRESETS[presetId] || RU_VOICE_PRESETS['warm-svetlana'];
+    this.voicePreset = p.id;
+    this.speechRate = p.rate;
+    this.emit();
+  }
+
+  getBestVoiceLabel() {
+    const p = RU_VOICE_PRESETS[this.voicePreset] || RU_VOICE_PRESETS['warm-svetlana'];
+    return `${p.label} (Studio)`;
+  }
+
+  async _loadStudioPackManifestRu() {
+    if (this._studioPackManifest !== undefined) return this._studioPackManifest;
+    if (this._studioPackManifestPromise) return this._studioPackManifestPromise;
+    this._studioPackManifestPromise = fetch('./assets/audio/manifest.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.ru) {
+          this._studioPackManifest = null;
+          return null;
+        }
+        this._studioPackManifest = {
+          male: new Set(data.ru.male || []),
+          female: new Set(data.ru.female || []),
+        };
+        return this._studioPackManifest;
+      })
+      .catch(() => {
+        this._studioPackManifest = null;
+        return null;
+      });
+    return this._studioPackManifestPromise;
+  }
+
+  _getSharedAudioEl() {
+    if (typeof Audio === 'undefined') return null;
+    if (!this._sharedAudioEl) {
+      const a = new Audio();
+      a.setAttribute('playsinline', '');
+      a.preload = 'auto';
+      this._sharedAudioEl = a;
+    }
+    return this._sharedAudioEl;
+  }
+
+  _playUrlOnSharedAudio(url, playbackRate = 1.0) {
+    return new Promise((resolve) => {
+      if (!url) return resolve(false);
+      const audio = this._getSharedAudioEl() || new Audio();
+      try { audio.pause(); } catch {}
+      audio.onended = null;
+      audio.onerror = null;
+      audio.src = url;
+      audio.playbackRate = playbackRate;
+      if ('preservesPitch' in audio) audio.preservesPitch = true;
+      this.currentAudioEl = audio;
+      this.isSpeaking = true;
+      this.emit();
+
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (this.currentAudioEl === audio) this.currentAudioEl = null;
+        this.isSpeaking = false;
+        this.emit();
+        resolve(ok);
+      };
+      audio.onended = () => done(true);
+      audio.onerror = () => done(false);
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => done(false));
+      }
+    });
+  }
+
+  _getBuiltInStudioAudioUrlRuSync(rawText) {
+    const manifest = this._studioPackManifest;
+    if (!manifest) return null;
+    const norm = normalizeRuText(rawText);
+    if (!norm) return null;
+    const hash = fnv1aHex(norm);
+    const preferMale = this.voicePreset === 'deep-dmitry';
+    const gender = preferMale
+      ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
+      : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
+    if (!gender) return null;
+    return `./assets/audio/ru/${gender}/${hash}.mp3`;
+  }
+
+  stopSpeaking() {
+    if (this.currentAudioEl) {
+      try {
+        this.currentAudioEl.onended = null;
+        this.currentAudioEl.onerror = null;
+        this.currentAudioEl.pause();
+      } catch {}
+      this.currentAudioEl = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+    this.isSpeaking = false;
+    this.emit();
+  }
+
+  async speak(text, options = {}) {
+    const clean = String(text || '').replace(/[\u0301]/g, '').trim();
+    if (!clean) return false;
+    this.stopSpeaking();
+
+    const rate = typeof options.rate === 'number' ? options.rate : this.speechRate;
+    const clampedRate = Math.max(0.72, Math.min(1.25, rate || 1.0));
+
+    // 1. Synchronous Built-in Studio Neural MP3 playback (0ms, bypasses iPhone Silent switch!)
+    const syncUrl = this._getBuiltInStudioAudioUrlRuSync(clean);
+    if (syncUrl) {
+      const ok = await this._playUrlOnSharedAudio(syncUrl, clampedRate);
+      if (ok) {
+        if (typeof options.onEnd === 'function') options.onEnd();
+        return true;
+      }
+    }
+
+    // 2. Device SpeechSynthesis ru-RU fallback
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        resolve(false);
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = 'ru-RU';
+      utter.rate = clampedRate;
+      const preferMale = this.voicePreset === 'deep-dmitry';
+      if (this.voices.length) {
+        const picked =
+          this.voices.find((v) =>
+            preferMale ? /yuri|dmitry|pavel|male/i.test(v.name) : /milena|svetlana|katya|female|irina/i.test(v.name)
+          ) || this.voices[0];
+        if (picked) utter.voice = picked;
+      }
+      this.isSpeaking = true;
+      this.emit();
+      utter.onend = () => {
+        this.isSpeaking = false;
+        this.emit();
+        if (typeof options.onEnd === 'function') options.onEnd();
+        resolve(true);
+      };
+      utter.onerror = () => {
+        this.isSpeaking = false;
+        this.emit();
+        resolve(false);
+      };
+      try {
+        window.speechSynthesis.speak(utter);
+      } catch {
+        this.isSpeaking = false;
+        this.emit();
+        resolve(false);
+      }
+    });
+  }
+
+  async playRecordingUrl(recordingUrl) {
+    if (!recordingUrl) return false;
+    this.stopSpeaking();
+    return this._playUrlOnSharedAudio(recordingUrl, 1.0);
+  }
+
+  async playABCompare(text, recordingUrl, { rate = null, onStage } = {}) {
+    const clean = String(text || '').trim();
+    if (!clean) return false;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const notify = (st) => {
+      if (typeof onStage === 'function') {
+        try { onStage(st); } catch {}
+      }
+    };
+    this._abToken = (this._abToken || 0) + 1;
+    const token = this._abToken;
+
+    notify('model-1');
+    await this.speak(clean, rate != null ? { rate } : {});
+    if (token !== this._abToken) return false;
+
+    if (recordingUrl) {
+      await wait(350);
+      if (token !== this._abToken) return false;
+      notify('user');
+      await this.playRecordingUrl(recordingUrl);
+      if (token !== this._abToken) return false;
+
+      await wait(350);
+      if (token !== this._abToken) return false;
+      notify('model-2');
+      await this.speak(clean, rate != null ? { rate } : {});
+    }
+    if (token === this._abToken) notify('done');
+    return true;
+  }
+
+  async _startMicRecorder() {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      if (!this.micStream) {
+        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } else {
+        this.micStream.getAudioTracks().forEach((t) => { t.enabled = true; });
+      }
+      if (typeof MediaRecorder !== 'undefined') {
+        this.recordedChunks = [];
+        const mr = new MediaRecorder(this.micStream);
+        mr.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
+        };
+        mr.start();
+        this.mediaRecorder = mr;
+      }
+    } catch {
+      this.mediaRecorder = null;
+    }
+  }
+
+  _stopMicRecorder() {
+    return new Promise((resolve) => {
+      const muteTracks = () => {
+        if (this.micStream) {
+          this.micStream.getAudioTracks().forEach((t) => { t.enabled = false; });
+        }
+      };
+      if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+        const mr = this.mediaRecorder;
+        this.mediaRecorder = null;
+        const timer = setTimeout(() => { muteTracks(); resolve(null); }, 200);
+        mr.onstop = () => {
+          clearTimeout(timer);
+          if (this.recordedChunks.length) {
+            if (this.lastRecordingUrl) {
+              try { URL.revokeObjectURL(this.lastRecordingUrl); } catch {}
+            }
+            const blob = new Blob(this.recordedChunks, { type: mr.mimeType || 'audio/webm' });
+            this.lastRecordingBlob = blob;
+            this.lastRecordingUrl = URL.createObjectURL(blob);
+            muteTracks();
+            resolve(this.lastRecordingUrl);
+          } else {
+            muteTracks();
+            resolve(null);
+          }
+        };
+        try { mr.stop(); } catch { clearTimeout(timer); muteTracks(); resolve(null); }
+      } else {
+        muteTracks();
+        resolve(null);
+      }
+    });
+  }
+
+  startListening({ onInterim, onResult, onEnd, onError } = {}) {
+    const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SR) {
+      if (onError) onError('not-supported');
+      return false;
+    }
+    this.stopSpeaking();
+    this._listenSessionId += 1;
+    const sessionId = this._listenSessionId;
+
+    if (!this._sharedRec) {
+      this._sharedRec = new SR();
+    }
+    const rec = this._sharedRec;
+    rec.lang = 'ru-RU';
+    rec.interimResults = true;
+    rec.continuous = false;
+
+    let latestText = '';
+    let delivered = false;
+    const deliver = async () => {
+      if (delivered || sessionId !== this._listenSessionId) return;
+      delivered = true;
+      this.isListening = false;
+      this.emit();
+      const recordingUrl = await this._stopMicRecorder();
+      const payload = { transcript: latestText.trim(), recordingUrl };
+      if (onResult) onResult(payload);
+      if (onEnd) onEnd(payload);
+    };
+
+    rec.onresult = (ev) => {
+      if (sessionId !== this._listenSessionId) return;
+      let txt = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        txt += ev.results[i][0]?.transcript || '';
+      }
+      latestText = txt.trim();
+      if (onInterim) onInterim(latestText);
+    };
+    rec.onerror = () => {
+      if (sessionId !== this._listenSessionId) return;
+      deliver();
+    };
+    rec.onend = () => {
+      if (sessionId !== this._listenSessionId) return;
+      deliver();
+    };
+
+    try {
+      this.isListening = true;
+      this.emit();
+      rec.start();
+      this._startMicRecorder();
+      return true;
+    } catch {
+      this.isListening = false;
+      this.emit();
+      if (onError) onError('start-failed');
+      return false;
+    }
+  }
+
+  stopListening() {
+    this._listenSessionId += 1;
+    if (this._sharedRec) {
+      try { this._sharedRec.stop(); } catch {}
+    }
+    this._stopMicRecorder();
+    this.isListening = false;
+    this.emit();
+  }
+}
+
+export const ruSpeechEngine = new RussianSpeechEngine();

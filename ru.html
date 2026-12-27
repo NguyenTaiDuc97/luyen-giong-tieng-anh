@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RuSpeak Daily · Русский язык — Lộ trình TRKI A1 → C2 &amp; Giao tiếp Tiếng Nga</title>
+  <meta
+    name="description"
+    content="Trang học Tiếng Nga chuẩn Дорога в Россию & Поехали! từ A1 đến C2: 33 chữ cái Cyrillic, 6 Cách (Падежи), giọng Studio Moskva, Bộ Não Phản Xạ VIP và Lõi Âm học DSP."
+  />
+  <meta name="theme-color" content="#070B19" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RuSpeak A1-C2" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Thanh điều hướng Máy tính -->
+    <aside class="sidebar" aria-label="Điều hướng Tiếng Nga TRKI A1-C2">
+      <div class="sidebar-brand">
+        <img src="./assets/icon.svg" alt="RuSpeak Daily" class="brand-logo" width="40" height="40" />
+        <div class="brand-copy">
+          <span class="brand-name" id="ru-brand-name">RuSpeak TRKI A1</span>
+          <span class="brand-tag">Дорога в Россию · A1 → C2</span>
+        </div>
+      </div>
+
+      <!-- Chuyển 3 ngôn ngữ: Tiếng Anh · Tiếng Trung · Tiếng Nga -->
+      <div class="lang-switcher" role="navigation" aria-label="Chọn ngôn ngữ học" style="grid-template-columns:repeat(3,1fr);">
+        <a href="./index.html" class="lang-switch-btn">🇺🇸 Anh</a>
+        <a href="./zh.html" class="lang-switch-btn">🇨🇳 Trung</a>
+        <a href="./ru.html" class="lang-switch-btn active" aria-current="page">🇷🇺 Nga</a>
+      </div>
+
+      <nav class="nav-list" id="desktop-nav">
+        <button class="nav-item active" data-tab="today">
+          <span class="nav-icon" aria-hidden="true">☀️</span>
+          <span>Hôm nay</span>
+        </button>
+        <button class="nav-item" data-tab="learn">
+          <span class="nav-icon" aria-hidden="true">📘</span>
+          <span>Học (A1–C2)</span>
+        </button>
+        <button class="nav-item" data-tab="tutors">
+          <span class="nav-icon" aria-hidden="true">👩‍🏫</span>
+          <span>Gia sư Katya</span>
+        </button>
+        <button class="nav-item" data-tab="explore">
+          <span class="nav-icon" aria-hidden="true">🧭</span>
+          <span>Khám phá</span>
+        </button>
+        <button class="nav-item" data-tab="progress">
+          <span class="nav-icon" aria-hidden="true">📈</span>
+          <span>Tiến độ &amp; Giọng</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="streak-widget">
+          <div class="streak-row">
+            <span class="streak-flame" aria-hidden="true">🔥</span>
+            <div>
+              <strong id="sidebar-streak-count">1 ngày liên tiếp</strong>
+              <span id="sidebar-daily-progress">0 / 20 câu hôm nay</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="sidebar-progress-bar" style="width: 0%"></div>
+          </div>
+        </div>
+        <button type="button" class="voice-pill" data-open-ru-voice="1" style="cursor:pointer; width:100%;">
+          <span class="voice-dot"></span>
+          <span id="active-voice-label">Nữ ấm · Cô Katya (Studio)</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Thanh đầu trang trên điện thoại -->
+    <header class="mobile-header">
+      <div class="mobile-brand">
+        <img src="./assets/icon.svg" alt="RuSpeak Tiếng Nga" width="30" height="30" />
+        <span id="mobile-ru-brand">RuSpeak A1</span>
+      </div>
+      <div class="mobile-pills">
+        <a href="./index.html" class="lang-mobile-pill" title="Tiếng Anh">🇺🇸 Anh</a>
+        <a href="./zh.html" class="lang-mobile-pill" title="Tiếng Trung">🇨🇳 Trung</a>
+        <button type="button" class="chip chip-navy" data-open-ru-voice="1" title="Studio Giọng Nga" style="cursor:pointer">🎙</button>
+        <span class="chip chip-coral" id="mobile-streak-pill">🔥 1</span>
+      </div>
+    </header>
+
+    <!-- Nội dung chính -->
+    <main id="main-content" class="main-content" tabindex="-1"></main>
+
+    <!-- Thanh điều hướng dưới cùng trên điện thoại (5 Tab đồng bộ như EN & ZH) -->
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng Tiếng Nga">
+      <button class="mobile-nav-item active" data-tab="today">
+        <span aria-hidden="true">☀️</span>
+        <span>Hôm nay</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="learn">
+        <span aria-hidden="true">📘</span>
+        <span>Học</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="tutors">
+        <span aria-hidden="true">👩‍🏫</span>
+        <span>Gia sư</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="explore">
+        <span aria-hidden="true">🧭</span>
+        <span>Khám phá</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="progress">
+        <span aria-hidden="true">📈</span>
+        <span>Tiến độ</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./src/ru/app-ru.js"></script>
+</body>
+</html>
