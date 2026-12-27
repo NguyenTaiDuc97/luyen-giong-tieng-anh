@@ -122,7 +122,7 @@ function updateChrome() {
   const mXp = document.getElementById('mobile-xp-pill');
 
   if (brand) brand.textContent = `RuSpeak ${meta.tag}`;
-  if (mBrand) mBrand.textContent = `RuSpeak ${meta.tag}`;
+  if (mBrand) mBrand.textContent = `RuSpeak ${state.level.toUpperCase()}`;
   if (streakEl) streakEl.textContent = `${state.streak} ngày liên tiếp`;
   if (dailyEl) dailyEl.textContent = `${state.spokenToday} / 20 câu hôm nay`;
   if (barEl) barEl.style.width = `${Math.min(100, Math.round((state.spokenToday / 20) * 100))}%`;
