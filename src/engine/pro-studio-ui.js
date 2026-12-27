@@ -4,7 +4,15 @@
 // 2. Real-World Curriculum Explorer with Phrase Chunks & Vietnamese Pronunciation Tips
 // 3. 1-Tap 5-Minute Guided Session (Warmup -> Shadowing + A/B -> Reflex) & Smart SRS Mistake Deck
 // 4. Real Acoustic DSP Engine (YIN F0 Pitch/Tone Contour + High-Freq Ending Sound Detector)
+// 5. VIP Personal Reflex Brain (Viet-to-Native 3-Tier Transformer + Personal Reflex Vault)
 import { analyzeRecordingAudio, renderAcousticReportHtml } from './acoustic-dsp.js';
+import {
+  QUICK_VIET_PROMPTS,
+  loadReflexVault,
+  removeFromReflexVault,
+  saveToReflexVault,
+  transformVietToNative,
+} from './reflex-brain.js';
 
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14];
 const SPEED_OPTIONS = [0.75, 0.9, 1.0, 1.15];
@@ -182,10 +190,20 @@ export function renderProStudioDockHtml(lang) {
   const isZh = lang === 'zh';
   const deck = loadSrsDeck(lang);
   const due = getDueSrsItems(lang);
+  const vault = loadReflexVault(lang);
   const srsBadge = due.length > 0 ? `${due.length} cần ôn` : `${deck.length} câu`;
 
   return `
     <div class="pro-studio-dock" data-pro-lang="${lang}">
+      <button type="button" class="pro-reflex-vip-card" data-pro-action="open-reflex-brain">
+        <div class="pro-five-min-left">
+          <span class="pro-vip-pill">👑 VIP ĐỘC QUYỀN · ${vault.length} CÂU CỦA RIÊNG ${isZh ? 'CHỊ' : 'ANH'}</span>
+          <strong class="pro-five-min-title">🧠 Bộ Não Phản Xạ Cá Nhân (Việt → ${isZh ? 'Trung' : 'Anh Mỹ'})</strong>
+          <span class="pro-five-min-sub">Nói suy nghĩ Tiếng Việt → 3 cấp bản xứ + Luyện DSP + Tắm Nghe</span>
+        </div>
+        <span class="pro-vip-go">Mở VIP ›</span>
+      </button>
+
       <button type="button" class="pro-five-min-hero" data-pro-action="open-five-min">
         <div class="pro-five-min-left">
           <span class="pro-five-min-pill">⚡ 1 CHẠM · 3 CHẶNG</span>
@@ -637,17 +655,21 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
   }
 
   // ==================== 2. TẮM NGHE RẢNH TAY (CAR / COMMUTE MODE) ====================
-  function openCommuteMode() {
+  function openCommuteMode(initialSource = 'packs') {
     stopEverything();
     const host = ensureOverlay();
     host.classList.remove('hidden');
 
-    let source = 'packs'; // 'packs' | 'srs'
+    let source = initialSource; // 'packs' | 'srs' | 'vault'
     let pauseSec = 3;
     let index = 0;
     let countdownText = 'Bấm ▶ để bắt đầu tắm nghe nối tiếp';
 
     const getQueue = () => {
+      if (source === 'vault') {
+        const v = loadReflexVault(lang);
+        if (v.length) return v;
+      }
       if (source === 'srs') {
         const d = loadSrsDeck(lang);
         if (d.length) return d;
@@ -697,6 +719,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
       const queue = getQueue();
       const item = queue[index % queue.length] || allPhrases[0];
       const srsCount = loadSrsDeck(lang).length;
+      const vaultCount = loadReflexVault(lang).length;
 
       host.innerHTML = `
         <div class="elsa-journey-modal-host">
@@ -705,9 +728,10 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
             <h2 class="elsa-sheet-title">🎧 Tắm Nghe Rảnh Tay</h2>
             <p class="elsa-sub-hint">Tự động đọc nối tiếp & chừa nhịp để nhại theo khi đang lái xe hoặc đi bộ</p>
 
-            <div class="pro-segment-row">
+            <div class="pro-segment-row three">
               <button type="button" class="pro-seg-btn ${source === 'packs' ? 'active' : ''}" data-src="packs">📚 Thực chiến (${allPhrases.length})</button>
-              <button type="button" class="pro-seg-btn ${source === 'srs' ? 'active' : ''}" data-src="srs" ${srsCount ? '' : 'disabled'}>⭐ Sổ Ôn SRS (${srsCount})</button>
+              <button type="button" class="pro-seg-btn ${source === 'vault' ? 'active' : ''}" data-src="vault" ${vaultCount ? '' : 'disabled'}>🧠 Kho VIP (${vaultCount})</button>
+              <button type="button" class="pro-seg-btn ${source === 'srs' ? 'active' : ''}" data-src="srs" ${srsCount ? '' : 'disabled'}>⭐ Sổ SRS (${srsCount})</button>
             </div>
 
             ${renderSpeedBar()}
@@ -1062,7 +1086,374 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     render();
   }
 
+  // ==================== 5. BỘ NÃO PHẢN XẠ CÁ NHÂN VIP (VIET -> NATIVE VAULT) ====================
+  function openReflexBrainModal() {
+    stopEverything();
+    const host = ensureOverlay();
+    host.classList.remove('hidden');
+
+    let activeTab = 'create'; // 'create' | 'vault'
+    let viText = '';
+    let isListeningVi = false;
+    let viRec = null;
+    let isTransforming = false;
+    let resultData = null; // { source, viInput, options: [...] }
+    let activeMicKey = null;
+    const dspByKey = new Map();
+
+    const stopViMic = () => {
+      if (viRec) {
+        try { viRec.stop(); } catch {}
+        viRec = null;
+      }
+      isListeningVi = false;
+    };
+
+    const startViMic = () => {
+      const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (!SR) {
+        if (typeof onToast === 'function') onToast('Trình duyệt chưa hỗ trợ nói Tiếng Việt — anh/chị gõ nhanh vào ô nhé!');
+        return;
+      }
+      stopViMic();
+      try { speechEngine.stopSpeaking(); } catch {}
+      const rec = new SR();
+      rec.lang = 'vi-VN';
+      rec.interimResults = true;
+      rec.continuous = false;
+      viRec = rec;
+      isListeningVi = true;
+      render();
+
+      rec.onresult = (ev) => {
+        let txt = '';
+        for (let i = 0; i < ev.results.length; i++) {
+          txt += ev.results[i][0]?.transcript || '';
+        }
+        viText = txt.trim();
+        const ta = host.querySelector('#reflex-vi-input');
+        if (ta) ta.value = viText;
+      };
+      rec.onerror = () => {
+        isListeningVi = false;
+        viRec = null;
+        render();
+      };
+      rec.onend = () => {
+        isListeningVi = false;
+        viRec = null;
+        render();
+        if (viText.trim().length >= 4) {
+          runTransform();
+        }
+      };
+      try {
+        rec.start();
+      } catch {
+        isListeningVi = false;
+        viRec = null;
+        render();
+      }
+    };
+
+    const runTransform = async () => {
+      const clean = viText.trim();
+      if (!clean) return;
+      stopViMic();
+      isTransforming = true;
+      render();
+      resultData = await transformVietToNative(lang, clean);
+      isTransforming = false;
+      render();
+    };
+
+    const render = () => {
+      const vault = loadReflexVault(lang);
+      const quickPrompts = QUICK_VIET_PROMPTS[lang] || QUICK_VIET_PROMPTS.en;
+
+      let tabBody = '';
+      if (activeTab === 'create') {
+        tabBody = `
+          <div class="reflex-input-box">
+            <label class="reflex-lbl" for="reflex-vi-input">
+              1. Nói hoặc nhập suy nghĩ Tiếng Việt của ${isZh ? 'chị' : 'anh'}:
+            </label>
+            <textarea id="reflex-vi-input" class="reflex-textarea" rows="2" placeholder="${isZh ? 'VD: Cho hỏi mẫu này có cỡ lớn hơn không, tôi mặc thử được không?' : 'VD: Nhắc khéo đối tác nếu giao xe trễ 2 tuần sẽ ảnh hưởng khách VIP...'}">${escHtml(viText)}</textarea>
+            <div class="reflex-input-actions">
+              <button type="button" class="pro-icon-btn mic ${isListeningVi ? 'recording' : ''}" id="reflex-vi-mic-btn">
+                ${isListeningVi ? '⏹ Đang nghe Tiếng Việt...' : '🎙 Nói Tiếng Việt'}
+              </button>
+              <button type="button" class="btn btn-primary reflex-go-btn" id="reflex-transform-btn" ${isTransforming ? 'disabled' : ''}>
+                ${isTransforming ? '⏳ Đang chuyển hóa...' : '✨ Biến thành 3 cấp bản xứ'}
+              </button>
+            </div>
+            <div class="reflex-quick-chips">
+              ${quickPrompts.map((q, idx) => `
+                <button type="button" class="reflex-qchip" data-qidx="${idx}">${escHtml(q)}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${resultData ? `
+            <div class="reflex-results-wrap">
+              <div class="reflex-res-head">
+                <strong>2. Chọn phong thái & luyện đóng đinh cơ miệng:</strong>
+                <span class="reflex-src-pill">${resultData.source === 'vip-offline' ? '⚡ VIP Tức thì' : '✨ AI Nâng cao'}</span>
+              </div>
+              ${renderSpeedBar()}
+              <div class="pro-phrase-list">
+                ${resultData.options.map((opt, idx) => {
+                  const key = `opt-${idx}`;
+                  const res = dspByKey.get(key);
+                  const isRec = activeMicKey === key;
+                  const savedInVault = vault.some((v) => v.text.toLowerCase() === opt.text.toLowerCase());
+                  return `
+                    <div class="pro-phrase-box ${opt.tier === 'vip' ? 'highlight' : ''}">
+                      <div class="pro-phrase-top">
+                        <span class="pro-chunk-tag">${escHtml(opt.tierLabel)}</span>
+                        <button type="button" class="pro-star-btn ${savedInVault ? 'active' : ''}" data-rv-save="${idx}">
+                          ${savedInVault ? '🧠 Đã nạp Kho' : '+ Nạp Kho & SRS'}
+                        </button>
+                      </div>
+                      <p class="pro-phrase-main">${escHtml(opt.text)}</p>
+                      <p class="reflex-rhythm">🥁 Nhịp thở: ${escHtml(opt.rhythmMarked)}</p>
+                      ${opt.phonetic ? `<p class="pro-phrase-phonetic">${escHtml(opt.phonetic)}</p>` : ''}
+                      ${opt.vietTip ? `<div class="pro-viet-tip"><strong>🇻🇳 Mẹo người Việt:</strong> ${escHtml(opt.vietTip)}</div>` : ''}
+                      <div class="pro-phrase-actions">
+                        <button type="button" class="pro-icon-btn" data-rv-speak="${idx}">🔊 Nghe mẫu</button>
+                        <button type="button" class="pro-icon-btn mic ${isRec ? 'recording' : ''}" data-rv-mic="${idx}">
+                          ${isRec ? '⏹ Dừng' : '🎙 Luyện DSP'}
+                        </button>
+                        ${res ? `<button type="button" class="pro-icon-btn ab" data-rv-ab="${idx}">🔁 A/B (${res.score}đ)</button>` : ''}
+                      </div>
+                      ${res?.acousticReport ? renderAcousticReportHtml(res.acousticReport) : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+        `;
+      } else {
+        tabBody = `
+          ${!vault.length ? `
+            <div class="pro-empty-box">
+              <p>Kho Phản Xạ Của Riêng ${isZh ? 'Chị' : 'Anh'} đang trống!</p>
+              <span>Hãy qua tab "Chuyển hóa Việt → Bản xứ", nói 1 câu tiếng Việt hay dùng rồi bấm "+ Nạp Kho & SRS" để lưu vĩnh viễn.</span>
+              <button type="button" class="btn btn-primary pro-full-btn" id="reflex-go-create">✨ Tạo câu phản xạ đầu tiên</button>
+            </div>
+          ` : `
+            <div class="reflex-vault-bar">
+              <span>Đang lưu <strong>${vault.length}</strong> câu của riêng ${isZh ? 'chị' : 'anh'}</span>
+              <button type="button" class="pro-icon-btn ab" id="reflex-vault-commute">🎧 Tắm Nghe Kho Này</button>
+            </div>
+            ${renderSpeedBar()}
+            <div class="pro-phrase-list">
+              ${vault.map((item) => {
+                const key = `vault-${item.id}`;
+                const res = dspByKey.get(key);
+                const isRec = activeMicKey === key;
+                return `
+                  <div class="pro-phrase-box">
+                    <div class="pro-phrase-top">
+                      <span class="pro-chunk-tag">${escHtml(item.tierLabel || '🧠 Kho VIP')}${item.bestScore ? ` · Cao nhất ${item.bestScore}đ` : ''}</span>
+                      <button type="button" class="pro-star-btn" data-v-del="${item.id}" title="Xóa khỏi Kho">🗑</button>
+                    </div>
+                    ${item.viInput ? `<p class="reflex-origin-vi">🇻🇳 Ý gốc: “${escHtml(item.viInput)}”</p>` : ''}
+                    <p class="pro-phrase-main">${escHtml(item.text)}</p>
+                    ${item.rhythmMarked && item.rhythmMarked !== item.text ? `<p class="reflex-rhythm">🥁 ${escHtml(item.rhythmMarked)}</p>` : ''}
+                    ${item.phonetic ? `<p class="pro-phrase-phonetic">${escHtml(item.phonetic)}</p>` : ''}
+                    <div class="pro-phrase-actions">
+                      <button type="button" class="pro-icon-btn" data-v-speak="${item.id}">🔊 Nghe</button>
+                      <button type="button" class="pro-icon-btn mic ${isRec ? 'recording' : ''}" data-v-mic="${item.id}">
+                        ${isRec ? '⏹ Dừng' : '🎙 Luyện DSP'}
+                      </button>
+                      ${res ? `<button type="button" class="pro-icon-btn ab" data-v-ab="${item.id}">🔁 A/B (${res.score}đ)</button>` : ''}
+                    </div>
+                    ${res?.acousticReport ? renderAcousticReportHtml(res.acousticReport) : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        `;
+      }
+
+      host.innerHTML = `
+        <div class="elsa-journey-modal-host">
+          <div class="elsa-journey-sheet elsa-voice-sheet pro-sheet">
+            <button type="button" class="elsa-sheet-close" id="pro-close-btn" aria-label="Đóng">✕</button>
+            <h2 class="elsa-sheet-title">🧠 Bộ Não Phản Xạ Cá Nhân</h2>
+            <p class="elsa-sub-hint">Nói suy nghĩ Tiếng Việt → Chuyển 3 cấp bản xứ → Luyện DSP & Tắm Nghe trên xe</p>
+
+            <div class="pro-segment-row">
+              <button type="button" class="pro-seg-btn ${activeTab === 'create' ? 'active' : ''}" data-rtab="create">✨ Việt → ${isZh ? 'Trung' : 'Anh Mỹ'}</button>
+              <button type="button" class="pro-seg-btn ${activeTab === 'vault' ? 'active' : ''}" data-rtab="vault">🗂 Kho Của Riêng ${isZh ? 'Chị' : 'Anh'} (${vault.length})</button>
+            </div>
+
+            ${tabBody}
+          </div>
+        </div>
+      `;
+
+      host.querySelector('#pro-close-btn')?.addEventListener('click', () => {
+        stopViMic();
+        close();
+      });
+      bindSpeedBar(host);
+
+      host.querySelectorAll('[data-rtab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          stopViMic();
+          activeTab = btn.dataset.rtab;
+          render();
+        });
+      });
+
+      if (activeTab === 'create') {
+        const ta = host.querySelector('#reflex-vi-input');
+        ta?.addEventListener('input', () => { viText = ta.value; });
+        host.querySelector('#reflex-vi-mic-btn')?.addEventListener('click', () => {
+          if (isListeningVi) stopViMic();
+          else startViMic();
+        });
+        host.querySelector('#reflex-transform-btn')?.addEventListener('click', runTransform);
+        host.querySelectorAll('[data-qidx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            viText = quickPrompts[Number(btn.dataset.qidx)] || '';
+            runTransform();
+          });
+        });
+
+        host.querySelectorAll('[data-rv-speak]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const opt = resultData?.options?.[Number(btn.dataset.rvSpeak)];
+            if (opt) speechEngine.speak(opt.text, { rate: speed });
+          });
+        });
+
+        host.querySelectorAll('[data-rv-save]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.rvSave);
+            const opt = resultData?.options?.[idx];
+            if (!opt) return;
+            const res = dspByKey.get(`opt-${idx}`);
+            const entry = {
+              viInput: resultData.viInput,
+              tier: opt.tier,
+              tierLabel: opt.tierLabel,
+              text: opt.text,
+              rhythmMarked: opt.rhythmMarked,
+              phonetic: opt.phonetic,
+              vi: resultData.viInput,
+              chunk: opt.chunk,
+              vietTip: opt.vietTip,
+              bestScore: res?.score ?? null,
+            };
+            saveToReflexVault(lang, entry);
+            // Also star into SRS deck so it appears in Spaced Repetition automatically!
+            const srsId = `rv-${lang}-${opt.text.slice(0, 24)}`;
+            if (!isItemInSrs(lang, srsId)) {
+              toggleSrsStar(lang, { ...entry, id: srsId });
+            }
+            if (typeof onToast === 'function') onToast('🧠 Đã nạp vào Kho Phản Xạ Cá Nhân & Sổ Ôn SRS!');
+            render();
+          });
+        });
+
+        host.querySelectorAll('[data-rv-mic]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.rvMic);
+            const opt = resultData?.options?.[idx];
+            if (!opt) return;
+            const key = `opt-${idx}`;
+            if (activeMicKey === key) {
+              speechEngine.stopListening();
+              return;
+            }
+            activeMicKey = key;
+            render();
+            startMicCapture({
+              targetText: opt.text,
+              pinyin: isZh ? opt.phonetic : '',
+              onDone: (res) => {
+                activeMicKey = null;
+                dspByKey.set(key, res);
+                render();
+              },
+            });
+          });
+        });
+
+        host.querySelectorAll('[data-rv-ab]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.rvAb);
+            const opt = resultData?.options?.[idx];
+            const res = dspByKey.get(`opt-${idx}`);
+            if (opt) speechEngine.playABCompare(opt.text, res?.recordingUrl || speechEngine.lastRecordingUrl, { rate: speed });
+          });
+        });
+      } else {
+        host.querySelector('#reflex-go-create')?.addEventListener('click', () => {
+          activeTab = 'create';
+          render();
+        });
+        host.querySelector('#reflex-vault-commute')?.addEventListener('click', () => {
+          openCommuteMode('vault');
+        });
+        host.querySelectorAll('[data-v-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            removeFromReflexVault(lang, btn.dataset.vDel);
+            render();
+          });
+        });
+        host.querySelectorAll('[data-v-speak]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = vault.find((x) => x.id === btn.dataset.vSpeak);
+            if (item) speechEngine.speak(item.text, { rate: speed });
+          });
+        });
+        host.querySelectorAll('[data-v-mic]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = vault.find((x) => x.id === btn.dataset.vMic);
+            if (!item) return;
+            const key = `vault-${item.id}`;
+            if (activeMicKey === key) {
+              speechEngine.stopListening();
+              return;
+            }
+            activeMicKey = key;
+            render();
+            startMicCapture({
+              targetText: item.text,
+              pinyin: isZh ? item.phonetic : '',
+              onDone: (res) => {
+                activeMicKey = null;
+                dspByKey.set(key, res);
+                if (!item.bestScore || res.score > item.bestScore) {
+                  saveToReflexVault(lang, { ...item, bestScore: res.score });
+                }
+                recordSrsAttempt(lang, item, res.score);
+                render();
+              },
+            });
+          });
+        });
+        host.querySelectorAll('[data-v-ab]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = vault.find((x) => x.id === btn.dataset.vAb);
+            const res = dspByKey.get(`vault-${item?.id}`);
+            if (item) speechEngine.playABCompare(item.text, res?.recordingUrl || speechEngine.lastRecordingUrl, { rate: speed });
+          });
+        });
+      }
+    };
+
+    render();
+  }
+
   function handleAction(action) {
+    if (action === 'open-reflex-brain') return openReflexBrainModal();
     if (action === 'open-five-min') return openFiveMinFlow();
     if (action === 'open-commute') return openCommuteMode();
     if (action === 'open-srs') return openSrsDeckModal();
@@ -1071,6 +1462,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
 
   return {
     handleAction,
+    openReflexBrainModal,
     openFiveMinFlow,
     openCommuteMode,
     openSrsDeckModal,
