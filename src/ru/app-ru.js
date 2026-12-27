@@ -178,7 +178,7 @@ function renderTodayTab() {
 
   return `
     <section class="elsa-screen">
-      ${renderTopBar('Hôm nay · Tiếng Nga')}
+      ${renderTopBar('Hôm nay')}
 
       <div class="elsa-streak-strip" aria-label="Chuỗi luyện Tiếng Nga 7 ngày">
         ${days

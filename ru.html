@@ -85,43 +85,46 @@
       </div>
     </aside>
 
-    <!-- Thanh đầu trang trên điện thoại -->
-    <header class="mobile-header">
-      <div class="mobile-brand">
-        <img src="./assets/icon.svg" alt="RuSpeak Tiếng Nga" width="30" height="30" />
-        <span id="mobile-ru-brand">RuSpeak A1</span>
-      </div>
-      <div class="mobile-pills">
-        <a href="./index.html" class="lang-mobile-pill" title="Tiếng Anh">🇺🇸 Anh</a>
-        <a href="./zh.html" class="lang-mobile-pill" title="Tiếng Trung">🇨🇳 Trung</a>
-        <button type="button" class="chip chip-navy" data-open-ru-voice="1" title="Studio Giọng Nga" style="cursor:pointer">🎙</button>
-        <span class="chip chip-coral" id="mobile-streak-pill">🔥 1</span>
-      </div>
-    </header>
+    <!-- Không gian học chính (khớp 100% layout chuẩn của index.html & zh.html) -->
+    <div class="main-wrap">
+      <!-- Thanh đầu trang trên điện thoại -->
+      <header class="mobile-header">
+        <div class="mobile-brand">
+          <img src="./assets/icon.svg" alt="RuSpeak Tiếng Nga" width="30" height="30" />
+          <span id="mobile-ru-brand">RuSpeak A1</span>
+        </div>
+        <div class="mobile-meta">
+          <a href="./index.html" class="lang-mobile-pill" title="Tiếng Anh">🇺🇸 Anh</a>
+          <a href="./zh.html" class="lang-mobile-pill" title="Tiếng Trung">🇨🇳 Trung</a>
+          <button type="button" class="chip chip-navy" data-open-ru-voice="1" title="Studio Giọng Nga" style="cursor:pointer">🎙</button>
+          <span class="chip chip-coral" id="mobile-streak-pill">🔥 1</span>
+        </div>
+      </header>
 
-    <!-- Nội dung chính -->
-    <main id="main-content" class="main-content" tabindex="-1"></main>
+      <!-- Nội dung chính -->
+      <main id="main-content" class="main-content" tabindex="-1"></main>
+    </div>
 
-    <!-- Thanh điều hướng dưới cùng trên điện thoại (5 Tab đồng bộ như EN & ZH) -->
+    <!-- Thanh điều hướng dưới cùng trên điện thoại (5 Tab đồng bộ 100% như EN & ZH) -->
     <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng Tiếng Nga">
-      <button class="mobile-nav-item active" data-tab="today">
-        <span aria-hidden="true">☀️</span>
+      <button class="mnav-item active" data-tab="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
         <span>Hôm nay</span>
       </button>
-      <button class="mobile-nav-item" data-tab="learn">
-        <span aria-hidden="true">📘</span>
+      <button class="mnav-item" data-tab="learn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
         <span>Học</span>
       </button>
-      <button class="mobile-nav-item" data-tab="tutors">
-        <span aria-hidden="true">👩‍🏫</span>
+      <button class="mnav-item" data-tab="tutors">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="14" x="3" y="5" rx="4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/></svg>
         <span>Gia sư</span>
       </button>
-      <button class="mobile-nav-item" data-tab="explore">
-        <span aria-hidden="true">🧭</span>
+      <button class="mnav-item" data-tab="explore">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
         <span>Khám phá</span>
       </button>
-      <button class="mobile-nav-item" data-tab="progress">
-        <span aria-hidden="true">📈</span>
+      <button class="mnav-item" data-tab="progress">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
         <span>Tiến độ</span>
       </button>
     </nav>
