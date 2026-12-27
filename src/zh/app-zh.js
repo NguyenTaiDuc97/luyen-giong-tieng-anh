@@ -15,6 +15,7 @@ import {
   HSK3_REFLEX_PROMPTS,
   HSK3_GAME_STAGES,
 } from './data/hsk3-pack.js';
+import { HSK_ADVANCED_PACKS } from './data/hsk5-9-pack.js';
 import {
   ZH_DAILY_NATIVE_TOPICS,
   ZH_NATIVE_FILLERS,
@@ -106,10 +107,11 @@ const PLAY_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v1
 const BULB_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2Z"/></svg>`;
 const KEYBOARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"/></svg>`;
 
+const VALID_HSK_LEVELS = new Set(['hsk3', 'hsk4', 'hsk5', 'hsk6', 'hsk79']);
 function loadSavedHskLevel() {
   try {
     const saved = localStorage.getItem('huaspeak_hsk_level');
-    if (saved === 'hsk3' || saved === 'hsk4') return saved;
+    if (VALID_HSK_LEVELS.has(saved)) return saved;
   } catch (_) {}
   return 'hsk3';
 }
@@ -276,51 +278,107 @@ const ui = {
 function isHsk3() {
   return ui.hskLevel === 'hsk3';
 }
-function getHskTag() {
-  return isHsk3() ? 'HSK 3' : 'HSK 4';
+function getAdvancedPack() {
+  return HSK_ADVANCED_PACKS[ui.hskLevel] || null;
+}
+function getHskTag(level = ui.hskLevel) {
+  if (level === 'hsk3') return 'HSK 3';
+  if (level === 'hsk4') return 'HSK 4';
+  if (level === 'hsk5') return 'HSK 5';
+  if (level === 'hsk6') return 'HSK 6';
+  if (level === 'hsk79') return 'HSK 7–9';
+  return 'HSK 3';
 }
 function getActiveRoadmapDays() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.roadmapDays;
   return isHsk3() ? HSK3_ROADMAP_DAYS : ZH_ROADMAP_DAYS;
 }
 function getActiveAllVocab() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.allVocab;
   return isHsk3() ? HSK3_ALL_VOCAB : ZH_ALL_VOCAB;
 }
 function getActivePhonemeDrills() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.phonemeDrills;
   return isHsk3() ? HSK3_PHONEME_DRILLS : ZH_PHONEME_DRILLS;
 }
 function getActiveLiveClasses() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.liveClasses;
   return isHsk3() ? HSK3_LIVE_CLASSES : ZH_LIVE_CLASSES;
 }
 function getActiveListeningDrills() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.listeningDrills;
   return isHsk3() ? HSK3_LISTENING_DRILLS : ZH_LISTENING_DRILLS;
 }
 function getActiveScenarios() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.scenarios;
   return isHsk3() ? HSK3_SCENARIOS : ZH_SCENARIOS;
 }
 function getActiveReflexPrompts() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.reflexPrompts;
   return isHsk3() ? HSK3_REFLEX_PROMPTS : ZH_REFLEX_PROMPTS;
 }
 function getActiveGameStages() {
+  const adv = getAdvancedPack();
+  if (adv) return adv.gameStages;
   return isHsk3() ? HSK3_GAME_STAGES : ZH_GAME_STAGES;
 }
 function getDayDoneKey(dayNum) {
-  return isHsk3() ? `hsk3-${dayNum}` : dayNum;
+  if (ui.hskLevel === 'hsk4') return dayNum;
+  return `${ui.hskLevel}-${dayNum}`;
 }
 
+const HSK_LEVEL_META = {
+  hsk3: {
+    title: '📘 Đang học: HSK 3 Tiêu chuẩn cho Vi (20 bài · 100 từ · 5 lớp 1–1)',
+    sub: 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 & Bị động 被.',
+  },
+  hsk4: {
+    title: '🎓 Đang học: HSK 4 Trung cấp cho Vi (28 ngày · 140 từ · 5 lớp 1–1)',
+    sub: 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài & HSKK Trung cấp.',
+  },
+  hsk5: {
+    title: '🎯 Đang học: HSK 5 Trung Cao Cấp cho Vi (6 bài chuyên sâu · Thành ngữ & Công việc)',
+    sub: 'Trọng tâm HSK 5: Trình bày quan điểm 与其...不如..., 随着..., 一举两得, 循序渐进.',
+  },
+  hsk6: {
+    title: '⚖️ Đang học: HSK 6 Cao Cấp cho Vi (4 bài chuyên sâu · Tranh luận & Thành ngữ 4 chữ)',
+    sub: 'Trọng tâm HSK 6: Phản biện 固然...然而..., 权衡利弊, 精益求精, 归根结底, 一针见血.',
+  },
+  hsk79: {
+    title: '👑 Đang học: HSK 7–9 Tinh Thông (HSK 3.0) cho Vi (Đàm phán & Diễn thuyết bản xứ)',
+    sub: 'Trọng tâm HSK 7–9: 纵观全局, 互利共赢, 厚积薄发, 水到渠成, 游刃有余.',
+  },
+};
+
 function renderHskSwitcherBar() {
+  const meta = HSK_LEVEL_META[ui.hskLevel] || HSK_LEVEL_META.hsk3;
+  const btns = [
+    ['hsk3', '📘 HSK 3'],
+    ['hsk4', '🎓 HSK 4'],
+    ['hsk5', '🎯 HSK 5'],
+    ['hsk6', '⚖️ HSK 6'],
+    ['hsk79', '👑 HSK 7–9'],
+  ];
   return `
     <div class="auto-drop-banner" id="zh-hsk-level-bar" style="margin-bottom:14px;">
       <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
-        <strong style="font-size:13.5px; color:var(--navy-900);">
-          ${isHsk3() ? '📘 Đang học: Chương trình HSK 3 Tiêu chuẩn (20 bài · 100 từ · 5 lớp 1–1)' : '🎓 Đang học: Chương trình HSK 4 Trung cấp (28 ngày · 140 từ · 5 lớp 1–1)'}
-        </strong>
-        <span style="font-size:12px; color:var(--ink-secondary);">
-          ${isHsk3() ? 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 &amp; Bị động 被.' : 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài &amp; HSKK Trung cấp.'}
-        </span>
+        <strong style="font-size:13.5px; color:var(--navy-900);">${meta.title}</strong>
+        <span style="font-size:12px; color:var(--ink-secondary);">${meta.sub}</span>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn ${isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="hsk3">📘 HSK 3 (20 bài)</button>
-        <button type="button" class="btn ${!isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="hsk4">🎓 HSK 4 (28 ngày)</button>
+        ${btns
+          .map(
+            ([lv, lbl]) =>
+              `<button type="button" class="btn ${ui.hskLevel === lv ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="${lv}">${lbl}</button>`
+          )
+          .join('')}
       </div>
     </div>
   `;
@@ -390,10 +448,11 @@ function updateChromeStats() {
   if (mStreak) mStreak.textContent = `🔥 ${st.stats.streak}`;
   if (mXp) mXp.textContent = `🎙 ${spoken}`;
 
-  if (brandName) brandName.textContent = isHsk3() ? 'HuaSpeak HSK 3' : 'HuaSpeak HSK 4';
-  if (mobileBrand) mobileBrand.textContent = isHsk3() ? 'HuaSpeak HSK3' : 'HuaSpeak HSK4';
-  if (convLabel) convLabel.textContent = isHsk3() ? 'Cô Linh HSK 3' : 'Cô Linh HSK 4';
-  if (roadmapLabel) roadmapLabel.textContent = isHsk3() ? 'Lộ trình HSK 3 (20 bài)' : 'Lộ trình HSK 4 (28 ngày)';
+  const curTag = getHskTag();
+  if (brandName) brandName.textContent = `HuaSpeak ${curTag}`;
+  if (mobileBrand) mobileBrand.textContent = `HuaSpeak ${curTag}`;
+  if (convLabel) convLabel.textContent = `Cô Linh ${curTag}`;
+  if (roadmapLabel) roadmapLabel.textContent = `Lộ trình ${curTag} (${getActiveRoadmapDays().length} bài)`;
 
   document.querySelectorAll('#sidebar-hsk-switcher [data-set-hsk-level]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.setHskLevel === ui.hskLevel);
@@ -2652,10 +2711,20 @@ function renderConversationView() {
     ${
       ui.convSubMode !== 'daily-native'
         ? `
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:nowrap; margin-bottom:6px;">
-            <div style="display:flex; gap:5px; align-items:center;">
-              <button type="button" class="btn ${isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 9px; font-size:12px;" data-set-hsk="hsk3">📘 HSK 3</button>
-              <button type="button" class="btn ${!isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 9px; font-size:12px;" data-set-hsk="hsk4">🎓 HSK 4</button>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+            <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+              ${[
+                ['hsk3', 'HSK 3'],
+                ['hsk4', 'HSK 4'],
+                ['hsk5', 'HSK 5'],
+                ['hsk6', 'HSK 6'],
+                ['hsk79', '👑 7–9'],
+              ]
+                .map(
+                  ([lv, lbl]) =>
+                    `<button type="button" class="btn ${ui.hskLevel === lv ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 8px; font-size:11.5px;" data-set-hsk-level="${lv}">${lbl}</button>`
+                )
+                .join('')}
             </div>
             <div style="display:flex; gap:5px; align-items:center;">
               <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 9px; font-size:12px;" id="toggle-global-pinyin-btn">
@@ -2693,13 +2762,19 @@ function renderConversationView() {
   `;
 }
 
-// ==================== TAB 2: LỘ TRÌNH CHUẨN HSK 3 (20 BÀI) & HSK 4 (28 NGÀY) ====================
+// ==================== TAB 2: LỘ TRÌNH CHUẨN HSK 3 → HSK 9 CHO VI ====================
 function renderRoadmapView() {
   const st = zhStorage.getState();
   const completed = st.completedDays || [];
   const days = getActiveRoadmapDays();
   const doneInLevel = days.filter((d) => completed.includes(getDayDoneKey(d.day))).length;
-  const weeks = isHsk3()
+  const advPack = getAdvancedPack();
+  const weeks = advPack
+    ? [
+        { num: 1, title: `Phần 1 (${advPack.badge}) · Tư duy, Giao tiếp & Chiến lược cốt lõi`, days: days.filter((d) => d.week === 1) },
+        { num: 2, title: `Phần 2 (${advPack.badge}) · Thành ngữ 4 chữ, Học thuật & Chinh phục ${advPack.tag}`, days: days.filter((d) => d.week === 2) },
+      ].filter((w) => w.days.length)
+    : isHsk3()
     ? [
         { num: 1, title: 'Tuần 1 (HSK 3 · Bài 1–5) · Kế hoạch, Bổ ngữ kết quả/xu hướng & Sức khỏe', days: days.filter((d) => d.week === 1) },
         { num: 2, title: 'Tuần 2 (HSK 3 · Bài 6–10) · Bổ ngữ khả năng, Thời gian & Câu so sánh (比 / 一样)', days: days.filter((d) => d.week === 2) },
@@ -2718,12 +2793,12 @@ function renderRoadmapView() {
 
     <div class="page-header">
       <div>
-        <span class="eyebrow">${isHsk3() ? 'Lộ trình 20 bài chuẩn giáo trình HSK 3 · 100 từ cốt lõi + 20 cấu trúc ngữ pháp' : 'Lộ trình 28 ngày chuẩn HSK 4 (4A + 4B) · 140 từ cốt lõi + 28 cấu trúc ngữ pháp'}</span>
+        <span class="eyebrow">${HSK_LEVEL_META[ui.hskLevel]?.title || 'Lộ trình chuẩn HSK cho Vi'}</span>
         <h1>Chinh phục ${getHskTag()} mỗi ngày 15 phút cùng Cô Linh</h1>
-        <p class="page-sub">Mỗi ngày học trọn 5 từ vựng trọng tâm ${getHskTag()}, 1 cấu trúc ngữ pháp và 1 câu thực chiến chấm điểm từng chữ Hán.</p>
+        <p class="page-sub">Mỗi bài học trọn từ vựng trọng tâm ${getHskTag()}, cấu trúc ngữ pháp/thành ngữ và câu thực chiến chấm điểm âm học F0.</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-        <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} ${isHsk3() ? 'bài' : 'ngày'}</span>
+        <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} bài</span>
         <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
           ${isHideCompletedEnabled('zh') ? '🧹 Tự cất bài xong: BẬT' : '👀 Hiện cả bài xong'}
         </button>
@@ -3386,6 +3461,10 @@ function openZhRoute(route) {
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening({ abort: true });
   stopZhElsaTimersAndMic();
+  if (route.hskLevel && VALID_HSK_LEVELS.has(route.hskLevel)) {
+    ui.hskLevel = route.hskLevel;
+    try { localStorage.setItem('huaspeak_hsk_level', route.hskLevel); } catch (_) {}
+  }
   if (route.tool) {
     ui.elsa.activeTool = route.tool;
     if (route.tool === 'grammar-tutor' && typeof route.idx === 'number') {
@@ -4749,7 +4828,8 @@ document.addEventListener('click', (e) => {
   }
 
   if (target.dataset.setHskLevel) {
-    const nextLv = target.dataset.setHskLevel === 'hsk4' ? 'hsk4' : 'hsk3';
+    const rawLv = target.dataset.setHskLevel;
+    const nextLv = VALID_HSK_LEVELS.has(rawLv) ? rawLv : 'hsk3';
     if (nextLv !== ui.hskLevel) {
       zhSpeechEngine.stopSpeaking();
       zhSpeechEngine.stopListening();
@@ -4757,7 +4837,7 @@ document.addEventListener('click', (e) => {
       try {
         localStorage.setItem('huaspeak_hsk_level', nextLv);
       } catch (_) {}
-      // Reset active sub-views cleanly when switching HSK 3 <-> HSK 4
+      // Reset active sub-views cleanly when switching HSK level
       ui.activeClassId = null;
       ui.activeScenarioId = null;
       ui.listenIdx = 0;
@@ -4776,12 +4856,8 @@ document.addEventListener('click', (e) => {
       ui.vocabCardIdx = 0;
       ui.vocabFlipped = false;
       renderMain();
-      showToast(
-        nextLv === 'hsk3' ? '📘 Đã chuyển sang HSK 3 Tiêu chuẩn!' : '🎓 Đã chuyển sang HSK 4 Trung cấp!',
-        nextLv === 'hsk3'
-          ? '20 bài lộ trình · 100 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 3.'
-          : '28 ngày lộ trình · 140 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 4.'
-      );
+      const meta = HSK_LEVEL_META[nextLv] || HSK_LEVEL_META.hsk3;
+      showToast(`✅ Đã chuyển sang ${getHskTag(nextLv)} cho Vi!`, meta.sub);
     }
     return;
   }

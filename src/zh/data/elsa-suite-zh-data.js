@@ -130,6 +130,45 @@ export const ZH_CHAPTER_ROADMAP = [
       { id: 'zh-c3-l6', type: 'Phân tích AI', typeKey: 'analyzer', icon: '🎙', title: 'Đánh giá đầu ra nói lưu loát HSK 4', desc: 'Nói tự do 45 giây & nhận đánh giá 5 trục', route: { tool: 'speech-analyzer', idx: 3 } },
     ],
   },
+  {
+    id: 'zh-ch4',
+    num: 4,
+    level: 'HSK 5 · Trung Cao Cấp',
+    title: 'Trình Bày Quan Điểm, Hiệu Suất & Thành Ngữ HSK 5',
+    subtitle: 'Làm chủ 与其...不如..., 随着..., 一举两得, 循序渐进 và giao tiếp thương mại cho Vi',
+    lessons: [
+      { id: 'zh-c4-l1', type: 'Từ vựng HSK 5', typeKey: 'vocab', icon: '📘', title: 'Từ vựng cốt lõi & Thành ngữ HSK 5', desc: '效率 · 平衡 · 针对 · 趋势 · 循序渐进', route: { tab: 'vocab', hskLevel: 'hsk5' } },
+      { id: 'zh-c4-l2', type: 'Lộ trình HSK 5', typeKey: 'pronunciation', icon: '🗺', title: '6 Bài chuyên sâu HSK 5 cho Vi', desc: 'Quan điểm sắc bén, hợp tác & phân tích xu hướng', route: { tab: 'roadmap', hskLevel: 'hsk5' } },
+      { id: 'zh-c4-l3', type: 'Lớp 1–1', typeKey: 'roleplay', icon: '👩‍🏫', title: 'Lớp 1–1 HSK 5: Trình bày quan điểm trong họp', desc: 'Thực hành 与其...不如... cùng Cô Linh', route: { tab: 'conversation', mode: 'classroom', hskLevel: 'hsk5' } },
+      { id: 'zh-c4-l4', type: 'Nghe HSK 5', typeKey: 'listening', icon: '👂', title: 'Nghe ẩn chữ giải mã bẫy HSK 5', desc: 'Bắt đúng ý chính trong câu ghép dài', route: { tab: 'conversation', mode: 'listening', hskLevel: 'hsk5' } },
+    ],
+  },
+  {
+    id: 'zh-ch5',
+    num: 5,
+    level: 'HSK 6 · Cao Cấp',
+    title: 'Tranh Luận Sắc Bén, Ngoại Giao & Thành Ngữ 4 Chữ',
+    subtitle: 'Làm chủ 固然...然而..., 权衡利弊, 精益求精, 归根结底, 一针见血',
+    lessons: [
+      { id: 'zh-c5-l1', type: 'Từ vựng HSK 6', typeKey: 'vocab', icon: '📙', title: 'Từ vựng & Thành ngữ đắt giá HSK 6', desc: '毋庸置疑 · 口碑 · 权衡 · 精益求精', route: { tab: 'vocab', hskLevel: 'hsk6' } },
+      { id: 'zh-c5-l2', type: 'Lộ trình HSK 6', typeKey: 'pronunciation', icon: '🗺', title: '4 Bài chuyên sâu HSK 6 cho Vi', desc: 'Phản biện tinh tế, xử lý khủng hoảng & kinh tế', route: { tab: 'roadmap', hskLevel: 'hsk6' } },
+      { id: 'zh-c5-l3', type: 'Lớp 1–1', typeKey: 'roleplay', icon: '👩‍🏫', title: 'Lớp 1–1 HSK 6: Phản biện chiến lược thương hiệu', desc: 'Luyện lập luận chặt chẽ cùng Cô Linh', route: { tab: 'conversation', mode: 'classroom', hskLevel: 'hsk6' } },
+      { id: 'zh-c5-l4', type: 'Game HSK 6', typeKey: 'pronunciation', icon: '🎮', title: 'Vượt ải đọc chuẩn câu tranh luận HSK 6', desc: 'Chấm điểm thanh điệu F0 ≥ 82% để qua màn', route: { tab: 'conversation', mode: 'game', hskLevel: 'hsk6' } },
+    ],
+  },
+  {
+    id: 'zh-ch6',
+    num: 6,
+    level: 'HSK 7–9 · Tinh Thông',
+    title: 'Đẳng Cấp Bản Xứ HSK 3.0 · Đàm Phán & Diễn Thuyết',
+    subtitle: 'Làm chủ 纵观全局 · 互利共赢 · 厚积薄发 · 游刃有余 · 掷地有声',
+    lessons: [
+      { id: 'zh-c6-l1', type: 'Từ vựng 7–9', typeKey: 'vocab', icon: '👑', title: 'Kho từ học thuật & Thành ngữ HSK 7–9', desc: '格局 · 笃定 · 破局 · 厚积薄发 · 游刃有余', route: { tab: 'vocab', hskLevel: 'hsk79' } },
+      { id: 'zh-c6-l2', type: 'Lộ trình 7–9', typeKey: 'pronunciation', icon: '🗺', title: '4 Bài Tinh thông HSK 7–9 (HSK 3.0)', desc: 'Đàm phán chiến lược, diễn thuyết & triết lý', route: { tab: 'roadmap', hskLevel: 'hsk79' } },
+      { id: 'zh-c6-l3', type: 'Lớp 1–1 VIP', typeKey: 'roleplay', icon: '👩‍🏫', title: 'Lớp 1–1 HSK 7–9: Phát biểu hội nghị thượng đỉnh', desc: 'Rèn phong thái bản xứ đẳng cấp lãnh đạo', route: { tab: 'conversation', mode: 'classroom', hskLevel: 'hsk79' } },
+      { id: 'zh-c6-l4', type: 'Game 7–9', typeKey: 'pronunciation', icon: '🎮', title: 'Thử thách Tinh thông HSK 7–9', desc: 'Chấm chuẩn thanh điệu & nhịp diễn thuyết ≥ 84%', route: { tab: 'conversation', mode: 'game', hskLevel: 'hsk79' } },
+    ],
+  },
 ];
 
 // ==================== 4. GIA SƯ NGỮ PHÁP NÓI HSK 3–4 ====================
@@ -649,24 +688,42 @@ export function computeHSKJourney(state) {
     bandMin = 48;
     bandMax = 68;
     monthsEstimate = 3;
-  } else if (overall < 84) {
+  } else if (overall < 76) {
     hsk = 'HSK 4';
     nextHsk = 'HSK 5';
-    levelVi = 'Thượng trung cấp';
+    levelVi = 'Trung cấp';
     cefr = 'B2';
-    hskScore = Math.round(230 + ((overall - 68) / 16) * 55);
+    hskScore = Math.round(220 + ((overall - 68) / 8) * 35);
     bandMin = 68;
-    bandMax = 84;
-    monthsEstimate = 4;
-  } else {
+    bandMax = 76;
+    monthsEstimate = 3;
+  } else if (overall < 84) {
     hsk = 'HSK 5';
     nextHsk = 'HSK 6';
-    levelVi = 'Cao cấp';
-    cefr = 'C1';
-    hskScore = Math.round(265 + ((overall - 84) / 14) * 30);
-    bandMin = 84;
-    bandMax = 98;
+    levelVi = 'Trung Cao Cấp';
+    cefr = 'B2+';
+    hskScore = Math.round(240 + ((overall - 76) / 8) * 35);
+    bandMin = 76;
+    bandMax = 84;
     monthsEstimate = 4;
+  } else if (overall < 92) {
+    hsk = 'HSK 6';
+    nextHsk = 'HSK 7–9';
+    levelVi = 'Cao Cấp';
+    cefr = 'C1';
+    hskScore = Math.round(260 + ((overall - 84) / 8) * 30);
+    bandMin = 84;
+    bandMax = 92;
+    monthsEstimate = 5;
+  } else {
+    hsk = 'HSK 7–9';
+    nextHsk = 'Bản xứ C2';
+    levelVi = 'Tinh Thông (HSK 3.0)';
+    cefr = 'C2';
+    hskScore = Math.round(285 + ((overall - 92) / 6) * 15);
+    bandMin = 92;
+    bandMax = 98;
+    monthsEstimate = 6;
   }
 
   const percent = Math.max(8, Math.min(96, Math.round(((overall - bandMin) / Math.max(1, bandMax - bandMin)) * 100)));

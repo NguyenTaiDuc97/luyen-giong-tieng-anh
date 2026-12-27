@@ -117,11 +117,11 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel }) {
         </div>
       </div>
 
-      <!-- Hành trình HSK của chị -->
+      <!-- Hành trình HSK của Vi -->
       <button type="button" class="elsa-card elsa-journey-card" id="open-zh-journey-modal-btn">
         <div class="elsa-journey-top">
           <div>
-            <span class="elsa-journey-kicker">Hành trình Tiếng Trung của chị (${hskLevel === 'hsk4' ? 'HSK 4' : 'HSK 3'})</span>
+            <span class="elsa-journey-kicker">Hành trình Tiếng Trung của Vi (${hskLevel === 'hsk79' ? 'HSK 7–9' : hskLevel === 'hsk6' ? 'HSK 6' : hskLevel === 'hsk5' ? 'HSK 5' : hskLevel === 'hsk4' ? 'HSK 4' : 'HSK 3'})</span>
             <strong class="elsa-journey-lvl">${esc(journey.hsk)} · ${esc(journey.levelVi)}</strong>
           </div>
           <span class="elsa-journey-badge">${journey.hskScore}/300 điểm ›</span>
