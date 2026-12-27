@@ -3,6 +3,8 @@
 // 1. Studio Audio 2.0: 0.75x–1.15x Speed Bar, A/B Compare (Model <-> User <-> Model), Car/Commute Hands-Free Mode
 // 2. Real-World Curriculum Explorer with Phrase Chunks & Vietnamese Pronunciation Tips
 // 3. 1-Tap 5-Minute Guided Session (Warmup -> Shadowing + A/B -> Reflex) & Smart SRS Mistake Deck
+// 4. Real Acoustic DSP Engine (YIN F0 Pitch/Tone Contour + High-Freq Ending Sound Detector)
+import { analyzeRecordingAudio, renderAcousticReportHtml } from './acoustic-dsp.js';
 
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14];
 const SPEED_OPTIONS = [0.75, 0.9, 1.0, 1.15];
@@ -232,7 +234,15 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     overlayEl.id = `pro-studio-overlay-${lang}`;
     overlayEl.className = 'modal-backdrop pro-modal-backdrop hidden';
     overlayEl.addEventListener('click', (e) => {
-      if (e.target === overlayEl) close();
+      if (e.target === overlayEl) {
+        close();
+        return;
+      }
+      const wordBtn = e.target?.closest?.('[data-acoustic-speak]');
+      if (wordBtn) {
+        const w = wordBtn.dataset.acousticSpeak;
+        if (w) speechEngine.speak(w, { rate: 0.85 });
+      }
     });
     document.body.appendChild(overlayEl);
     return overlayEl;
@@ -284,15 +294,30 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     });
   }
 
-  function startMicCapture({ targetText, onLive, onDone }) {
+  function startMicCapture({ targetText, pinyin = '', onLive, onDone }) {
     try { speechEngine.stopSpeaking(); } catch {}
     let finished = false;
-    const finish = (transcript, recordingUrl) => {
+    const finish = async (transcript, recordingUrl) => {
       if (finished) return;
       finished = true;
       activeListenCancel = null;
       const scored = quickScoreSpeech(lang, transcript, targetText);
-      onDone({ transcript: transcript || '', recordingUrl: recordingUrl || null, ...scored });
+      const acousticReport = await analyzeRecordingAudio({
+        blob: speechEngine.lastRecordingBlob || null,
+        url: recordingUrl || speechEngine.lastRecordingUrl || null,
+        lang,
+        targetText,
+        pinyin,
+        spokenText: transcript || '',
+      });
+      const finalScore = acousticReport?.overallScore ?? scored.score;
+      onDone({
+        transcript: transcript || '',
+        recordingUrl: recordingUrl || speechEngine.lastRecordingUrl || null,
+        ...scored,
+        score: finalScore,
+        acousticReport,
+      });
     };
 
     const started = speechEngine.startListening({
@@ -403,6 +428,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
                     🔁 ${flow.abStatus || 'So sánh A/B (Mẫu ↔ Giọng mình)'}
                   </button>
                 </div>
+                ${renderAcousticReportHtml(res.acousticReport)}
               </div>
             ` : ''}
 
@@ -446,6 +472,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
                     🔁 ${flow.abStatus || 'So sánh A/B (Mẫu ↔ Giọng mình)'}
                   </button>
                 </div>
+                ${renderAcousticReportHtml(res.acousticReport)}
               </div>
             ` : ''}
 
@@ -521,6 +548,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
           render();
           startMicCapture({
             targetText: p1.text,
+            pinyin: p1.pinyin || '',
             onLive: (txt) => {
               flow.liveText = txt;
               const liveEl = host.querySelector('.pro-live-heard');
@@ -567,6 +595,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
           render();
           startMicCapture({
             targetText: p2.text,
+            pinyin: p2.pinyin || '',
             onLive: (txt) => {
               flow.liveText = txt;
               const liveEl = host.querySelector('.pro-live-heard');
@@ -825,6 +854,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
                       🔁 ${abStatus || 'So sánh A/B (Mẫu ↔ Giọng mình)'}
                     </button>
                   </div>
+                  ${renderAcousticReportHtml(lastResult.acousticReport)}
                 </div>
               ` : ''}
 
@@ -857,6 +887,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
         render();
         startMicCapture({
           targetText: cur.text,
+          pinyin: cur.phonetic || '',
           onDone: (res) => {
             listening = false;
             const srsOutcome = recordSrsAttempt(lang, cur, res.score);
@@ -958,6 +989,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
                       </button>
                       ${res ? `<button type="button" class="pro-icon-btn ab" data-ab-id="${item.id}">🔁 A/B (${res.score}đ)</button>` : ''}
                     </div>
+                    ${res?.acousticReport ? renderAcousticReportHtml(res.acousticReport) : ''}
                   </div>
                 `;
               }).join('')}
@@ -1007,6 +1039,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
           render();
           startMicCapture({
             targetText: item.text,
+            pinyin: item.pinyin || '',
             onDone: (res) => {
               activeMicPhraseId = null;
               resultsById.set(item.id, res);

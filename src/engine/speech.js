@@ -1764,40 +1764,8 @@ class SpeechEngine {
       if (onEnd) onEnd();
       return null;
     }
-    const audio = new Audio(src);
-    audio.onended = () => {
-      if (onEnd) onEnd();
-    };
-    audio.onerror = () => {
-      if (onEnd) onEnd();
-    };
-    audio.play().catch(() => {
-      if (onEnd) onEnd();
-    });
-    return audio;
-  }
-
-  // Side-by-side A/B playback: plays American Native model first, pauses 320ms, then replays user's recording
-  playABCompare(targetText, recordingUrl, { onPhase } = {}) {
-    const src = recordingUrl || this.lastRecordingUrl;
-    if (onPhase) onPhase('native');
-    this.speak(targetText, {
-      rate: 0.94,
-      onEnd: () => {
-        if (!src) {
-          if (onPhase) onPhase('done');
-          return;
-        }
-        setTimeout(() => {
-          if (onPhase) onPhase('user');
-          this.playUserRecording(src, {
-            onEnd: () => {
-              if (onPhase) onPhase('done');
-            },
-          });
-        }, 320);
-      },
-    });
+    this.playRecordingUrl(src, { onEnd });
+    return this._sharedAudioEl;
   }
 }
 

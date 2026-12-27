@@ -7071,3 +7071,171 @@ body.is-studio-recording .elsa-live-transcript:not(.hidden)::after {
   font-size: 12px;
   color: #94A3B8;
 }
+
+/* ==================== REAL ACOUSTIC DSP REPORT & F0 CONTOUR VISUALIZER ==================== */
+.acoustic-report-card {
+  margin-top: 8px;
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  background: linear-gradient(165deg, rgba(11, 18, 42, 0.96), rgba(7, 11, 26, 0.98));
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.acoustic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.acoustic-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: #CBD5E1;
+}
+.acoustic-badge.dsp {
+  background: rgba(14, 165, 233, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7DD3FC;
+}
+.acoustic-hz {
+  font-size: 11px;
+  font-weight: 700;
+  color: #FDE68A;
+}
+
+.acoustic-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.acoustic-metric-box {
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: rgba(15, 23, 52, 0.85);
+  border: 1px solid rgba(148, 173, 255, 0.15);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.acoustic-metric-box strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.acoustic-metric-box strong.good { color: #34D399; }
+.acoustic-metric-box strong.warn { color: #FBBF24; }
+.acoustic-metric-box strong.bad { color: #F87171; }
+.acoustic-metric-box span {
+  font-size: 10px;
+  font-weight: 700;
+  color: #E2E8F0;
+  line-height: 1.2;
+}
+.acoustic-metric-box em {
+  font-style: normal;
+  font-size: 9.5px;
+  color: #94A3B8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acoustic-contour-box {
+  padding: 8px 10px 6px;
+  border-radius: 12px;
+  background: rgba(7, 12, 30, 0.9);
+  border: 1px solid rgba(148, 173, 255, 0.16);
+}
+.acoustic-contour-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #94A3B8;
+  margin-bottom: 4px;
+}
+.leg-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.leg-dot.ref { background: #38BDF8; }
+.leg-dot.user { background: #FBBF24; }
+.acoustic-svg {
+  width: 100%;
+  height: 68px;
+  display: block;
+}
+
+.acoustic-heatmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.acoustic-heatmap-lbl {
+  font-size: 11px;
+  color: #94A3B8;
+  font-weight: 600;
+}
+.acoustic-heatmap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.acoustic-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.acoustic-chip small {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.88;
+}
+.acoustic-chip.good {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #A7F3D0;
+}
+.acoustic-chip.warn {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #FDE68A;
+}
+.acoustic-chip.bad {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #FECACA;
+}
+
+.acoustic-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 2px;
+}
+.acoustic-tips p {
+  margin: 0;
+  font-size: 12px;
+  color: #E2E8F0;
+  line-height: 1.4;
+}

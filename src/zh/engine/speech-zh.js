@@ -961,8 +961,13 @@ class ChineseSpeechEngine {
           mr.onstop = () => {
             clearTimeout(timer);
             if (this.recordedChunks.length) {
+              if (this.lastRecordingUrl) {
+                try { URL.revokeObjectURL(this.lastRecordingUrl); } catch {}
+              }
               const blob = new Blob(this.recordedChunks, { type: mr.mimeType || 'audio/webm' });
+              this.lastRecordingBlob = blob;
               recordingUrl = URL.createObjectURL(blob);
+              this.lastRecordingUrl = recordingUrl;
             }
             finish();
           };
