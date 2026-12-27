@@ -27,6 +27,7 @@ import { ZH_DAILY_NATIVE_TOPICS } from '../src/zh/data/daily-native-zh.js';
 import { getAllEnProPhrases } from '../src/data/pro-curriculum-pack.js';
 import { getAllZhProPhrases } from '../src/zh/data/pro-curriculum-zh-pack.js';
 import { RU_CURRICULUM_BY_LEVEL, getAllRuProPhrases } from '../src/ru/data/curriculum-ru.js';
+import { EN_SHADOWING_TOPICS, ZH_SHADOWING_TOPICS } from '../src/engine/shadowing-topics.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -72,6 +73,9 @@ function collectEnSentences() {
     add(p.promptQuestion);
   }
   for (const s of SHADOWING_PACKS || []) add(s.text);
+  for (const topic of EN_SHADOWING_TOPICS || []) {
+    for (const s of topic.sentences || []) add(s.text);
+  }
   for (const v of SHORT_VIDEO_CLIPS || []) {
     add(v.setupLine);
     add(v.targetPhrase);
@@ -112,6 +116,9 @@ function collectZhSentences() {
     add(p.promptQuestion);
   }
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
+  for (const topic of ZH_SHADOWING_TOPICS || []) {
+    for (const s of topic.sentences || []) add(s.text);
+  }
   for (const v of ZH_SHORT_VIDEO_CLIPS || []) {
     add(v.setupLine);
     add(v.targetPhrase);

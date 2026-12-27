@@ -51,6 +51,13 @@ import {
 import { ZH_PRO_REALWORLD_PACKS, getAllZhProPhrases } from './data/pro-curriculum-zh-pack.js';
 import { createProStudioController } from '../engine/pro-studio-ui.js';
 import { createHanziWritingController } from './engine/hanzi-writer-ui.js';
+import {
+  advanceOrCreateNextTopic,
+  generateNewShadowingTopic,
+  getActiveShadowingTopic,
+  markShadowSentencePracticed,
+  selectShadowingTopic,
+} from '../engine/shadowing-topics.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -177,6 +184,9 @@ const ui = {
     videoIdx: 0,
     videoListening: false,
     videoScore: null,
+    shadowTopicId: null,
+    shadowGenerating: false,
+    shadowCustomOpen: false,
     shadowIdx: 0,
     shadowSpeed: 0.92,
     shadowListening: false,
@@ -3910,18 +3920,99 @@ function bindZhElsaHandlers() {
     renderMain();
   });
 
-  // 4. Shadowing Nhại giọng Bắc Kinh
-  document.getElementById('zh-shadow-play-btn')?.addEventListener('click', () => {
-    const item = ZH_SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
-    if (item) zhSpeechEngine.speak(item.text, { rate: ui.elsa.shadowSpeed || 0.92 });
+  // 4. Shadowing Nhại giọng Bắc Kinh (Infinite Continuous Topics)
+  const getCurrentZhShadowCtx = () => {
+    const ctx = getActiveShadowingTopic('zh', ui.elsa.shadowTopicId);
+    const sentences = ctx.topic.sentences || ZH_SHADOWING_PACKS;
+    const idx = Math.max(0, Math.min(sentences.length - 1, ui.elsa.shadowIdx || 0));
+    const item = sentences[idx] || sentences[0];
+    return { ...ctx, sentences, idx, item };
+  };
+
+  const triggerAdvanceZhShadowTopic = async () => {
+    if (ui.elsa.shadowGenerating) return;
+    const { topic } = getCurrentZhShadowCtx();
+    ui.elsa.shadowGenerating = true;
+    renderMain();
+    try {
+      const res = await advanceOrCreateNextTopic('zh', topic.id);
+      ui.elsa.shadowTopicId = res.topic.id;
+      ui.elsa.shadowIdx = 0;
+      ui.elsa.shadowScore = null;
+      showToast('🎉 Chủ đề Shadowing mới', res.message);
+    } catch {
+      showToast('Thông báo', 'Chưa mở được chủ đề mới, chị Vi thử bấm lại nhé.');
+    } finally {
+      ui.elsa.shadowGenerating = false;
+      renderMain();
+    }
+  };
+
+  document.querySelectorAll('[data-zh-shadow-topic]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tid = btn.dataset.zhShadowTopic;
+      if (!tid) return;
+      ui.elsa.shadowTopicId = tid;
+      selectShadowingTopic('zh', tid);
+      ui.elsa.shadowIdx = 0;
+      ui.elsa.shadowScore = null;
+      renderMain();
+    });
   });
-  document.getElementById('zh-shadow-next-btn')?.addEventListener('click', () => {
-    ui.elsa.shadowIdx = ((ui.elsa.shadowIdx || 0) + 1) % ZH_SHADOWING_PACKS.length;
-    ui.elsa.shadowScore = null;
+
+  document.getElementById('zh-shadow-add-topic-btn')?.addEventListener('click', triggerAdvanceZhShadowTopic);
+  document.getElementById('zh-shadow-advance-topic-btn')?.addEventListener('click', triggerAdvanceZhShadowTopic);
+
+  document.getElementById('zh-shadow-custom-toggle-btn')?.addEventListener('click', () => {
+    ui.elsa.shadowCustomOpen = !ui.elsa.shadowCustomOpen;
     renderMain();
   });
+
+  const handleCustomZhShadowSubmit = async () => {
+    const input = document.getElementById('zh-shadow-custom-input');
+    const customPrompt = (input?.value || '').trim();
+    if (!customPrompt) {
+      showToast('Nhập chủ đề muốn tạo', 'VD: Đi khám bệnh, Đặt trà sữa, Họp với sếp Trung...');
+      return;
+    }
+    if (ui.elsa.shadowGenerating) return;
+    ui.elsa.shadowGenerating = true;
+    renderMain();
+    try {
+      const res = await generateNewShadowingTopic('zh', customPrompt);
+      ui.elsa.shadowTopicId = res.topic.id;
+      ui.elsa.shadowIdx = 0;
+      ui.elsa.shadowScore = null;
+      ui.elsa.shadowCustomOpen = false;
+      showToast('✨ Đã tạo chủ đề mới!', `${res.topic.icon} ${res.topic.title} (6 câu luyện ngay)`);
+    } catch {
+      showToast('Thông báo', 'Chưa tạo được chủ đề lúc này, chị Vi thử lại nhé.');
+    } finally {
+      ui.elsa.shadowGenerating = false;
+      renderMain();
+    }
+  };
+  document.getElementById('zh-shadow-custom-submit-btn')?.addEventListener('click', handleCustomZhShadowSubmit);
+  document.getElementById('zh-shadow-custom-input')?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') handleCustomZhShadowSubmit();
+  });
+
+  document.getElementById('zh-shadow-play-btn')?.addEventListener('click', () => {
+    const { item } = getCurrentZhShadowCtx();
+    if (item) zhSpeechEngine.speak(item.text, { rate: ui.elsa.shadowSpeed || 0.92 });
+  });
+  document.getElementById('zh-shadow-next-btn')?.addEventListener('click', async () => {
+    const { sentences, idx } = getCurrentZhShadowCtx();
+    if (idx < sentences.length - 1) {
+      ui.elsa.shadowIdx = idx + 1;
+      ui.elsa.shadowScore = null;
+      renderMain();
+    } else {
+      await triggerAdvanceZhShadowTopic();
+    }
+  });
   document.getElementById('zh-shadow-mic-btn')?.addEventListener('click', () => {
-    const item = ZH_SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
+    const { topic, item } = getCurrentZhShadowCtx();
     if (!item) return;
     if (ui.elsa.shadowListening) {
       zhSpeechEngine.stopListening();
@@ -3936,10 +4027,14 @@ function bindZhElsaHandlers() {
         const res = scoreMandarinSpeech(item.text, r.alternatives, item.pinyin || '');
         ui.elsa.shadowScore = res;
         ui.elsa.shadowListening = false;
+        const { topicJustCompleted } = markShadowSentencePracticed('zh', item.id, topic.id);
         zhStorage.recordSkillScore('fluency', res.overall);
         zhStorage.recordSkillScore('intonation', res.overall);
         zhStorage.addProgress({ xp: 25, minutes: 1, score: res.overall, spokenTurns: 1 });
         if (res.overall >= 72) playPassFanfare();
+        if (topicJustCompleted) {
+          showToast(`🎉 Xong chủ đề ${topic.title}!`, 'Bấm "Mở ngay chủ đề mới ›" để luyện tiếp không gián đoạn.');
+        }
         renderMain();
       },
       onError: (msg) => { ui.elsa.shadowListening = false; showToast('Thông báo Micro', msg); renderMain(); },

@@ -88,6 +88,13 @@ import {
 } from './engine/elsa-suite-ui.js';
 import { PRO_EXECUTIVE_PACKS, getAllEnProPhrases } from './data/pro-curriculum-pack.js';
 import { createProStudioController } from './engine/pro-studio-ui.js';
+import {
+  advanceOrCreateNextTopic,
+  generateNewShadowingTopic,
+  getActiveShadowingTopic,
+  markShadowSentencePracticed,
+  selectShadowingTopic,
+} from './engine/shadowing-topics.js';
 
 const proStudioEn = createProStudioController({
   lang: 'en',
@@ -151,10 +158,13 @@ const ui = {
     videoListening: false,
     videoScore: null,
     // Shadowing state
+    shadowTopicId: null,
     shadowIdx: 0,
     shadowSpeed: 1.0,
     shadowListening: false,
     shadowScore: null,
+    shadowGenerating: false,
+    shadowCustomOpen: false,
     // Meeting Recorder state
     mtgRecording: false,
     mtgStartTs: 0,
@@ -5774,18 +5784,99 @@ function bindElsaSuiteHandlers() {
     });
   });
 
-  // 6. Shadowing Coach
-  document.getElementById('shadow-play-btn')?.addEventListener('click', () => {
-    const item = SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
-    if (item) speechEngine.speak(item.text, { rate: ui.elsa.shadowSpeed || 1.0 });
+  // 6. Shadowing Coach (Infinite Continuous Topics)
+  const getCurrentShadowCtx = () => {
+    const ctx = getActiveShadowingTopic('en', ui.elsa.shadowTopicId);
+    const sentences = ctx.topic.sentences || SHADOWING_PACKS;
+    const idx = Math.max(0, Math.min(sentences.length - 1, ui.elsa.shadowIdx || 0));
+    const item = sentences[idx] || sentences[0];
+    return { ...ctx, sentences, idx, item };
+  };
+
+  const triggerAdvanceShadowTopic = async () => {
+    if (ui.elsa.shadowGenerating) return;
+    const { topic } = getCurrentShadowCtx();
+    ui.elsa.shadowGenerating = true;
+    renderMain();
+    try {
+      const res = await advanceOrCreateNextTopic('en', topic.id);
+      ui.elsa.shadowTopicId = res.topic.id;
+      ui.elsa.shadowIdx = 0;
+      ui.elsa.shadowScore = null;
+      showToast?.('🎉 Chủ đề Shadowing mới', res.message);
+    } catch {
+      showToast?.('Thông báo', 'Chưa mở được chủ đề mới, anh thử bấm lại nhé.');
+    } finally {
+      ui.elsa.shadowGenerating = false;
+      renderMain();
+    }
+  };
+
+  document.querySelectorAll('[data-shadow-topic]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tid = btn.dataset.shadowTopic;
+      if (!tid) return;
+      ui.elsa.shadowTopicId = tid;
+      selectShadowingTopic('en', tid);
+      ui.elsa.shadowIdx = 0;
+      ui.elsa.shadowScore = null;
+      renderMain();
+    });
   });
-  document.getElementById('shadow-next-btn')?.addEventListener('click', () => {
-    ui.elsa.shadowIdx = ((ui.elsa.shadowIdx || 0) + 1) % SHADOWING_PACKS.length;
-    ui.elsa.shadowScore = null;
+
+  document.getElementById('shadow-add-topic-btn')?.addEventListener('click', triggerAdvanceShadowTopic);
+  document.getElementById('shadow-advance-topic-btn')?.addEventListener('click', triggerAdvanceShadowTopic);
+
+  document.getElementById('shadow-custom-toggle-btn')?.addEventListener('click', () => {
+    ui.elsa.shadowCustomOpen = !ui.elsa.shadowCustomOpen;
     renderMain();
   });
+
+  const handleCustomShadowSubmit = async () => {
+    const input = document.getElementById('shadow-custom-input');
+    const customPrompt = (input?.value || '').trim();
+    if (!customPrompt) {
+      showToast?.('Nhập chủ đề muốn tạo', 'VD: Đánh golf, Họp kỹ sư pin, Đi ăn nhà hàng Mỹ...');
+      return;
+    }
+    if (ui.elsa.shadowGenerating) return;
+    ui.elsa.shadowGenerating = true;
+    renderMain();
+    try {
+      const res = await generateNewShadowingTopic('en', customPrompt);
+      ui.elsa.shadowTopicId = res.topic.id;
+      ui.elsa.shadowIdx = 0;
+      ui.elsa.shadowScore = null;
+      ui.elsa.shadowCustomOpen = false;
+      showToast?.('✨ Đã tạo chủ đề mới!', `${res.topic.icon} ${res.topic.title} (6 câu luyện ngay)`);
+    } catch {
+      showToast?.('Thông báo', 'Chưa tạo được chủ đề lúc này, anh thử lại nhé.');
+    } finally {
+      ui.elsa.shadowGenerating = false;
+      renderMain();
+    }
+  };
+  document.getElementById('shadow-custom-submit-btn')?.addEventListener('click', handleCustomShadowSubmit);
+  document.getElementById('shadow-custom-input')?.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') handleCustomShadowSubmit();
+  });
+
+  document.getElementById('shadow-play-btn')?.addEventListener('click', () => {
+    const { item } = getCurrentShadowCtx();
+    if (item) speechEngine.speak(item.text, { rate: ui.elsa.shadowSpeed || 1.0 });
+  });
+  document.getElementById('shadow-next-btn')?.addEventListener('click', async () => {
+    const { sentences, idx } = getCurrentShadowCtx();
+    if (idx < sentences.length - 1) {
+      ui.elsa.shadowIdx = idx + 1;
+      ui.elsa.shadowScore = null;
+      renderMain();
+    } else {
+      await triggerAdvanceShadowTopic();
+    }
+  });
   document.getElementById('shadow-mic-btn')?.addEventListener('click', () => {
-    const item = SHADOWING_PACKS[ui.elsa.shadowIdx || 0];
+    const { topic, item } = getCurrentShadowCtx();
     if (!item) return;
     if (ui.elsa.shadowListening) {
       speechEngine.stopListening();
@@ -5801,10 +5892,14 @@ function bindElsaSuiteHandlers() {
         const res = scorePronunciation(item.text, transcript, alternatives);
         ui.elsa.shadowScore = res;
         ui.elsa.shadowListening = false;
+        const { topicJustCompleted } = markShadowSentencePracticed('en', item.id, topic.id);
         storage.recordSkillScore('fluency', res.overall);
         storage.recordSkillScore('intonation', res.overall);
         storage.recordActivity({ xp: 25, minutes: 1, spokenTurns: 1, score: res.overall, label: `Shadow ${item.id}` });
         if (res.overall >= 72) playPassFanfare();
+        if (topicJustCompleted) {
+          showToast?.(`🎉 Xong chủ đề ${topic.title}!`, 'Bấm "Mở ngay chủ đề mới ›" để học tiếp không gián đoạn.');
+        }
         renderMain();
       },
       onError: () => { ui.elsa.shadowListening = false; renderMain(); },

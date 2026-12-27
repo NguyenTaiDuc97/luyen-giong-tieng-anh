@@ -17,6 +17,7 @@ import {
 import { ELEVENLABS_TTS_VOICES, GEMINI_TTS_VOICES, VOICE_PRESETS, classifyVoiceQuality } from './speech.js';
 import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrades-state.js';
 import { renderProStudioDockHtml } from './pro-studio-ui.js';
+import { getActiveShadowingTopic } from './shadowing-topics.js';
 
 const STUDIO_MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STUDIO_STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`;
@@ -1196,22 +1197,66 @@ function renderShortVideosView({ elsaUi }) {
   `;
 }
 
-// ---------- TOOL D: NÓI ĐUỔI (SHADOWING COACH) ----------
+// ---------- TOOL D: NÓI ĐUỔI (SHADOWING COACH — INFINITE CONTINUOUS TOPICS) ----------
 function renderShadowingToolView({ elsaUi }) {
-  const idx = elsaUi.shadowIdx || 0;
+  const { topic, visibleTopics, totalLibraryCount, state: shState } = getActiveShadowingTopic('en', elsaUi.shadowTopicId);
+  const sentences = topic.sentences || SHADOWING_PACKS;
+  const idx = Math.max(0, Math.min(sentences.length - 1, elsaUi.shadowIdx || 0));
   const speed = elsaUi.shadowSpeed || 1.0;
-  const item = SHADOWING_PACKS[idx] || SHADOWING_PACKS[0];
+  const item = sentences[idx] || sentences[0];
   const listening = Boolean(elsaUi.shadowListening);
   const score = elsaUi.shadowScore || null;
+  const isLastInTopic = idx >= sentences.length - 1;
+  const allPracticed = sentences.every((s) => shState.practicedSentenceIds.includes(s.id));
+  const completedSet = new Set(shState.completedTopicIds || []);
+  const practicedSet = new Set(shState.practicedSentenceIds || []);
+  const generating = Boolean(elsaUi.shadowGenerating);
 
   return `
     <section class="elsa-screen">
-      ${renderToolBackBar('Nói đuổi (Shadowing)', 'Nghe giọng bản xứ → Nói đuổi theo nhịp điệu ngay')}
+      ${renderToolBackBar('Nói đuổi (Shadowing)', 'Hết chủ đề tự mở chủ đề mới · Không bao giờ lặp lại')}
 
+      <!-- Topic Switcher Strip -->
+      <div class="elsa-filter-chips h-scroll-strip" role="tablist" aria-label="Chọn chủ đề Shadowing">
+        ${visibleTopics.map((t) => {
+          const isActive = t.id === topic.id;
+          const isDone = completedSet.has(t.id);
+          return `
+            <button type="button" class="elsa-pill-chip ${isActive ? 'active' : ''}" data-shadow-topic="${esc(t.id)}">
+              ${esc(t.icon)} ${esc(t.title)}${isDone ? ' ✓' : ''}
+            </button>
+          `;
+        }).join('')}
+        <button type="button" class="elsa-pill-chip shadow-add-pill" id="shadow-add-topic-btn" ${generating ? 'disabled' : ''}>
+          ${generating ? '⏳ Đang mở...' : '＋ Chủ đề mới'}
+        </button>
+      </div>
+
+      <!-- Topic Meta & Custom Topic Bar -->
+      <div class="shadow-topic-meta-bar">
+        <div class="shadow-topic-meta-copy">
+          <strong>${esc(topic.icon)} ${esc(topic.title)}</strong>
+          <span>Câu ${idx + 1}/${sentences.length} · ${visibleTopics.length} chủ đề (${totalLibraryCount}+ sẵn có · ♾️ vô hạn)</span>
+        </div>
+        <button type="button" class="shadow-custom-toggle" id="shadow-custom-toggle-btn">
+          ✨ Tạo theo ý anh
+        </button>
+      </div>
+
+      ${elsaUi.shadowCustomOpen ? `
+        <div class="shadow-custom-row">
+          <input type="text" id="shadow-custom-input" class="shadow-custom-input" placeholder="VD: Đánh golf, Họp kỹ sư pin, Đi ăn nhà hàng Mỹ..." />
+          <button type="button" class="shadow-custom-submit" id="shadow-custom-submit-btn" ${generating ? 'disabled' : ''}>
+            ${generating ? '⏳...' : 'Tạo ngay'}
+          </button>
+        </div>
+      ` : ''}
+
+      <!-- Sentence Pills inside Active Topic -->
       <div class="elsa-filter-chips h-scroll-strip">
-        ${SHADOWING_PACKS.map((s, i) => `
+        ${sentences.map((s, i) => `
           <button type="button" class="elsa-pill-chip ${i === idx ? 'active' : ''}" data-shadow-idx="${i}">
-            #${i + 1} · ${esc(s.level)}
+            #${i + 1} · ${esc(s.level)}${practicedSet.has(s.id) ? ' ✓' : ''}
           </button>
         `).join('')}
       </div>
@@ -1233,7 +1278,9 @@ function renderShadowingToolView({ elsaUi }) {
 
         <div class="elsa-action-row" style="margin-bottom:12px">
           <button type="button" class="elsa-secondary-btn" id="shadow-play-btn">🔊 Nghe mẫu (${speed}x)</button>
-          <button type="button" class="elsa-secondary-btn" id="shadow-next-btn">Câu tiếp theo ›</button>
+          <button type="button" class="elsa-secondary-btn" id="shadow-next-btn" ${generating ? 'disabled' : ''}>
+            ${isLastInTopic ? (generating ? '⏳ Đang mở...' : '✨ Sang chủ đề mới ›') : 'Câu tiếp theo ›'}
+          </button>
         </div>
 
         <div class="elsa-mic-center-box">
@@ -1245,6 +1292,12 @@ function renderShadowingToolView({ elsaUi }) {
         </div>
 
         ${score ? renderInlineScoreCard(score) : ''}
+
+        ${(isLastInTopic || allPracticed) ? `
+          <button type="button" class="shadow-next-topic-banner" id="shadow-advance-topic-btn" ${generating ? 'disabled' : ''}>
+            <span>${generating ? '⏳ Đang tạo chủ đề Shadowing mới cho anh...' : '🎉 Hết chủ đề này! Mở ngay chủ đề mới ›'}</span>
+          </button>
+        ` : ''}
       </div>
     </section>
   `;
