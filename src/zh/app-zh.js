@@ -49,6 +49,7 @@ import {
 } from './engine/elsa-suite-zh-ui.js';
 import { ZH_PRO_REALWORLD_PACKS, getAllZhProPhrases } from './data/pro-curriculum-zh-pack.js';
 import { createProStudioController } from '../engine/pro-studio-ui.js';
+import { createHanziWritingController } from './engine/hanzi-writer-ui.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -66,11 +67,37 @@ const proStudioZh = createProStudioController({
   },
 });
 
+const hanziWriterStudio = createHanziWritingController({
+  speechEngine: zhSpeechEngine,
+  getActiveVocab: () => getActiveAllVocab(),
+  getHskTag: () => getHskTag(),
+  onToast: (title, detail) => {
+    try { showToast?.(title, detail); } catch {}
+  },
+});
+
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
-    const btn = e.target?.closest?.('[data-pro-action]');
-    if (!btn) return;
-    proStudioZh.handleAction(btn.dataset.proAction);
+    const proBtn = e.target?.closest?.('[data-pro-action]');
+    if (proBtn) {
+      proStudioZh.handleAction(proBtn.dataset.proAction);
+      return;
+    }
+    const writeWordBtn = e.target?.closest?.('[data-zh-write-hanzi]');
+    if (writeWordBtn) {
+      const hanzi = writeWordBtn.dataset.zhWriteHanzi || '';
+      const found = getActiveAllVocab().find((w) => w.hanzi === hanzi) || {
+        hanzi,
+        pinyin: writeWordBtn.dataset.zhWritePinyin || '',
+        vi: writeWordBtn.dataset.zhWriteVi || '',
+      };
+      hanziWriterStudio.openWritingStudio(found);
+      return;
+    }
+    const writeOpenBtn = e.target?.closest?.('[data-zh-write-open]');
+    if (writeOpenBtn) {
+      hanziWriterStudio.openWritingStudio();
+    }
   });
 }
 import {
@@ -3033,6 +3060,7 @@ function renderVocabView() {
         <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
           <button type="button" class="btn btn-coral btn-sm" data-speak-word="${esc(word.hanzi)}">🔊 Nghe phát âm</button>
           <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(word.hanzi)}">🐢 Nghe chậm</button>
+          <button type="button" class="btn btn-primary btn-sm" data-zh-write-hanzi="${esc(word.hanzi)}" data-zh-write-pinyin="${esc(word.pinyin)}" data-zh-write-vi="${esc(word.vi)}">✍️ Tập viết nét</button>
           <button type="button" class="btn btn-secondary btn-sm" id="vocab-flip-btn">
             ${ui.vocabFlipped ? '🙈 Ẩn nghĩa' : '👀 Lật xem nghĩa & ví dụ'}
           </button>

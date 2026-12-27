@@ -227,9 +227,15 @@ export function renderProStudioDockHtml(lang) {
         <button type="button" class="pro-quick-tile" data-pro-action="open-packs">
           <span class="pro-quick-ic">📚</span>
           <strong>Thực Chiến</strong>
-          <span>${isZh ? 'HSK 1–3 · Mẹo Việt' : 'EV · Quản lý'}</span>
+          <span>${isZh ? 'HSK 1–9 · Mẹo Việt' : 'EV · Quản lý'}</span>
         </button>
       </div>
+      ${isZh ? `
+        <button type="button" class="hw-dock-btn" data-zh-write-open="1">
+          <span>✍️ <strong>Hướng Dẫn Viết Từ Vựng Mới</strong> · Ô điền 米字格 (Bút thuận từng nét)</span>
+          <span class="hw-dock-go">Tập viết ›</span>
+        </button>
+      ` : ''}
     </div>
   `;
 }

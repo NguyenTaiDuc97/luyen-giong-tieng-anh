@@ -7397,3 +7397,194 @@ body.is-studio-recording .elsa-live-transcript:not(.hidden)::after {
   color: #FDE68A;
   font-style: italic;
 }
+
+/* ==================== HANZI STROKE ORDER & WRITING STUDIO (米字格) ==================== */
+.hw-dock-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 15px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.28), rgba(15, 23, 52, 0.92));
+  color: #E0F2FE;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.hw-dock-btn:active {
+  transform: scale(0.985);
+}
+.hw-dock-go {
+  flex-shrink: 0;
+  font-weight: 800;
+  color: #7DD3FC;
+}
+
+.hw-word-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 15px;
+  background: rgba(11, 17, 40, 0.92);
+  border: 1px solid rgba(148, 173, 255, 0.22);
+}
+.hw-word-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hw-word-main strong {
+  font-size: 22px;
+  color: #FFFFFF;
+  letter-spacing: 2px;
+}
+.hw-word-pinyin {
+  font-size: 13px;
+  color: #7DD3FC;
+  font-weight: 600;
+}
+.hw-word-vi {
+  font-size: 12.5px;
+  color: #CBD5E1;
+}
+
+.hw-char-strip {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hw-char-pill {
+  min-width: 46px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(148, 173, 255, 0.22);
+  background: rgba(15, 23, 52, 0.88);
+  color: #E2E8F0;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hw-char-pill.active {
+  border-color: #38BDF8;
+  background: rgba(37, 99, 235, 0.35);
+  color: #FFFFFF;
+}
+.hw-char-pill.done {
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #6EE7B7;
+}
+
+.hw-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.hw-mi-grid {
+  position: relative;
+  width: 236px;
+  height: 236px;
+  border-radius: 18px;
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(160deg, #0D1533 0%, #080E24 100%);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.55), 0 12px 28px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hw-mi-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(148, 173, 255, 0.24) calc(50% - 0.5px), rgba(148, 173, 255, 0.24) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(148, 173, 255, 0.24) calc(50% - 0.5px), rgba(148, 173, 255, 0.24) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(148, 173, 255, 0.14) calc(50% - 0.5px), rgba(148, 173, 255, 0.14) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.5px), rgba(148, 173, 255, 0.14) calc(50% - 0.5px), rgba(148, 173, 255, 0.14) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+.hw-stage-target {
+  position: relative;
+  z-index: 2;
+  width: 236px;
+  height: 236px;
+  touch-action: none;
+}
+.hw-fallback-canvas {
+  display: block;
+  width: 236px;
+  height: 236px;
+  touch-action: none;
+}
+.hw-status-line {
+  width: 100%;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #BAE6FD;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  padding: 7px 10px;
+  border-radius: 10px;
+}
+
+.hw-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.hw-counter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #CBD5E1;
+}
+.hw-custom-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+.hw-custom-input {
+  border-radius: 10px;
+  border: 1px solid rgba(148, 173, 255, 0.24);
+  background: rgba(7, 11, 26, 0.92);
+  color: #FFFFFF;
+  padding: 8px 11px;
+  font-size: 13.5px;
+}
+.hw-rules-toggle {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  background: rgba(245, 158, 11, 0.12);
+  color: #FDE68A;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.hw-rules-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(11, 17, 40, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hw-rules-box p {
+  margin: 0;
+  font-size: 12px;
+  color: #E2E8F0;
+  line-height: 1.45;
+}
