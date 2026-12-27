@@ -778,4 +778,52 @@ document.addEventListener('click', (e) => {
   }
 });
 
+function selfHealMobileShell() {
+  if (typeof document === 'undefined') return;
+  const shell = document.getElementById('app-shell');
+  const header = shell?.querySelector('header.mobile-header');
+  const main = document.getElementById('main-content');
+  if (shell && header && main && !shell.querySelector('.main-wrap')) {
+    const wrap = document.createElement('div');
+    wrap.className = 'main-wrap';
+    shell.insertBefore(wrap, header);
+    wrap.appendChild(header);
+    wrap.appendChild(main);
+  }
+  const oldPills = header?.querySelector('.mobile-pills');
+  if (oldPills) oldPills.className = 'mobile-meta';
+
+  const nav = document.getElementById('mobile-nav');
+  if (nav && nav.querySelector('.mobile-nav-item')) {
+    nav.innerHTML = `
+      <button class="mnav-item active" data-tab="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+        <span>Hôm nay</span>
+      </button>
+      <button class="mnav-item" data-tab="learn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span>Học</span>
+      </button>
+      <button class="mnav-item" data-tab="tutors">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="14" x="3" y="5" rx="4"/><circle cx="9" cy="12" r="1.2" fill="currentColor"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/></svg>
+        <span>Gia sư</span>
+      </button>
+      <button class="mnav-item" data-tab="explore">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        <span>Khám phá</span>
+      </button>
+      <button class="mnav-item" data-tab="progress">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        <span>Tiến độ</span>
+      </button>
+    `;
+  }
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      regs.forEach((r) => r.update?.());
+    }).catch(() => {});
+  }
+}
+
+selfHealMobileShell();
 renderMain();
