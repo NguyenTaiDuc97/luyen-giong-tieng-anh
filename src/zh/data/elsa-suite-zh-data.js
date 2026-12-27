@@ -83,8 +83,21 @@ export const ZH_AI_TOOLS_SUITE = [
   },
 ];
 
-// ==================== 3. LỘ TRÌNH CHƯƠNG HỌC HSK 3 → HSK 4 (TAB HỌC) ====================
+// ==================== 3. LỘ TRÌNH CHƯƠNG HỌC TRỌN BỘ HSK 1 → HSK 9 CHO VI ====================
 export const ZH_CHAPTER_ROADMAP = [
+  {
+    id: 'zh-ch0',
+    num: 0,
+    level: 'HSK 1–2 · Nền Tảng',
+    title: 'Nền Tảng 4 Thanh Điệu, Giao Tiếp Cơ Bản & Viết Chữ Hán',
+    subtitle: '20 bài HSK 1–2 (80 từ cốt lõi) + Ô điền 米字格 bút thuận cơ bản cho Vi',
+    lessons: [
+      { id: 'zh-c0-l1', type: 'Lộ trình HSK 1', typeKey: 'pronunciation', icon: '🌱', title: '10 Bài HSK 1 Nền Tảng (40 từ)', desc: 'Chào hỏi, gia đình, thời gian, ăn uống & hỏi đường', route: { tab: 'roadmap', hskLevel: 'hsk1' } },
+      { id: 'zh-c0-l2', type: 'Lộ trình HSK 2', typeKey: 'pronunciation', icon: '🌿', title: '10 Bài HSK 2 Sơ Trung Cấp (40 từ)', desc: '因为...所以..., 正在...呢, 比, V+过, 虽然...但是...', route: { tab: 'roadmap', hskLevel: 'hsk2' } },
+      { id: 'zh-c0-l3', type: 'Từ vựng 1–2', typeKey: 'vocab', icon: '📘', title: 'Thẻ từ vựng & Tập viết nét HSK 1–2', desc: 'Nghe chuẩn, đọc chấm điểm & tập viết ô điền 米字格', route: { tab: 'vocab', hskLevel: 'hsk1' } },
+      { id: 'zh-c0-l4', type: 'Lớp 1–1', typeKey: 'roleplay', icon: '👩‍🏫', title: 'Lớp 1–1 HSK 1–2 cùng Cô Linh', desc: 'Luyện mở miệng tự tin chuẩn 4 thanh điệu từ gốc', route: { tab: 'conversation', mode: 'classroom', hskLevel: 'hsk2' } },
+    ],
+  },
   {
     id: 'zh-ch1',
     num: 1,

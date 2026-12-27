@@ -16,6 +16,7 @@ import {
   HSK3_GAME_STAGES,
 } from './data/hsk3-pack.js';
 import { HSK_ADVANCED_PACKS } from './data/hsk5-9-pack.js';
+import { HSK1_PACK, HSK2_PACK } from './data/hsk1-2-pack.js';
 import {
   ZH_DAILY_NATIVE_TOPICS,
   ZH_NATIVE_FILLERS,
@@ -134,7 +135,7 @@ const PLAY_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v1
 const BULB_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2Z"/></svg>`;
 const KEYBOARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"/></svg>`;
 
-const VALID_HSK_LEVELS = new Set(['hsk3', 'hsk4', 'hsk5', 'hsk6', 'hsk79']);
+const VALID_HSK_LEVELS = new Set(['hsk1', 'hsk2', 'hsk3', 'hsk4', 'hsk5', 'hsk6', 'hsk79']);
 function loadSavedHskLevel() {
   try {
     const saved = localStorage.getItem('huaspeak_hsk_level');
@@ -306,9 +307,13 @@ function isHsk3() {
   return ui.hskLevel === 'hsk3';
 }
 function getAdvancedPack() {
+  if (ui.hskLevel === 'hsk1') return HSK1_PACK;
+  if (ui.hskLevel === 'hsk2') return HSK2_PACK;
   return HSK_ADVANCED_PACKS[ui.hskLevel] || null;
 }
 function getHskTag(level = ui.hskLevel) {
+  if (level === 'hsk1') return 'HSK 1';
+  if (level === 'hsk2') return 'HSK 2';
   if (level === 'hsk3') return 'HSK 3';
   if (level === 'hsk4') return 'HSK 4';
   if (level === 'hsk5') return 'HSK 5';
@@ -362,6 +367,14 @@ function getDayDoneKey(dayNum) {
 }
 
 const HSK_LEVEL_META = {
+  hsk1: {
+    title: '🌱 Đang học: HSK 1 Nền Tảng cho Vi (10 bài · 40 từ · Tập viết bút thuận)',
+    sub: 'Trọng tâm HSK 1: 4 thanh điệu chuẩn, chào hỏi, gia đình, thời gian, mua sắm & hỏi đường.',
+  },
+  hsk2: {
+    title: '🌿 Đang học: HSK 2 Sơ Trung Cấp cho Vi (10 bài · 40 từ · Giao tiếp mượt)',
+    sub: 'Trọng tâm HSK 2: 因为...所以..., 正在...呢, 比, V+过, V+得 & 虽然...但是...',
+  },
   hsk3: {
     title: '📘 Đang học: HSK 3 Tiêu chuẩn cho Vi (20 bài · 100 từ · 5 lớp 1–1)',
     sub: 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 & Bị động 被.',
@@ -371,22 +384,24 @@ const HSK_LEVEL_META = {
     sub: 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài & HSKK Trung cấp.',
   },
   hsk5: {
-    title: '🎯 Đang học: HSK 5 Trung Cao Cấp cho Vi (6 bài chuyên sâu · Thành ngữ & Công việc)',
-    sub: 'Trọng tâm HSK 5: Trình bày quan điểm 与其...不如..., 随着..., 一举两得, 循序渐进.',
+    title: '🎯 Đang học: HSK 5 Trung Cao Cấp cho Vi (10 bài · 40 từ & Thành ngữ)',
+    sub: 'Trọng tâm HSK 5: 与其...不如..., 随着..., 换位思考, 性价比, 一举两得, 受益匪浅.',
   },
   hsk6: {
-    title: '⚖️ Đang học: HSK 6 Cao Cấp cho Vi (4 bài chuyên sâu · Tranh luận & Thành ngữ 4 chữ)',
-    sub: 'Trọng tâm HSK 6: Phản biện 固然...然而..., 权衡利弊, 精益求精, 归根结底, 一针见血.',
+    title: '⚖️ Đang học: HSK 6 Cao Cấp cho Vi (10 bài · 40 từ & Thành ngữ 4 chữ)',
+    sub: 'Trọng tâm HSK 6: 固然...然而..., 权衡利弊, 独当一面, 求同存异, 融会贯通, 炉火纯青.',
   },
   hsk79: {
-    title: '👑 Đang học: HSK 7–9 Tinh Thông (HSK 3.0) cho Vi (Đàm phán & Diễn thuyết bản xứ)',
-    sub: 'Trọng tâm HSK 7–9: 纵观全局, 互利共赢, 厚积薄发, 水到渠成, 游刃有余.',
+    title: '👑 Đang học: HSK 7–9 Tinh Thông (HSK 3.0) cho Vi (10 bài · 40 từ học thuật)',
+    sub: 'Trọng tâm HSK 7–9: 纵观全局, 运筹帷幄, 审时度势, 厚积薄发, 游刃有余, 行而不辍.',
   },
 };
 
 function renderHskSwitcherBar() {
   const meta = HSK_LEVEL_META[ui.hskLevel] || HSK_LEVEL_META.hsk3;
   const btns = [
+    ['hsk1', '🌱 HSK 1'],
+    ['hsk2', '🌿 HSK 2'],
     ['hsk3', '📘 HSK 3'],
     ['hsk4', '🎓 HSK 4'],
     ['hsk5', '🎯 HSK 5'],
@@ -2741,6 +2756,8 @@ function renderConversationView() {
           <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
             <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
               ${[
+                ['hsk1', 'HSK 1'],
+                ['hsk2', 'HSK 2'],
                 ['hsk3', 'HSK 3'],
                 ['hsk4', 'HSK 4'],
                 ['hsk5', 'HSK 5'],
