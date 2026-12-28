@@ -17,6 +17,10 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: daily-8am-upgrade
+  cancel-in-progress: false
+
 jobs:
   auto-upgrade-8am:
     runs-on: ubuntu-latest
@@ -50,6 +54,8 @@ jobs:
           node --check src/engine/shadowing-topics.js
           node --check src/data/immersion-episodes.js
           node --check src/data/daily-content-drops.js
+          node --check src/data/live-call-topics.js
+          node --check src/engine/live-voice-call.js
           node --check src/engine/immersion-studio.js
           node --check src/app.js
           node --check sw.js
@@ -68,7 +74,19 @@ jobs:
           DROP_NUM=$(node -e "import('./src/data/daily-content-drops.js').then(m => console.log(m.DAILY_CONTENT_STATE.contentDropDay))")
           git add src/data/daily-upgrades-state.js src/data/daily-content-drops.js sw.js
           git commit -m "Auto 8AM Evolution — Day ${DAY_NUM}/30 · Content Drop #${DROP_NUM} (Fresh speaking & dialogue)"
-          git push origin main
+          PUSHED=0
+          for i in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin main; then
+              PUSHED=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$PUSHED" -ne 1 ]; then
+            echo "Failed to push after 3 attempts."
+            exit 1
+          fi
           # Trigger legacy GitHub Pages rebuild immediately
           gh api --method POST "repos/${{ github.repository }}/pages/builds" || true
           # Trigger Studio MP3 synthesis for any new lines

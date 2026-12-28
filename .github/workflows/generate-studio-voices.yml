@@ -3,6 +3,10 @@ name: Generate Built-in Studio Neural Voices (EN & ZH)
 on:
   workflow_dispatch:
 
+concurrency:
+  group: studio-voices-build
+  cancel-in-progress: false
+
 permissions:
   contents: write
   pages: write
@@ -14,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -38,7 +44,19 @@ jobs:
             git config user.email "actions@users.noreply.github.com"
             git add assets/audio
             git commit -m "feat(audio): add built-in Studio Neural Voice MP3 pack (EN Andrew/Ava + ZH Xiaoxiao)"
-            git push origin main
+            PUSHED=0
+            for i in 1 2 3; do
+              git pull --rebase origin main
+              if git push origin main; then
+                PUSHED=1
+                break
+              fi
+              sleep 3
+            done
+            if [ "$PUSHED" -ne 1 ]; then
+              echo "Failed to push after 3 attempts."
+              exit 1
+            fi
             gh api --method POST "repos/${{ github.repository }}/pages/builds" || true
           else
             echo "Audio pack already up to date."
