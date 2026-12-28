@@ -104,3 +104,59 @@ export function stopAlarmLoop() {
   }
 }
 
+// ==================== IMMERSION STUDIO v52 MUSICAL EARCONS ====================
+const PENTATONIC_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+
+export function playComboChime(comboCount = 1) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate([12, 24, 18]);
+    }
+    const step = Math.min(PENTATONIC_SCALE.length - 3, Math.max(0, (Number(comboCount) || 1) - 1));
+    const n1 = PENTATONIC_SCALE[step];
+    const n2 = PENTATONIC_SCALE[step + 1];
+    const n3 = PENTATONIC_SCALE[step + 2];
+    playTone(n1, 0, 0.14, 'triangle', 0.12);
+    playTone(n1 * 2, 0, 0.12, 'sine', 0.035);
+    playTone(n2, 0.065, 0.16, 'triangle', 0.13);
+    playTone(n3, 0.13, 0.28, 'sine', 0.14);
+    playTone(n3 * 2, 0.13, 0.22, 'sine', 0.04);
+  } catch (_) {}
+}
+
+export function playCountdownBeat(isGo = false) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate(isGo ? 18 : 8);
+    }
+    if (isGo) {
+      playTone(880.0, 0, 0.14, 'sine', 0.11);
+      playTone(1318.51, 0.015, 0.16, 'sine', 0.07);
+    } else {
+      playTone(330.0, 0, 0.07, 'triangle', 0.09);
+    }
+  } catch (_) {}
+}
+
+export function playEpisodeCompleteFanfare() {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      navigator.vibrate([18, 30, 18, 30, 28]);
+    }
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+    notes.forEach((freq, idx) => {
+      const start = idx * 0.085;
+      const dur = idx === notes.length - 1 ? 0.52 : 0.22;
+      playTone(freq, start, dur, idx === notes.length - 1 ? 'sine' : 'triangle', 0.13);
+      playTone(freq * 2, start, dur * 0.75, 'sine', 0.035);
+    });
+  } catch (_) {}
+}
+
+export function playSoftTap() {
+  try {
+    playTone(440.0, 0, 0.045, 'sine', 0.04);
+  } catch (_) {}
+}
+
+

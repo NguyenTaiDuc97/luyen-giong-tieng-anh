@@ -84,8 +84,30 @@ const hanziWriterStudio = createHanziWritingController({
   },
 });
 
+const immersionZh = createImmersionStudioController({
+  lang: 'zh',
+  speechEngine: zhSpeechEngine,
+  onReward: (xp) => {
+    try {
+      zhStorage.addXp?.(xp);
+      renderMain?.();
+    } catch {}
+  },
+  onToast: (title, detail) => {
+    try { showToast?.(title, detail); } catch {}
+  },
+  onStateChange: () => {
+    try { renderMain?.(); } catch {}
+  },
+});
+
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
+    const immBtn = e.target?.closest?.('[data-immersion-action]');
+    if (immBtn) {
+      immersionZh.handleAction(immBtn.dataset.immersionAction);
+      return;
+    }
     const proBtn = e.target?.closest?.('[data-pro-action]');
     if (proBtn) {
       proStudioZh.handleAction(proBtn.dataset.proAction);
@@ -126,7 +148,8 @@ import {
   detectMandarinIntent,
   suggestNativeMandarinUpgrade,
 } from './engine/natural-dialogue-zh.js';
-import { playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
+import { playComboChime, playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
+import { createImmersionStudioController } from '../engine/immersion-studio.js';
 import {
   isHideCompletedEnabled,
   toggleHideCompleted,
@@ -4031,7 +4054,8 @@ function bindZhElsaHandlers() {
         zhStorage.recordSkillScore('fluency', res.overall);
         zhStorage.recordSkillScore('intonation', res.overall);
         zhStorage.addProgress({ xp: 25, minutes: 1, score: res.overall, spokenTurns: 1 });
-        if (res.overall >= 72) playPassFanfare();
+        if (res.overall >= 80) playComboChime(2);
+        else if (res.overall >= 72) playPassFanfare();
         if (topicJustCompleted) {
           showToast(`🎉 Xong chủ đề ${topic.title}!`, 'Bấm "Mở ngay chủ đề mới ›" để luyện tiếp không gián đoạn.');
         }

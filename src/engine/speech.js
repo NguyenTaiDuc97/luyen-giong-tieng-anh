@@ -911,7 +911,7 @@ class SpeechEngine {
     });
   }
 
-  _getBuiltInStudioAudioUrlSync(rawText) {
+  _getBuiltInStudioAudioUrlSync(rawText, voiceGender = null) {
     const manifest = this._studioPackManifest;
     if (!manifest) return null;
     const norm = String(rawText || '')
@@ -921,7 +921,7 @@ class SpeechEngine {
       .replace(/\s+/g, ' ');
     if (!norm) return null;
     const hash = this._fnv1aHex(norm);
-    const preferMale = this.voicePreset === 'deep-exec';
+    const preferMale = voiceGender === 'male' ? true : voiceGender === 'female' ? false : this.voicePreset === 'deep-exec';
     const gender = preferMale
       ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
       : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
@@ -932,9 +932,9 @@ class SpeechEngine {
     };
   }
 
-  async _fetchBuiltInStudioAudio(rawText) {
+  async _fetchBuiltInStudioAudio(rawText, voiceGender = null) {
     await this._loadStudioPackManifest();
-    return this._getBuiltInStudioAudioUrlSync(rawText);
+    return this._getBuiltInStudioAudioUrlSync(rawText, voiceGender);
   }
 
   /**
@@ -989,14 +989,20 @@ class SpeechEngine {
     return true;
   }
 
-  async speak(text, { rate = null, pitch = null, conversational = true, voiceOffset = 0, forceRetry = false, onStart, onEnd, onError } = {}) {
+  async speak(text, { rate = null, pitch = null, conversational = true, voiceOffset = 0, voiceGender = null, forceRetry = false, onStart, onEnd, onError } = {}) {
     const rawText = String(text || '').trim();
     if (!rawText) return;
 
     this.stopSpeaking();
     const sessionId = this.speakSessionId;
     const effectiveRate = typeof rate === 'number' ? rate : this.rate;
-    const effectivePitch = typeof pitch === 'number' ? pitch : this.pitch;
+    const basePitch = typeof pitch === 'number' ? pitch : this.pitch;
+    const effectivePitch =
+      voiceGender === 'male'
+        ? Math.min(basePitch, 0.86)
+        : voiceGender === 'female'
+        ? Math.max(basePitch, 0.96)
+        : basePitch;
     const spokenText =
       conversational && effectiveRate >= 0.8
         ? humanizeAmericanText(rawText)
@@ -1004,13 +1010,14 @@ class SpeechEngine {
 
     const useCloudAi =
       !voiceOffset &&
+      !voiceGender &&
       ((this.aiTtsConfig?.provider === 'gemini' && this.aiTtsConfig?.geminiApiKey) ||
         (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey) ||
         (this.aiTtsConfig?.provider === 'elevenlabs' && this.aiTtsConfig?.elevenLabsApiKey));
 
     // Nếu không dùng Cloud AI, thử phát ĐỒNG BỘ ngay Built-in Studio MP3 (không await → phát 0ms, bỏ qua nút im lặng iPhone!)
     if (!useCloudAi && !voiceOffset) {
-      const syncBuiltIn = this._getBuiltInStudioAudioUrlSync(rawText);
+      const syncBuiltIn = this._getBuiltInStudioAudioUrlSync(rawText, voiceGender);
       if (syncBuiltIn) {
         const clampedRate = Math.max(0.72, Math.min(1.25, effectiveRate || 1.0));
         const played = await this._playUrlOnSharedAudio(syncBuiltIn.url, {
@@ -1051,7 +1058,7 @@ class SpeechEngine {
     };
 
     // Tier 1A: Studio AI Neural TTS — Gemini 2.5 Native Audio
-    if (this.aiTtsConfig?.provider === 'gemini' && this.aiTtsConfig?.geminiApiKey && !voiceOffset) {
+    if (!voiceGender && this.aiTtsConfig?.provider === 'gemini' && this.aiTtsConfig?.geminiApiKey && !voiceOffset) {
       const gemPayload = await this._fetchGeminiTTS(spokenText, { forceRetry });
       if (gemPayload && sessionId === this.speakSessionId) {
         const played = await playAiPayload(
@@ -1063,7 +1070,7 @@ class SpeechEngine {
     }
 
     // Tier 1B: Studio AI Neural TTS — OpenAI HD (tts-1-hd)
-    if (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey && !voiceOffset) {
+    if (!voiceGender && this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey && !voiceOffset) {
       const aiPayload = await this._fetchOpenAITTS(spokenText, effectiveRate);
       if (aiPayload && sessionId === this.speakSessionId) {
         const played = await playAiPayload(aiPayload, 1.0);
@@ -1072,7 +1079,7 @@ class SpeechEngine {
     }
 
     // Tier 1C: ElevenLabs Studio Voice (10,000 free chars/month — ultra-warm!)
-    if (this.aiTtsConfig?.provider === 'elevenlabs' && this.aiTtsConfig?.elevenLabsApiKey && !voiceOffset) {
+    if (!voiceGender && this.aiTtsConfig?.provider === 'elevenlabs' && this.aiTtsConfig?.elevenLabsApiKey && !voiceOffset) {
       const elPayload = await this._fetchElevenLabsTTS(spokenText);
       if (elPayload && sessionId === this.speakSessionId) {
         const played = await playAiPayload(
@@ -1085,7 +1092,7 @@ class SpeechEngine {
 
     // Tier 1D: Built-in Studio Neural MP3 Pack (Andrew Nam trầm & Ava Nữ ấm — 0 API key, 0 quota, bỏ qua nút im lặng iPhone!)
     if (!voiceOffset) {
-      const builtIn = await this._fetchBuiltInStudioAudio(rawText);
+      const builtIn = await this._fetchBuiltInStudioAudio(rawText, voiceGender);
       if (builtIn && sessionId === this.speakSessionId) {
         const played = await this._playUrlOnSharedAudio(builtIn.url, {
           playbackRate: effectiveRate < 0.82 ? 0.86 : effectiveRate > 1.08 ? 1.06 : 1.0,
@@ -1124,10 +1131,18 @@ class SpeechEngine {
 
     const chunks = splitIntoSmoothChunks(spokenText, 220);
     const allUS = this.getUSVoices();
-    const voice =
+    let voice =
       voiceOffset > 0 && allUS.length > 1
         ? allUS[voiceOffset % allUS.length]
         : this.getActiveVoice();
+    if (voiceGender && allUS.length > 1) {
+      const genderMatch = allUS.find((v) =>
+        voiceGender === 'male'
+          ? /\b(Andrew|Brian|Evan|Aaron|Nathan|Alex|Guy|Daniel|David|Mark|Male)\b/i.test(v.name)
+          : /\b(Ava|Emma|Aria|Jenny|Zoe|Allison|Samantha|Nicky|Female)\b/i.test(v.name)
+      );
+      if (genderMatch) voice = genderMatch;
+    }
     let started = false;
 
     const speakChunk = (index) => {

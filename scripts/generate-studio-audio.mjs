@@ -28,6 +28,11 @@ import { getAllEnProPhrases } from '../src/data/pro-curriculum-pack.js';
 import { getAllZhProPhrases } from '../src/zh/data/pro-curriculum-zh-pack.js';
 import { RU_CURRICULUM_BY_LEVEL, getAllRuProPhrases } from '../src/ru/data/curriculum-ru.js';
 import { EN_SHADOWING_TOPICS, ZH_SHADOWING_TOPICS } from '../src/engine/shadowing-topics.js';
+import {
+  EN_IMMERSION_EPISODES,
+  ZH_IMMERSION_EPISODES,
+  RU_IMMERSION_EPISODES,
+} from '../src/data/immersion-episodes.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -55,6 +60,16 @@ function normZh(text) {
     .replace(/\s+/g, '');
 }
 
+function addEpisodeLines(episodes, addFn) {
+  for (const ep of episodes || []) {
+    for (const d of ep.dialogue || []) addFn(d.text);
+    for (const c of ep.chunks || []) addFn(c.phrase);
+    if (ep.roleplay?.coachPrompt) addFn(ep.roleplay.coachPrompt);
+    if (ep.roleplay?.targetReply) addFn(ep.roleplay.targetReply);
+    if (ep.shadowing?.text) addFn(ep.shadowing.text);
+  }
+}
+
 function collectEnSentences() {
   const map = new Map();
   const add = (t) => {
@@ -76,6 +91,7 @@ function collectEnSentences() {
   for (const topic of EN_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
   }
+  addEpisodeLines(EN_IMMERSION_EPISODES, add);
   for (const v of SHORT_VIDEO_CLIPS || []) {
     add(v.setupLine);
     add(v.targetPhrase);
@@ -119,6 +135,7 @@ function collectZhSentences() {
   for (const topic of ZH_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
   }
+  addEpisodeLines(ZH_IMMERSION_EPISODES, add);
   for (const v of ZH_SHORT_VIDEO_CLIPS || []) {
     add(v.setupLine);
     add(v.targetPhrase);
@@ -218,6 +235,7 @@ async function main() {
   for (const lessons of Object.values(RU_CURRICULUM_BY_LEVEL)) {
     for (const ls of lessons) addRu(ls.drillRu);
   }
+  addEpisodeLines(RU_IMMERSION_EPISODES, addRu);
   const ruItems = [...ruMap.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
   const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 6);
   const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 6);

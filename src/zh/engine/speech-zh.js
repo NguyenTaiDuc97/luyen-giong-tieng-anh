@@ -625,7 +625,7 @@ class ChineseSpeechEngine {
     });
   }
 
-  _getBuiltInStudioAudioUrlZhSync(rawText) {
+  _getBuiltInStudioAudioUrlZhSync(rawText, voiceGender = null) {
     const manifest = this._studioPackManifest;
     if (!manifest) return null;
     const norm = String(rawText || '')
@@ -634,7 +634,7 @@ class ChineseSpeechEngine {
       .replace(/\s+/g, '');
     if (!norm) return null;
     const hash = this._fnv1aHex(norm);
-    const preferMale = this.voicePreset === 'deep-male-zh';
+    const preferMale = voiceGender === 'male' ? true : voiceGender === 'female' ? false : this.voicePreset === 'deep-male-zh';
     const gender = preferMale
       ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
       : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
@@ -642,9 +642,9 @@ class ChineseSpeechEngine {
     return `./assets/audio/zh/${gender}/${hash}.mp3`;
   }
 
-  async _fetchBuiltInStudioAudioZh(rawText) {
+  async _fetchBuiltInStudioAudioZh(rawText, voiceGender = null) {
     await this._loadStudioPackManifestZh();
-    return this._getBuiltInStudioAudioUrlZhSync(rawText);
+    return this._getBuiltInStudioAudioUrlZhSync(rawText, voiceGender);
   }
 
   async playRecordingUrl(recordingUrl) {
@@ -693,15 +693,17 @@ class ChineseSpeechEngine {
     this.stopSpeaking();
     const rate = options.rate !== undefined ? options.rate : this.speechRate;
     const onEnd = typeof options.onEnd === 'function' ? options.onEnd : null;
+    const voiceGender = options.voiceGender || null;
 
     const useCloudAi =
-      (this.aiTtsProvider === 'gemini' && this.geminiApiKey) ||
-      (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) ||
-      (this.aiTtsProvider === 'openai' && this.openaiApiKey);
+      !voiceGender &&
+      ((this.aiTtsProvider === 'gemini' && this.geminiApiKey) ||
+        (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) ||
+        (this.aiTtsProvider === 'openai' && this.openaiApiKey));
 
     // Phát đồng bộ ngay giọng Studio Bắc Kinh (Nam trầm Vân Hy / Nữ ấm Cô Linh — bỏ qua nút gạt im lặng iPhone!)
     if (!useCloudAi) {
-      const syncUrl = this._getBuiltInStudioAudioUrlZhSync(clean);
+      const syncUrl = this._getBuiltInStudioAudioUrlZhSync(clean, voiceGender);
       if (syncUrl) {
         const clampedRate = Math.max(0.72, Math.min(1.25, rate || 1.0));
         const ok = await this._playUrlOnSharedAudioZh(syncUrl, clampedRate);
@@ -715,7 +717,7 @@ class ChineseSpeechEngine {
     this._bindGlobalAudioUnlock();
     this._ensureUnlockedAudioContext();
 
-    if (this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
+    if (!voiceGender && this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
       try {
         const ok = await this.speakWithGemini(clean, { forceRetry: Boolean(options.forceRetry) });
         if (ok) {
@@ -727,7 +729,7 @@ class ChineseSpeechEngine {
       }
     }
 
-    if (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) {
+    if (!voiceGender && this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) {
       try {
         const ok = await this.speakWithElevenLabs(clean);
         if (ok) {
@@ -739,7 +741,7 @@ class ChineseSpeechEngine {
       }
     }
 
-    if (this.aiTtsProvider === 'openai' && this.openaiApiKey) {
+    if (!voiceGender && this.aiTtsProvider === 'openai' && this.openaiApiKey) {
       try {
         const ok = await this.speakWithOpenAI(clean, rate);
         if (ok) {
@@ -751,9 +753,9 @@ class ChineseSpeechEngine {
       }
     }
 
-    // Built-in Studio Neural Mandarin Pack (Xiaoxiao Bắc Kinh — 0 API key, 0 quota, bỏ qua nút im lặng iPhone!)
+    // Built-in Studio Neural Mandarin Pack (Xiaoxiao & Yunxi Bắc Kinh — 0 API key, 0 quota, bỏ qua nút im lặng iPhone!)
     if (rate >= 0.82) {
-      const url = await this._fetchBuiltInStudioAudioZh(clean);
+      const url = await this._fetchBuiltInStudioAudioZh(clean, voiceGender);
       if (url) {
         const ok = await this._playUrlOnSharedAudioZh(url, rate > 1.06 ? 1.06 : 1.0);
         if (ok) {
@@ -780,7 +782,8 @@ class ChineseSpeechEngine {
       const chunk = chunks[i];
       const prosody = computeMandarinProsody(chunk, rate);
       const userPitch = typeof this.speechPitch === 'number' ? this.speechPitch : 0.93;
-      const blendedPitch = Math.min(1.02, Math.max(0.8, userPitch + (prosody.pitch - 0.94)));
+      const genderDelta = voiceGender === 'male' ? -0.06 : voiceGender === 'female' ? 0.03 : 0;
+      const blendedPitch = Math.min(1.02, Math.max(0.78, userPitch + genderDelta + (prosody.pitch - 0.94)));
 
       await new Promise((resolve) => {
         const utt = new SpeechSynthesisUtterance(chunk);

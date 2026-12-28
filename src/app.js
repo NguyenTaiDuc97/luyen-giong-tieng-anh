@@ -39,7 +39,7 @@ import { speechEngine, classifyVoiceQuality, VOICE_PRESETS } from './engine/spee
 import { scoreOpenSpeech, scorePronunciation } from './engine/scorer.js';
 import { storage } from './engine/storage.js';
 import { reminderEngine, isValidEmail } from './engine/reminders.js';
-import { playFailTone, playPassFanfare, playUnlockClick } from './engine/sfx.js';
+import { playComboChime, playFailTone, playPassFanfare, playUnlockClick } from './engine/sfx.js';
 import {
   analyzeTeacherCorrectionOffline,
   analyzeVoiceAudioWithAI,
@@ -95,6 +95,7 @@ import {
   markShadowSentencePracticed,
   selectShadowingTopic,
 } from './engine/shadowing-topics.js';
+import { createImmersionStudioController } from './engine/immersion-studio.js';
 
 const proStudioEn = createProStudioController({
   lang: 'en',
@@ -112,8 +113,30 @@ const proStudioEn = createProStudioController({
   },
 });
 
+const immersionEn = createImmersionStudioController({
+  lang: 'en',
+  speechEngine,
+  onReward: (xp) => {
+    try {
+      storage.addXp?.(xp);
+      renderMain?.();
+    } catch {}
+  },
+  onToast: (title, detail) => {
+    try { showToast?.(title, detail); } catch {}
+  },
+  onStateChange: () => {
+    try { renderMain?.(); } catch {}
+  },
+});
+
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
+    const immBtn = e.target?.closest?.('[data-immersion-action]');
+    if (immBtn) {
+      immersionEn.handleAction(immBtn.dataset.immersionAction);
+      return;
+    }
     const btn = e.target?.closest?.('[data-pro-action]');
     if (!btn) return;
     proStudioEn.handleAction(btn.dataset.proAction);
@@ -5896,7 +5919,8 @@ function bindElsaSuiteHandlers() {
         storage.recordSkillScore('fluency', res.overall);
         storage.recordSkillScore('intonation', res.overall);
         storage.recordActivity({ xp: 25, minutes: 1, spokenTurns: 1, score: res.overall, label: `Shadow ${item.id}` });
-        if (res.overall >= 72) playPassFanfare();
+        if (res.overall >= 80) playComboChime(2);
+        else if (res.overall >= 72) playPassFanfare();
         if (topicJustCompleted) {
           showToast?.(`🎉 Xong chủ đề ${topic.title}!`, 'Bấm "Mở ngay chủ đề mới ›" để học tiếp không gián đoạn.');
         }

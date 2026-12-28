@@ -185,13 +185,13 @@ class RussianSpeechEngine {
     });
   }
 
-  _getBuiltInStudioAudioUrlRuSync(rawText) {
+  _getBuiltInStudioAudioUrlRuSync(rawText, voiceGender = null) {
     const manifest = this._studioPackManifest;
     if (!manifest) return null;
     const norm = normalizeRuText(rawText);
     if (!norm) return null;
     const hash = fnv1aHex(norm);
-    const preferMale = this.voicePreset === 'deep-dmitry';
+    const preferMale = voiceGender === 'male' ? true : voiceGender === 'female' ? false : this.voicePreset === 'deep-dmitry';
     const gender = preferMale
       ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
       : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
@@ -222,9 +222,10 @@ class RussianSpeechEngine {
 
     const rate = typeof options.rate === 'number' ? options.rate : this.speechRate;
     const clampedRate = Math.max(0.72, Math.min(1.25, rate || 1.0));
+    const voiceGender = options.voiceGender || null;
 
     // 1. Synchronous Built-in Studio Neural MP3 playback (0ms, bypasses iPhone Silent switch!)
-    const syncUrl = this._getBuiltInStudioAudioUrlRuSync(clean);
+    const syncUrl = this._getBuiltInStudioAudioUrlRuSync(clean, voiceGender);
     if (syncUrl) {
       const ok = await this._playUrlOnSharedAudio(syncUrl, clampedRate);
       if (ok) {
@@ -242,7 +243,9 @@ class RussianSpeechEngine {
       const utter = new SpeechSynthesisUtterance(clean);
       utter.lang = 'ru-RU';
       utter.rate = clampedRate;
-      const preferMale = this.voicePreset === 'deep-dmitry';
+      const preferMale = voiceGender === 'male' ? true : voiceGender === 'female' ? false : this.voicePreset === 'deep-dmitry';
+      if (voiceGender === 'male') utter.pitch = 0.88;
+      else if (voiceGender === 'female') utter.pitch = 1.0;
       if (this.voices.length) {
         const picked =
           this.voices.find((v) =>

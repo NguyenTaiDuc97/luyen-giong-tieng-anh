@@ -14,6 +14,7 @@ import {
 import { RU_VOICE_PRESETS, ruSpeechEngine } from './engine/speech-ru.js';
 import { createProStudioController, renderProStudioDockHtml } from '../engine/pro-studio-ui.js';
 import { analyzeRecordingAudio, renderAcousticReportHtml } from '../engine/acoustic-dsp.js';
+import { createImmersionStudioController, renderImmersionHeroCardHtml } from '../engine/immersion-studio.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
 
@@ -192,6 +193,8 @@ function renderTodayTab() {
           )
           .join('')}
       </div>
+
+      ${renderImmersionHeroCardHtml('ru')}
 
       ${renderProStudioDockHtml('ru')}
 
@@ -629,7 +632,30 @@ function renderMain() {
   }
 }
 
+const immersionRu = createImmersionStudioController({
+  lang: 'ru',
+  speechEngine: ruSpeechEngine,
+  onReward: (xp) => {
+    try {
+      addXp(xp);
+      renderMain();
+    } catch {}
+  },
+  onToast: (title, detail) => {
+    try { showToast(title, detail); } catch {}
+  },
+  onStateChange: () => {
+    try { renderMain(); } catch {}
+  },
+});
+
 document.addEventListener('click', (e) => {
+  const immBtn = e.target?.closest?.('[data-immersion-action]');
+  if (immBtn) {
+    immersionRu.handleAction(immBtn.dataset.immersionAction);
+    return;
+  }
+
   const proBtn = e.target?.closest?.('[data-pro-action]');
   if (proBtn) {
     proStudioRu.handleAction(proBtn.dataset.proAction);
