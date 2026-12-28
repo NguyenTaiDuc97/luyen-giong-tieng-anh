@@ -49,6 +49,7 @@ jobs:
           node --check src/engine/mission-progress.js
           node --check src/engine/shadowing-topics.js
           node --check src/data/immersion-episodes.js
+          node --check src/data/daily-content-drops.js
           node --check src/engine/immersion-studio.js
           node --check src/app.js
           node --check sw.js
@@ -64,8 +65,11 @@ jobs:
           git config user.name "USpeak Daily 8AM Bot"
           git config user.email "actions@users.noreply.github.com"
           DAY_NUM=$(node -e "import('./src/data/daily-upgrades-state.js').then(m => console.log(m.AUTO_UPGRADE_STATE.publishedDay))")
-          git add src/data/daily-upgrades-state.js sw.js
-          git commit -m "Auto 8AM Evolution — Day ${DAY_NUM}/30 (Fresh Blind Listening drills & new fluency tool)"
+          DROP_NUM=$(node -e "import('./src/data/daily-content-drops.js').then(m => console.log(m.DAILY_CONTENT_STATE.contentDropDay))")
+          git add src/data/daily-upgrades-state.js src/data/daily-content-drops.js sw.js
+          git commit -m "Auto 8AM Evolution — Day ${DAY_NUM}/30 · Content Drop #${DROP_NUM} (Fresh speaking & dialogue)"
           git push origin main
           # Trigger legacy GitHub Pages rebuild immediately
           gh api --method POST "repos/${{ github.repository }}/pages/builds" || true
+          # Trigger Studio MP3 synthesis for any new lines
+          gh workflow run generate-studio-voices.yml || true

@@ -33,6 +33,9 @@ import {
   ZH_IMMERSION_EPISODES,
   RU_IMMERSION_EPISODES,
 } from '../src/data/immersion-episodes.js';
+import { PHONEME_DRILLS } from '../src/data/curriculum.js';
+import { ZH_PHONEME_DRILLS } from '../src/zh/data/curriculum-zh.js';
+import { getAllDailySpeakingSentences } from '../src/data/daily-content-drops.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -87,6 +90,10 @@ function collectEnSentences() {
     add(p.text);
     add(p.promptQuestion);
   }
+  for (const d of PHONEME_DRILLS || []) {
+    for (const ph of d.phrases || []) add(ph.text);
+  }
+  for (const s of getAllDailySpeakingSentences('en')) add(s);
   for (const s of SHADOWING_PACKS || []) add(s.text);
   for (const topic of EN_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -131,6 +138,10 @@ function collectZhSentences() {
     add(p.text);
     add(p.promptQuestion);
   }
+  for (const d of ZH_PHONEME_DRILLS || []) {
+    for (const ph of d.phrases || []) add(ph.hanzi);
+  }
+  for (const s of getAllDailySpeakingSentences('zh')) add(s);
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
   for (const topic of ZH_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);

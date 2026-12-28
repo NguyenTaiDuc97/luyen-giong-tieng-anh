@@ -107,6 +107,11 @@ import {
   markPhonemePassed,
   markScenarioPassed,
 } from './engine/mission-progress.js';
+import { getTodaySpeakingDrill } from './data/daily-content-drops.js';
+
+function getActiveEnPhonemeDrills() {
+  return [getTodaySpeakingDrill('en'), ...PHONEME_DRILLS];
+}
 
 let autoAdvanceTimer = null;
 function clearAutoAdvanceTimer() {
@@ -257,8 +262,8 @@ const ui = {
   meetingRpInterim: '',
   meetingRpFeedback: null,
   // Pronunciation Studio state (always lands on next unpassed sentence!)
-  activeDrillId: getNextUnpassedPhoneme('en', PHONEME_DRILLS)?.drill?.id || PHONEME_DRILLS[0].id,
-  activePhraseIdx: getNextUnpassedPhoneme('en', PHONEME_DRILLS)?.phraseIdx || 0,
+  activeDrillId: getNextUnpassedPhoneme('en', getActiveEnPhonemeDrills())?.drill?.id || getActiveEnPhonemeDrills()[0].id,
+  activePhraseIdx: getNextUnpassedPhoneme('en', getActiveEnPhonemeDrills())?.phraseIdx || 0,
   customSentence: '',
   studioScore: null,
   studioRecordingUrl: null,
@@ -1452,7 +1457,8 @@ function renderRoadmapView() {
 
 // ==================== VIEW 2: PRONUNCIATION STUDIO (ELSA MODE) ====================
 function renderPronunciationView() {
-  const drill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+  const drills = getActiveEnPhonemeDrills();
+  const drill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
   const isCustom = ui.activeDrillId === 'custom';
   const phraseObj = isCustom
     ? {
@@ -1466,13 +1472,13 @@ function renderPronunciationView() {
   return `
     <div class="page-header compact-header">
       <div>
-        <span class="eyebrow">Phòng luyện phát âm Mỹ · ${PHONEME_DRILLS.length} nhóm âm</span>
+        <span class="eyebrow">Phòng luyện phát âm Mỹ · ${drills.length} nhóm âm</span>
         <h1>Chấm điểm từng âm chuẩn Mỹ</h1>
       </div>
     </div>
 
     <div class="drill-tabs h-scroll-strip" id="studio-drill-tabs" role="tablist">
-      ${PHONEME_DRILLS.map(
+      ${drills.map(
         (d) => `
         <button type="button" class="drill-pill ${ui.activeDrillId === d.id ? 'active' : ''}" data-select-drill="${d.id}">
           <span class="drill-symbol">${esc(d.symbol)}</span>
@@ -5493,8 +5499,9 @@ function openElsaRoute(route) {
   }
   ui.elsa.activeTool = null;
   if (route.tab === 'pronunciation') {
-    if (typeof route.drillIdx === 'number' && PHONEME_DRILLS[route.drillIdx]) {
-      ui.activeDrillId = PHONEME_DRILLS[route.drillIdx].id;
+    const drills = getActiveEnPhonemeDrills();
+    if (typeof route.drillIdx === 'number' && drills[route.drillIdx]) {
+      ui.activeDrillId = drills[route.drillIdx].id;
       ui.activePhraseIdx = typeof route.phraseIdx === 'number' ? route.phraseIdx : 0;
       ui.studioScore = null;
       ui.studioRecordingUrl = null;
@@ -5537,7 +5544,7 @@ function renderMain() {
       activeTool: null,
       elsaUi: ui.elsa,
       missionTargets: {
-        phoneme: getNextUnpassedPhoneme('en', PHONEME_DRILLS),
+        phoneme: getNextUnpassedPhoneme('en', getActiveEnPhonemeDrills()),
         roleplay: getNextUnpassedScenario('en', CONVERSATION_SCENARIOS),
         grammar: getNextUnpassedGrammar('en', GRAMMAR_TUTOR_LESSONS),
       },
@@ -6606,7 +6613,8 @@ function bindViewSpecificHandlers() {
 
   // Gói 2: Pronunciation Studio + AI Real-Audio Phoneme Analyzer + A/B Waveform
   const getStudioTargetText = () => {
-    const drill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+    const drills = getActiveEnPhonemeDrills();
+    const drill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
     return ui.activeDrillId === 'custom'
       ? ui.customSentence || 'Hello, I am practicing my American English pronunciation today.'
       : drill.phrases[ui.activePhraseIdx % drill.phrases.length].text;
@@ -6631,10 +6639,11 @@ function bindViewSpecificHandlers() {
     storage.recordSkillScore('pronunciation', res.overall);
     storage.completeDailyMission('phoneme', 5, 30);
 
-    const activeDrill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+    const drills = getActiveEnPhonemeDrills();
+    const activeDrill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
     if (res.overall >= 75 && ui.activeDrillId !== 'custom' && activeDrill) {
       const { roundCount } = markPhonemePassed('en', activeDrill.id, ui.activePhraseIdx);
-      const nextP = getNextUnpassedPhoneme('en', PHONEME_DRILLS, {
+      const nextP = getNextUnpassedPhoneme('en', drills, {
         afterDrillId: activeDrill.id,
         afterPhraseIdx: ui.activePhraseIdx,
       });
@@ -6684,8 +6693,9 @@ function bindViewSpecificHandlers() {
 
   document.getElementById('studio-next-unpassed-btn')?.addEventListener('click', () => {
     clearAutoAdvanceTimer();
-    const curDrill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
-    const nextP = getNextUnpassedPhoneme('en', PHONEME_DRILLS, {
+    const drills = getActiveEnPhonemeDrills();
+    const curDrill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
+    const nextP = getNextUnpassedPhoneme('en', drills, {
       afterDrillId: curDrill.id,
       afterPhraseIdx: ui.activePhraseIdx,
     });
@@ -8132,7 +8142,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (act === 'open-mission-phoneme') {
-      const nextP = getNextUnpassedPhoneme('en', PHONEME_DRILLS);
+      const nextP = getNextUnpassedPhoneme('en', getActiveEnPhonemeDrills());
       openElsaRoute({
         tab: 'pronunciation',
         drillIdx: nextP ? nextP.drillIdx : 0,

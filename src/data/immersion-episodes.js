@@ -6,6 +6,11 @@
 //   4. Final Shadowing Lock-In (3-2-1 countdown + Karaoke + Live Voice Orb)
 // Zero external dependencies — safe in both Browser and Node.js.
 import { getVnDateKey, getVnDayNumber } from '../engine/daily-rotation.js';
+import {
+  EXTRA_EN_EPISODES,
+  EXTRA_ZH_EPISODES,
+  EXTRA_RU_EPISODES,
+} from './daily-content-drops.js';
 
 const STORAGE_KEYS = {
   en: 'uspeak_immersion_ep_v1',
@@ -598,6 +603,7 @@ export const EN_IMMERSION_EPISODES = [
       focus: 'Nối "try-it", "fresh-air" · Nhấn "FIVE days" và "comPLETEly"',
     },
   },
+  ...EXTRA_EN_EPISODES,
 ];
 
 // ==================== 2. CHINESE IMMERSION EPISODES (6 EPISODES FOR VI) ====================
@@ -1028,6 +1034,7 @@ export const ZH_IMMERSION_EPISODES = [
       focus: 'Ngắt nhịp cân xứng 2 vế · Rõ âm ü ở 效率 (xiàolǜ)',
     },
   },
+  ...EXTRA_ZH_EPISODES,
 ];
 
 // ==================== 3. RUSSIAN IMMERSION EPISODES (5 EPISODES) ====================
@@ -1387,6 +1394,7 @@ export const RU_IMMERSION_EPISODES = [
       focus: 'Lên giọng hứng khởi · Chữ "л" mềm nhẹ trong солнечной',
     },
   },
+  ...EXTRA_RU_EPISODES,
 ];
 
 // ==================== 4. INFINITE EPISODE THEME SEEDS ====================

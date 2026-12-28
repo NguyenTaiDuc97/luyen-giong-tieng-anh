@@ -58,6 +58,7 @@ import {
   markShadowSentencePracticed,
   selectShadowingTopic,
 } from '../engine/shadowing-topics.js';
+import { getTodaySpeakingDrill } from '../data/daily-content-drops.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -384,9 +385,10 @@ function getActiveAllVocab() {
   return isHsk3() ? HSK3_ALL_VOCAB : ZH_ALL_VOCAB;
 }
 function getActivePhonemeDrills() {
+  const daily = getTodaySpeakingDrill('zh');
   const adv = getAdvancedPack();
-  if (adv) return adv.phonemeDrills;
-  return isHsk3() ? HSK3_PHONEME_DRILLS : ZH_PHONEME_DRILLS;
+  if (adv) return [daily, ...adv.phonemeDrills];
+  return [daily, ...(isHsk3() ? HSK3_PHONEME_DRILLS : ZH_PHONEME_DRILLS)];
 }
 function getActiveLiveClasses() {
   const adv = getAdvancedPack();
