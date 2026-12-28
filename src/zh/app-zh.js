@@ -22,6 +22,7 @@ import {
   ZH_NATIVE_FILLERS,
   getTodayNativeTopic,
 } from './data/daily-native-zh.js';
+import { ROLE_META, getSentenceStructureBreakdown } from './data/sentence-structure-zh.js';
 import { zhSpeechEngine, ZH_VOICE_PRESETS } from './engine/speech-zh.js';
 import { scoreMandarinSpeech } from './engine/scorer-zh.js';
 import { zhStorage } from './engine/storage-zh.js';
@@ -3386,6 +3387,87 @@ function closeLessonModal() {
   document.getElementById('lesson-modal')?.classList.add('hidden');
 }
 
+function renderSentenceStructureCard(dayObj) {
+  const struct = getSentenceStructureBreakdown(dayObj);
+  if (!struct || !Array.isArray(struct.parts) || !struct.parts.length) return '';
+
+  const chipsHtml = struct.parts
+    .map((p, idx) => {
+      const [hanzi, , , , , roleKey] = p;
+      const meta = ROLE_META[roleKey] || ROLE_META.p;
+      return `
+        <button
+          type="button"
+          class="zh-struct-chip"
+          style="--chip-bg:${meta.bg}; --chip-border:${meta.border}; --chip-text:${meta.text};"
+          data-speak-normal="${esc(hanzi)}"
+          title="Bấm để nghe phát âm cụm ${esc(hanzi)}"
+        >
+          <span class="zh-struct-chip-idx">${idx + 1}</span>
+          <span>${esc(hanzi)}</span>
+        </button>
+      `;
+    })
+    .join('');
+
+  const rowsHtml = struct.parts
+    .map((p, idx) => {
+      const [hanzi, pinyin, roleLabel, meaning, why, roleKey] = p;
+      const meta = ROLE_META[roleKey] || ROLE_META.p;
+      return `
+        <div
+          class="zh-struct-row"
+          style="--chip-bg:${meta.bg}; --chip-border:${meta.border}; --chip-text:${meta.text};"
+        >
+          <div class="zh-struct-row-top">
+            <div class="zh-struct-word-grp">
+              <span class="zh-struct-idx">#${idx + 1}</span>
+              <span class="zh-struct-hanzi">${esc(hanzi)}</span>
+              ${pinyin ? `<span class="zh-struct-py">${esc(pinyin)}</span>` : ''}
+              ${meaning ? `<span class="zh-struct-mean">— ${esc(meaning)}</span>` : ''}
+            </div>
+            <div class="zh-struct-actions">
+              <span class="zh-struct-role">${esc(roleLabel)}</span>
+              <button
+                type="button"
+                class="zh-struct-say-btn"
+                data-speak-normal="${esc(hanzi)}"
+                aria-label="Nghe cụm ${esc(hanzi)}"
+              >🔊</button>
+            </div>
+          </div>
+          <p class="zh-struct-why">${esc(why)}</p>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <details class="zh-struct-card" id="modal-struct-card" open>
+      <summary class="zh-struct-summary">
+        <span>🧩 Phân tích cấu trúc &amp; vị trí từng chữ</span>
+        <span class="zh-struct-meta">${struct.parts.length} cụm · ▾</span>
+      </summary>
+      <div class="zh-struct-body">
+        <div class="zh-struct-formula">
+          <strong>Công thức:</strong> ${esc(struct.formula)}
+        </div>
+        <div class="zh-struct-map" aria-label="Sơ đồ thứ tự từng cụm trong câu">
+          ${chipsHtml}
+        </div>
+        <div class="zh-struct-list">
+          ${rowsHtml}
+        </div>
+        ${
+          struct.tip
+            ? `<div class="zh-struct-tip"><strong>💡 Mẹo nhớ cho Vi:</strong> ${esc(struct.tip)}</div>`
+            : ''
+        }
+      </div>
+    </details>
+  `;
+}
+
 function renderLessonModal() {
   const dayObj = getActiveRoadmapDays().find((d) => d.day === ui.modalDayNum);
   if (!dayObj) return;
@@ -3438,15 +3520,18 @@ function renderLessonModal() {
         <div class="hanzi-chip-lg" style="font-size:24px;">"${esc(dayObj.drillPhrase)}"</div>
         <div class="zh-pinyin" style="font-size:15px;">${esc(dayObj.drillPinyin)}</div>
         <p style="font-size:14px; color:var(--ink-secondary);">${esc(dayObj.drillVi)}</p>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
           <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(dayObj.drillPhrase)}">🔊 Nghe mẫu</button>
           <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(dayObj.drillPhrase)}">🐢 Nghe chậm</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="modal-jump-struct-btn">🧩 Cấu trúc câu</button>
         </div>
 
         <button type="button" class="mic-btn-main ${ui.modalListening ? 'listening' : ''}" id="modal-mic-btn">
           ${ui.modalListening ? STOP_SVG : MIC_SVG}
         </button>
         <p class="mic-hint">${ui.modalListening ? (ui.modalInterim ? `Đang nghe: "${esc(ui.modalInterim)}"` : 'Chị đọc câu trên vào Micro nhé!') : 'Bấm Micro đọc lại câu trọng tâm của ngày hôm nay'}</p>
+
+        ${renderSentenceStructureCard(dayObj)}
 
         <div class="custom-practice-row" style="width:100%; max-width:460px;">
           <input type="text" id="modal-text-input" class="text-input zh-hanzi" placeholder="Hoặc gõ câu chữ Hán / Pinyin..." value="${esc(ui.modalInterim)}" />
@@ -3480,7 +3565,19 @@ function renderLessonModal() {
   document.getElementById('modal-next-btn')?.addEventListener('click', () => {
     ui.modalStep = 1;
     renderLessonModal();
+    const modalBody = document.getElementById('lesson-modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
+    const modalDialog = modalBody?.closest('.modal-card, .modal-sheet, .modal-dialog');
+    if (modalDialog) modalDialog.scrollTop = 0;
     setTimeout(() => zhSpeechEngine.speak(dayObj.drillPhrase), 200);
+  });
+
+  document.getElementById('modal-jump-struct-btn')?.addEventListener('click', () => {
+    const card = document.getElementById('modal-struct-card');
+    if (card) {
+      card.open = true;
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   });
 
   document.getElementById('modal-mic-btn')?.addEventListener('click', () => {

@@ -306,3 +306,235 @@ body.theme-zh {
 .theme-zh .whiteboard-card .zh-mistake-reason {
   color: rgba(255, 255, 255, 0.9);
 }
+
+/* ==================== PHÂN TÍCH CẤU TRÚC CÂU & VỊ TRÍ TỪNG CHỮ (MODAL BÀI HỌC) ==================== */
+.theme-zh .zh-struct-card {
+  width: 100%;
+  text-align: left;
+  border-radius: 14px;
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  background: linear-gradient(155deg, rgba(20, 29, 64, 0.92) 0%, rgba(11, 18, 40, 0.96) 100%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.26);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.theme-zh .zh-struct-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.08);
+  border-bottom: 1px solid transparent;
+  user-select: none;
+}
+
+.theme-zh .zh-struct-summary::-webkit-details-marker {
+  display: none;
+}
+
+.theme-zh .zh-struct-card[open] .zh-struct-summary {
+  border-bottom-color: rgba(148, 163, 184, 0.16);
+}
+
+.theme-zh .zh-struct-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.theme-zh .zh-struct-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.theme-zh .zh-struct-formula {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #e0e7ff;
+}
+
+.theme-zh .zh-struct-formula strong {
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.theme-zh .zh-struct-map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.theme-zh .zh-struct-chip {
+  appearance: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--chip-border, rgba(148, 163, 184, 0.32));
+  background: var(--chip-bg, rgba(255, 255, 255, 0.06));
+  color: #f8fafc;
+  font-family: var(--font-zh);
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.theme-zh .zh-struct-chip:active {
+  transform: scale(0.96);
+  filter: brightness(1.15);
+}
+
+.theme-zh .zh-struct-chip-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  font-family: var(--font-body);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--chip-text, #e2e8f0);
+}
+
+.theme-zh .zh-struct-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.theme-zh .zh-struct-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-left: 3px solid var(--chip-border, #38bdf8);
+}
+
+.theme-zh .zh-struct-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.theme-zh .zh-struct-word-grp {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.theme-zh .zh-struct-idx {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--chip-text, #7dd3fc);
+}
+
+.theme-zh .zh-struct-hanzi {
+  font-family: var(--font-zh);
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.theme-zh .zh-struct-py {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+.theme-zh .zh-struct-mean {
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.theme-zh .zh-struct-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme-zh .zh-struct-role {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--chip-border, rgba(148, 163, 184, 0.35));
+  background: var(--chip-bg, rgba(148, 163, 184, 0.15));
+  color: var(--chip-text, #e2e8f0);
+  white-space: nowrap;
+}
+
+.theme-zh .zh-struct-say-btn {
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.theme-zh .zh-struct-say-btn:active {
+  transform: scale(0.94);
+}
+
+.theme-zh .zh-struct-why {
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: #dbeafe;
+  margin: 0;
+}
+
+.theme-zh .zh-struct-tip {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #fef3c7;
+}
+
+.theme-zh .zh-struct-tip strong {
+  color: #fde68a;
+}
+
+@media (max-width: 480px) {
+  .theme-zh .zh-struct-summary {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .theme-zh .zh-struct-body {
+    padding: 10px 12px 12px;
+  }
+}
+
