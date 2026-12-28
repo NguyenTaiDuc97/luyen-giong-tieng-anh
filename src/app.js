@@ -96,6 +96,7 @@ import {
   selectShadowingTopic,
 } from './engine/shadowing-topics.js';
 import { createImmersionStudioController } from './engine/immersion-studio.js';
+import { pickDailyIndex } from './engine/daily-rotation.js';
 
 const proStudioEn = createProStudioController({
   lang: 'en',
@@ -164,7 +165,7 @@ const ui = {
     customRpTopic: '',
     customRpPartner: 'US Business Partner',
     // Speech Analyzer state
-    saPromptIdx: 0,
+    saPromptIdx: pickDailyIndex(SPEECH_ANALYZER_PROMPTS.length, { lang: 'en', salt: 1 }),
     saListening: false,
     saStartTs: 0,
     saElapsedSec: 0,
@@ -177,7 +178,7 @@ const ui = {
     dictListening: false,
     dictScore: null,
     // Short Videos state
-    videoIdx: 0,
+    videoIdx: pickDailyIndex(SHORT_VIDEO_CLIPS.length, { lang: 'en', salt: 2 }),
     videoListening: false,
     videoScore: null,
     // Shadowing state
@@ -196,11 +197,11 @@ const ui = {
     mtgInterim: '',
     mtgReport: null,
     // Grammar Tutor state
-    grammarIdx: 0,
+    grammarIdx: pickDailyIndex(GRAMMAR_TUTOR_LESSONS.length, { lang: 'en', salt: 3 }),
     grammarListening: false,
     grammarScore: null,
     // Study Set runner state
-    activeStudySetId: 'set-ev-exec',
+    activeStudySetId: STUDY_SETS[pickDailyIndex(STUDY_SETS.length, { lang: 'en', salt: 4 })]?.id || 'set-ev-exec',
     studySetPhraseIdx: 0,
     studySetListening: false,
     studySetScore: null,
@@ -238,7 +239,7 @@ const ui = {
   meetingRpInterim: '',
   meetingRpFeedback: null,
   // Pronunciation Studio state
-  activeDrillId: PHONEME_DRILLS[0].id,
+  activeDrillId: PHONEME_DRILLS[pickDailyIndex(PHONEME_DRILLS.length, { lang: 'en', salt: 5 })]?.id || PHONEME_DRILLS[0].id,
   activePhraseIdx: 0,
   customSentence: '',
   studioScore: null,
@@ -8041,7 +8042,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (act === 'open-mission-phoneme') {
-      openElsaRoute({ tab: 'pronunciation', drillIdx: 2 });
+      openElsaRoute({ tab: 'pronunciation', drillIdx: pickDailyIndex(PHONEME_DRILLS.length, { lang: 'en', salt: 5 }) });
       return;
     }
     if (act === 'open-mission-roleplay') {
@@ -8049,7 +8050,7 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (act === 'open-mission-grammar') {
-      openElsaRoute({ tool: 'grammar-tutor', idx: 0 });
+      openElsaRoute({ tool: 'grammar-tutor', idx: pickDailyIndex(GRAMMAR_TUTOR_LESSONS.length, { lang: 'en', salt: 3 }) });
       return;
     }
     if (act === 'open-live-class') {

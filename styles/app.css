@@ -8546,5 +8546,36 @@ body.is-studio-recording .elsa-live-transcript:not(.hidden)::after {
   }
 }
 
+/* ==================== DAILY ROTATION v53 SHUFFLE PILLS ==================== */
+.im-hero-top-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.im-shuffle-pill,
+.pro-shuffle-btn {
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  background: rgba(14, 165, 233, 0.16);
+  color: #BAE6FD;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.im-shuffle-pill:hover,
+.pro-shuffle-btn:hover {
+  background: rgba(14, 165, 233, 0.28);
+}
+.im-shuffle-pill:active,
+.pro-shuffle-btn:active {
+  transform: scale(0.95);
+}
+
+
 
 

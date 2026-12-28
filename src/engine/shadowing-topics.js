@@ -1,6 +1,7 @@
 // USpeak & HuaSpeak — Continuous Infinite Shadowing Topics Engine (EN & ZH)
 // Keeps topics changing continuously: finishing a topic automatically unlocks the next topic
 // or generates a brand-new 6-sentence topic (via Cloud AI if configured, or instant rich offline pool).
+import { getVnDateKey, getVnDayNumber } from './daily-rotation.js';
 
 const STORAGE_KEYS = {
   en: 'uspeak_shadow_topics_state_v1',
@@ -832,29 +833,56 @@ function defaultState(lang) {
     practicedSentenceIds: [],
     customTopics: [],
     infiniteSeed: 0,
+    lastAutoDateKey: '',
   };
 }
 
-export function getShadowingState(lang = 'en') {
+export function getShadowingState(lang = 'en', nowMs = Date.now()) {
   const key = STORAGE_KEYS[lang] || STORAGE_KEYS.en;
+  const lib = getLibrary(lang);
   const fallback = defaultState(lang);
+  let st = { ...fallback };
   try {
-    if (typeof localStorage === 'undefined') return fallback;
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    const lib = getLibrary(lang);
-    return {
-      activeTopicId: parsed.activeTopicId || fallback.activeTopicId,
-      unlockedCount: Math.max(3, Math.min(lib.length, Number(parsed.unlockedCount) || 3)),
-      completedTopicIds: Array.isArray(parsed.completedTopicIds) ? parsed.completedTopicIds : [],
-      practicedSentenceIds: Array.isArray(parsed.practicedSentenceIds) ? parsed.practicedSentenceIds : [],
-      customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
-      infiniteSeed: Number(parsed.infiniteSeed) || 0,
-    };
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        st = {
+          activeTopicId: parsed.activeTopicId || fallback.activeTopicId,
+          unlockedCount: Math.max(3, Math.min(lib.length, Number(parsed.unlockedCount) || 3)),
+          completedTopicIds: Array.isArray(parsed.completedTopicIds) ? parsed.completedTopicIds : [],
+          practicedSentenceIds: Array.isArray(parsed.practicedSentenceIds) ? parsed.practicedSentenceIds : [],
+          customTopics: Array.isArray(parsed.customTopics) ? parsed.customTopics : [],
+          infiniteSeed: Number(parsed.infiniteSeed) || 0,
+          lastAutoDateKey: typeof parsed.lastAutoDateKey === 'string' ? parsed.lastAutoDateKey : '',
+        };
+      }
+    }
   } catch {
-    return fallback;
+    st = { ...fallback };
   }
+
+  // Auto-rotate active Shadowing topic each new Vietnam calendar day (UTC+7)
+  const todayKey = getVnDateKey(nowMs);
+  if (st.lastAutoDateKey !== todayKey && lib.length > 0) {
+    const dayNum = getVnDayNumber(nowMs);
+    const langSalt = lang === 'zh' ? 3 : 1;
+    const uncompleted = lib.filter((t) => !st.completedTopicIds.includes(t.id));
+    let candidates = uncompleted.length ? uncompleted : lib;
+    if (candidates.length > 1) {
+      const filtered = candidates.filter((t) => t.id !== st.activeTopicId);
+      if (filtered.length) candidates = filtered;
+    }
+    const picked = candidates[(((dayNum + langSalt) % candidates.length) + candidates.length) % candidates.length] || lib[0];
+    const pickedIdx = lib.findIndex((t) => t.id === picked.id);
+    if (pickedIdx >= 0) {
+      st.unlockedCount = Math.max(st.unlockedCount, pickedIdx + 1);
+    }
+    st.activeTopicId = picked.id;
+    st.lastAutoDateKey = todayKey;
+    saveShadowingState(lang, st);
+  }
+  return st;
 }
 
 function saveShadowingState(lang, st) {
@@ -873,8 +901,8 @@ export function getVisibleShadowingTopics(lang = 'en', existingState = null) {
   return [...lib.slice(0, st.unlockedCount), ...st.customTopics];
 }
 
-export function getActiveShadowingTopic(lang = 'en', preferredTopicId = null) {
-  const st = getShadowingState(lang);
+export function getActiveShadowingTopic(lang = 'en', preferredTopicId = null, nowMs = Date.now()) {
+  const st = getShadowingState(lang, nowMs);
   const lib = getLibrary(lang);
   const visibleTopics = getVisibleShadowingTopics(lang, st);
   const targetId = preferredTopicId || st.activeTopicId;
@@ -890,10 +918,29 @@ export function getActiveShadowingTopic(lang = 'en', preferredTopicId = null) {
   };
 }
 
-export function selectShadowingTopic(lang = 'en', topicId) {
-  const st = getShadowingState(lang);
+export function selectShadowingTopic(lang = 'en', topicId, nowMs = Date.now()) {
+  const st = getShadowingState(lang, nowMs);
   st.activeTopicId = topicId;
+  st.lastAutoDateKey = getVnDateKey(nowMs);
   return saveShadowingState(lang, st);
+}
+
+export function shuffleShadowingTopic(lang = 'en', currentTopicId = null, nowMs = Date.now()) {
+  const st = getShadowingState(lang, nowMs);
+  const lib = getLibrary(lang);
+  const pool = [...lib, ...(st.customTopics || [])];
+  if (!pool.length) return { topic: lib[0], state: st };
+  const refId = currentTopicId || st.activeTopicId;
+  const curIdx = pool.findIndex((t) => t.id === refId);
+  const nextTopic = pool[(curIdx + 1) % pool.length] || pool[0];
+  const libIdx = lib.findIndex((t) => t.id === nextTopic.id);
+  if (libIdx >= 0) {
+    st.unlockedCount = Math.max(st.unlockedCount, libIdx + 1);
+  }
+  st.activeTopicId = nextTopic.id;
+  st.lastAutoDateKey = getVnDateKey(nowMs);
+  saveShadowingState(lang, st);
+  return { topic: nextTopic, state: st };
 }
 
 export function markShadowSentencePracticed(lang = 'en', sentenceId, topicId) {

@@ -19,6 +19,7 @@ import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrad
 import { renderProStudioDockHtml } from './pro-studio-ui.js';
 import { getActiveShadowingTopic } from './shadowing-topics.js';
 import { renderImmersionHeroCardHtml, renderKaraokeSpansHtml } from './immersion-studio.js';
+import { getVnShortDateLabel, pickDailyIndex } from './daily-rotation.js';
 
 const STUDIO_MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
 const STUDIO_STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="3"/></svg>`;
@@ -128,18 +129,26 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
       <!-- Daily Missions Card -->
       <div class="elsa-card elsa-missions-card">
         <div class="elsa-card-head">
-          <h2 class="elsa-section-heading">✨ Nhiệm vụ hôm nay</h2>
+          <h2 class="elsa-section-heading">✨ Nhiệm vụ hôm nay · ${getVnShortDateLabel()}</h2>
           <span class="elsa-mission-counter">${completedMissions.length}/${DAILY_MISSIONS.length} xong</span>
         </div>
         <div class="elsa-mission-list">
           ${DAILY_MISSIONS.map((m) => {
             const done = completedMissions.includes(m.id);
+            let sub = m.subtitle;
+            if (m.id === 'grammar' && GRAMMAR_TUTOR_LESSONS.length) {
+              const gToday = GRAMMAR_TUTOR_LESSONS[pickDailyIndex(GRAMMAR_TUTOR_LESSONS.length, { lang: 'en', salt: 3 })];
+              if (gToday?.title) sub = `Hôm nay: ${gToday.title}`;
+            } else if (m.id === 'roleplay' && FEATURED_COURSES.length) {
+              const cToday = FEATURED_COURSES[pickDailyIndex(FEATURED_COURSES.length, { lang: 'en', salt: 6 })];
+              if (cToday?.title) sub = `Gợi ý hôm nay: ${cToday.title}`;
+            }
             return `
               <button type="button" class="elsa-mission-row ${done ? 'done' : ''}" data-elsa-action="${m.action}">
                 <span class="elsa-mission-ic">${m.icon}</span>
                 <div class="elsa-mission-copy">
                   <strong>${esc(m.title)}</strong>
-                  <span>${esc(m.subtitle)} · +${m.rewardGems} 💎</span>
+                  <span>${esc(sub)} · +${m.rewardGems} 💎</span>
                 </div>
                 <span class="elsa-mission-pill ${done ? 'done' : ''}">${done ? '✓ 1/1' : '0/1 ›'}</span>
               </button>

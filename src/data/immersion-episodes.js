@@ -5,6 +5,7 @@
 //   3. Roleplay Response (Coach A speaks -> User replies as B)
 //   4. Final Shadowing Lock-In (3-2-1 countdown + Karaoke + Live Voice Orb)
 // Zero external dependencies — safe in both Browser and Node.js.
+import { getVnDateKey, getVnDayNumber } from '../engine/daily-rotation.js';
 
 const STORAGE_KEYS = {
   en: 'uspeak_immersion_ep_v1',
@@ -1428,31 +1429,59 @@ function getDefaultState(lang = 'en') {
     customEpisodes: [],
     infiniteSeed: 0,
     focusMode: false,
+    lastAutoDateKey: '',
   };
 }
 
-export function getImmersionState(lang = 'en') {
+export function getImmersionState(lang = 'en', nowMs = Date.now()) {
   const key = STORAGE_KEYS[lang] || STORAGE_KEYS.en;
+  const lib = getLibrary(lang);
   const fallback = getDefaultState(lang);
+  let st = { ...fallback };
   try {
-    if (typeof localStorage === 'undefined') return fallback;
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      ...fallback,
-      ...parsed,
-      unlockedCount: Math.max(1, Math.min(getLibrary(lang).length, Number(parsed.unlockedCount) || fallback.unlockedCount)),
-      completedEpisodeIds: Array.isArray(parsed.completedEpisodeIds) ? parsed.completedEpisodeIds : [],
-      customEpisodes: Array.isArray(parsed.customEpisodes) ? parsed.customEpisodes : [],
-      comboStreak: Math.max(0, Number(parsed.comboStreak) || 0),
-      bestCombo: Math.max(0, Number(parsed.bestCombo) || 0),
-      infiniteSeed: Math.max(0, Number(parsed.infiniteSeed) || 0),
-      focusMode: Boolean(parsed.focusMode),
-    };
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        st = {
+          ...fallback,
+          ...parsed,
+          unlockedCount: Math.max(1, Math.min(lib.length, Number(parsed.unlockedCount) || fallback.unlockedCount)),
+          completedEpisodeIds: Array.isArray(parsed.completedEpisodeIds) ? parsed.completedEpisodeIds : [],
+          customEpisodes: Array.isArray(parsed.customEpisodes) ? parsed.customEpisodes : [],
+          comboStreak: Math.max(0, Number(parsed.comboStreak) || 0),
+          bestCombo: Math.max(0, Number(parsed.bestCombo) || 0),
+          infiniteSeed: Math.max(0, Number(parsed.infiniteSeed) || 0),
+          focusMode: Boolean(parsed.focusMode),
+          lastAutoDateKey: typeof parsed.lastAutoDateKey === 'string' ? parsed.lastAutoDateKey : '',
+        };
+      }
+    }
   } catch {
-    return fallback;
+    st = { ...fallback };
   }
+
+  // Automatically pick a fresh episode on each new Vietnam calendar day (UTC+7)
+  const todayKey = getVnDateKey(nowMs);
+  if (st.lastAutoDateKey !== todayKey && lib.length > 0) {
+    const dayNum = getVnDayNumber(nowMs);
+    const langSalt = lang === 'zh' ? 2 : lang === 'ru' ? 4 : 0;
+    const uncompleted = lib.filter((ep) => !st.completedEpisodeIds.includes(ep.id));
+    let candidates = uncompleted.length ? uncompleted : lib;
+    if (candidates.length > 1) {
+      const filtered = candidates.filter((ep) => ep.id !== st.activeEpisodeId);
+      if (filtered.length) candidates = filtered;
+    }
+    const picked = candidates[(((dayNum + langSalt) % candidates.length) + candidates.length) % candidates.length] || lib[0];
+    const pickedLibIdx = lib.findIndex((ep) => ep.id === picked.id);
+    if (pickedLibIdx >= 0) {
+      st.unlockedCount = Math.max(st.unlockedCount, pickedLibIdx + 1);
+    }
+    st.activeEpisodeId = picked.id;
+    st.lastAutoDateKey = todayKey;
+    saveImmersionState(lang, st);
+  }
+  return st;
 }
 
 function saveImmersionState(lang, st) {
@@ -1470,8 +1499,8 @@ export function getVisibleEpisodes(lang = 'en', st = null) {
   return [...unlocked, ...(state.customEpisodes || [])];
 }
 
-export function getActiveEpisode(lang = 'en', overrideId = null) {
-  const state = getImmersionState(lang);
+export function getActiveEpisode(lang = 'en', overrideId = null, nowMs = Date.now()) {
+  const state = getImmersionState(lang, nowMs);
   const visibleEpisodes = getVisibleEpisodes(lang, state);
   const targetId = overrideId || state.activeEpisodeId;
   const episode = visibleEpisodes.find((ep) => ep.id === targetId) || visibleEpisodes[0] || getLibrary(lang)[0];
@@ -1483,11 +1512,30 @@ export function getActiveEpisode(lang = 'en', overrideId = null) {
   };
 }
 
-export function selectEpisode(lang = 'en', episodeId) {
-  const st = getImmersionState(lang);
+export function selectEpisode(lang = 'en', episodeId, nowMs = Date.now()) {
+  const st = getImmersionState(lang, nowMs);
   st.activeEpisodeId = episodeId;
+  st.lastAutoDateKey = getVnDateKey(nowMs);
   saveImmersionState(lang, st);
   return st;
+}
+
+export function shuffleTodayEpisode(lang = 'en', currentId = null, nowMs = Date.now()) {
+  const st = getImmersionState(lang, nowMs);
+  const lib = getLibrary(lang);
+  const pool = [...lib, ...(st.customEpisodes || [])];
+  if (!pool.length) return { episode: lib[0], state: st };
+  const refId = currentId || st.activeEpisodeId;
+  const curIdx = pool.findIndex((ep) => ep.id === refId);
+  const nextEp = pool[(curIdx + 1) % pool.length] || pool[0];
+  const libIdx = lib.findIndex((ep) => ep.id === nextEp.id);
+  if (libIdx >= 0) {
+    st.unlockedCount = Math.max(st.unlockedCount, libIdx + 1);
+  }
+  st.activeEpisodeId = nextEp.id;
+  st.lastAutoDateKey = getVnDateKey(nowMs);
+  saveImmersionState(lang, st);
+  return { episode: nextEp, state: st };
 }
 
 export function setFocusMode(lang = 'en', enabled) {

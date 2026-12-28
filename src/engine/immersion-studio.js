@@ -22,7 +22,9 @@ import {
   recordComboHit,
   selectEpisode,
   setFocusMode,
+  shuffleTodayEpisode,
 } from '../data/immersion-episodes.js';
+import { getVnShortDateLabel } from './daily-rotation.js';
 
 const AMBIENCE_OPTIONS = [
   { id: 'quiet', icon: '🔇', label: 'Phòng thu' },
@@ -141,8 +143,11 @@ export function renderImmersionHeroCardHtml(lang = 'en') {
   return `
     <div class="im-hero-card accent-${esc(episode.accent || 'aurora')}" data-immersion-lang="${esc(lang)}">
       <div class="im-hero-top">
-        <span class="im-hero-kicker">🎬 TẬP HÔM NAY · 2 GIỌNG</span>
-        <span class="im-combo-pill ${combo >= 2 ? 'hot' : ''}">${comboBadge}</span>
+        <span class="im-hero-kicker">🎬 HÔM NAY ${getVnShortDateLabel()} · 2 GIỌNG</span>
+        <div class="im-hero-top-right">
+          <button type="button" class="im-shuffle-pill" data-immersion-action="shuffle-episode" title="Đổi ngay chủ đề mới hôm nay">🔀 Đổi</button>
+          <span class="im-combo-pill ${combo >= 2 ? 'hot' : ''}">${comboBadge}</span>
+        </div>
       </div>
 
       <div class="im-hero-main">
@@ -1045,6 +1050,14 @@ export function createImmersionStudioController({
   }
 
   function handleAction(action) {
+    if (action === 'shuffle-episode') {
+      playSoftTap();
+      const { episode } = getActiveEpisode(lang);
+      const res = shuffleTodayEpisode(lang, episode?.id);
+      try { onToast?.('🔀 Đã đổi chủ đề hôm nay!', `${res.episode.icon} ${res.episode.title}`); } catch {}
+      try { onStateChange?.(); } catch {}
+      return;
+    }
     if (action === 'open-podcast') openModal({ startStage: 'podcast', showCustom: false });
     else if (action === 'open-custom') openModal({ startStage: 'podcast', showCustom: true });
     else openModal({ startStage: 'podcast', showCustom: false });

@@ -15,6 +15,7 @@ import { RU_VOICE_PRESETS, ruSpeechEngine } from './engine/speech-ru.js';
 import { createProStudioController, renderProStudioDockHtml } from '../engine/pro-studio-ui.js';
 import { analyzeRecordingAudio, renderAcousticReportHtml } from '../engine/acoustic-dsp.js';
 import { createImmersionStudioController, renderImmersionHeroCardHtml } from '../engine/immersion-studio.js';
+import { pickDailyIndex } from '../engine/daily-rotation.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
 
@@ -60,14 +61,14 @@ const ui = {
   tab: 'today', // today | learn | tutors | explore | progress
   learnSub: 'roadmap', // roadmap | alphabet | vocab
   tutorSub: 'pronunciation', // pronunciation | coach
-  vocabIdx: 0,
+  vocabIdx: pickDailyIndex(16, { lang: 'ru', salt: 1 }),
   vocabFlipped: false,
   activeLesson: null,
   activeLetter: RU_ALPHABET[0],
   micBusyKey: null,
   lastDspReport: null,
   lastDspTargetKey: null,
-  coachStep: 0,
+  coachStep: pickDailyIndex(3, { lang: 'ru', salt: 2 }),
   coachReplies: [],
 };
 

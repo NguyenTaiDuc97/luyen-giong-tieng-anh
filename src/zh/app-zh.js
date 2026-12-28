@@ -150,6 +150,7 @@ import {
 } from './engine/natural-dialogue-zh.js';
 import { playComboChime, playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
 import { createImmersionStudioController } from '../engine/immersion-studio.js';
+import { pickDailyIndex } from '../engine/daily-rotation.js';
 import {
   isHideCompletedEnabled,
   toggleHideCompleted,
@@ -194,7 +195,7 @@ const ui = {
     exploreTopic: 'all',
     progressSub: 'profile',
     customRoleplayOpen: false,
-    saPromptIdx: 0,
+    saPromptIdx: pickDailyIndex(ZH_SPEECH_ANALYZER_PROMPTS.length, { lang: 'zh', salt: 1 }),
     saTranscript: '',
     saListening: false,
     saStartTs: 0,
@@ -204,7 +205,7 @@ const ui = {
     dictEntry: null,
     dictListening: false,
     dictScore: null,
-    videoIdx: 0,
+    videoIdx: pickDailyIndex(ZH_SHORT_VIDEO_CLIPS.length, { lang: 'zh', salt: 2 }),
     videoListening: false,
     videoScore: null,
     shadowTopicId: null,
@@ -220,10 +221,10 @@ const ui = {
     mtgEntries: [],
     mtgInterim: '',
     mtgReport: null,
-    grammarIdx: 0,
+    grammarIdx: pickDailyIndex(ZH_GRAMMAR_TUTOR_LESSONS.length, { lang: 'zh', salt: 3 }),
     grammarListening: false,
     grammarScore: null,
-    activeStudySetId: 'zh-set-daily',
+    activeStudySetId: ZH_STUDY_SETS[pickDailyIndex(ZH_STUDY_SETS.length, { lang: 'zh', salt: 4 })]?.id || 'zh-set-daily',
     studySetPhraseIdx: 0,
     studySetListening: false,
     studySetScore: null,
@@ -5230,7 +5231,7 @@ document.addEventListener('click', (e) => {
       return;
     }
     if (act === 'open-mission-grammar') {
-      openZhRoute({ tool: 'grammar-tutor', idx: 0 });
+      openZhRoute({ tool: 'grammar-tutor', idx: pickDailyIndex(ZH_GRAMMAR_TUTOR_LESSONS.length, { lang: 'zh', salt: 3 }) });
       return;
     }
     if (act === 'open-live-class') {

@@ -13,6 +13,12 @@ import {
   saveToReflexVault,
   transformVietToNative,
 } from './reflex-brain.js';
+import {
+  bumpDailyShuffleOffset,
+  getDailyShuffleOffset,
+  getVnDayNumber,
+  getVnShortDateLabel,
+} from './daily-rotation.js';
 
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14];
 const SPEED_OPTIONS = [0.75, 0.9, 1.0, 1.15];
@@ -218,7 +224,7 @@ export function renderProStudioDockHtml(lang) {
 
       <button type="button" class="pro-five-min-hero" data-pro-action="open-five-min">
         <div class="pro-five-min-left">
-          <span class="pro-five-min-pill">⚡ 1 CHẠM · 3 CHẶNG</span>
+          <span class="pro-five-min-pill">⚡ HÔM NAY ${getVnShortDateLabel()} · TỰ ĐỔI MỖI NGÀY</span>
           <strong class="pro-five-min-title">${fiveMinTitle}</strong>
           <span class="pro-five-min-sub">1p Nghe nóng máy → 2p Nhại giọng A/B → 2p Phản xạ</span>
         </div>
@@ -383,10 +389,10 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     const host = ensureOverlay();
     host.classList.remove('hidden');
 
-    // Pick 3 rotating phrases based on day of year
-    const daySeed = Math.floor(Date.now() / (24 * 60 * 60 * 1000));
+    // Pick 3 rotating phrases based on Vietnam day number + optional same-day shuffle
+    const daySeed = getVnDayNumber() + getDailyShuffleOffset(lang);
     const total = allPhrases.length;
-    const picked = [0, 1, 2].map((i) => allPhrases[(daySeed * 3 + i) % total]);
+    const picked = [0, 1, 2].map((i) => allPhrases[(((daySeed * 3 + i) % total) + total) % total]);
 
     const flow = {
       stage: 0, // 0: Warmup (2 câu), 1: Shadowing + A/B (1 câu), 2: Reflex (1 câu), 3: Summary
@@ -407,7 +413,10 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
       if (flow.stage === 0) {
         bodyHtml = `
           <div class="pro-stage-card">
-            <span class="pro-stage-kicker">CHẶNG 1 / 3 · NGHE LÀM NÓNG (1 PHÚT)</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span class="pro-stage-kicker">CHẶNG 1 / 3 · NGHE LÀM NÓNG (1 PHÚT)</span>
+              <button type="button" class="pro-shuffle-btn" id="pro-shuffle-five-min">🔀 Đổi bộ câu khác</button>
+            </div>
             <h3 class="pro-stage-title">Nghe kỹ nhịp điệu & cụm từ đắt giá</h3>
             ${renderSpeedBar()}
             <div class="pro-warmup-list">
@@ -558,6 +567,11 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
       bindSpeedBar(host);
 
       if (flow.stage === 0) {
+        host.querySelector('#pro-shuffle-five-min')?.addEventListener('click', () => {
+          bumpDailyShuffleOffset(lang);
+          try { onToast?.('🔀 Đã đổi sang bộ 3 câu mới cho hôm nay!'); } catch {}
+          openFiveMinFlow();
+        });
         host.querySelectorAll('[data-pro-speak-idx]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const item = [p0, p1][Number(btn.dataset.proSpeakIdx)];
