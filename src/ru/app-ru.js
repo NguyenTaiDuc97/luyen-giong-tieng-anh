@@ -15,6 +15,7 @@ import { RU_VOICE_PRESETS, ruSpeechEngine } from './engine/speech-ru.js';
 import { createProStudioController, renderProStudioDockHtml } from '../engine/pro-studio-ui.js';
 import { analyzeRecordingAudio, renderAcousticReportHtml } from '../engine/acoustic-dsp.js';
 import { createImmersionStudioController, renderImmersionHeroCardHtml } from '../engine/immersion-studio.js';
+import { createLiveVoiceCallController, renderLiveCallHeroCardHtml } from '../engine/live-voice-call.js';
 import { pickDailyIndex } from '../engine/daily-rotation.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
@@ -196,6 +197,8 @@ function renderTodayTab() {
       </div>
 
       ${renderImmersionHeroCardHtml('ru')}
+
+      ${renderLiveCallHeroCardHtml('ru')}
 
       ${renderProStudioDockHtml('ru')}
 
@@ -398,6 +401,7 @@ function renderTutorsTab() {
   return `
     <section class="elsa-screen">
       ${renderTopBar('Gia sư AI · Cô Katya')}
+      ${renderLiveCallHeroCardHtml('ru')}
       <div class="pro-segment-row" style="margin-bottom:12px;">
         <button type="button" class="pro-seg-btn ${ui.tutorSub === 'pronunciation' ? 'active' : ''}" data-tutor-sub="pronunciation">🗣 5 Cửa ải Phát âm</button>
         <button type="button" class="pro-seg-btn ${ui.tutorSub === 'coach' ? 'active' : ''}" data-tutor-sub="coach">👩‍🏫 Hội thoại Cô Katya</button>
@@ -650,7 +654,27 @@ const immersionRu = createImmersionStudioController({
   },
 });
 
+const liveCallRu = createLiveVoiceCallController({
+  lang: 'ru',
+  speechEngine: ruSpeechEngine,
+  onTurnComplete: ({ xp }) => {
+    try { addXp(xp); } catch {}
+  },
+  onCallFinish: () => {
+    try { renderMain(); } catch {}
+  },
+  onToast: (title, detail) => {
+    try { showToast(title, detail); } catch {}
+  },
+});
+
 document.addEventListener('click', (e) => {
+  const callBtn = e.target?.closest?.('[data-live-call-action]');
+  if (callBtn) {
+    liveCallRu.handleAction(callBtn.dataset.liveCallAction, callBtn.dataset.liveCallTopic || null);
+    return;
+  }
+
   const immBtn = e.target?.closest?.('[data-immersion-action]');
   if (immBtn) {
     immersionRu.handleAction(immBtn.dataset.immersionAction);

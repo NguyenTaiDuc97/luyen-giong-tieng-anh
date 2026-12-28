@@ -102,8 +102,68 @@ const immersionZh = createImmersionStudioController({
   },
 });
 
+const liveCallZh = createLiveVoiceCallController({
+  lang: 'zh',
+  speechEngine: zhSpeechEngine,
+  getApiKey: () => {
+    try { return (zhStorage.getState().profile?.geminiApiKey || '').trim(); } catch { return ''; }
+  },
+  askAi: async ({ apiKey, userText, topic, history }) => {
+    const res = await askGeminiMandarinTeacher({
+      apiKey,
+      mode: 'native-daily',
+      topicTitle: topic?.label || 'Giao tiếp đời sống',
+      userText,
+      history,
+    });
+    if (!res?.replyZh) return null;
+    return {
+      text: res.replyZh,
+      phonetic: res.replyPinyin || '',
+      vi: res.replyVi || '',
+      hints: (res.nextHints || []).map((h) => ({ text: h.hanzi, phonetic: h.pinyin || '', vi: h.vi || '' })).filter((h) => h.text),
+      upgrade: res.nativeUpgradeObj?.hanzi && res.nativeUpgradeObj.hanzi !== userText
+        ? { text: res.nativeUpgradeObj.hanzi, phonetic: res.nativeUpgradeObj.pinyin || '', whyVi: res.nativeUpgradeObj.whyVi || '' }
+        : null,
+    };
+  },
+  offlineFallback: ({ userText, history, turnSeed }) => {
+    const corr = analyzeAndCorrectMandarin(userText);
+    const nat = generateNaturalMandarinReply({ userText, history });
+    const upg = corr?.hasMistakes
+      ? { text: corr.correctedSentence, phonetic: corr.nativePinyin || '', whyVi: corr.whyVi || '' }
+      : nat?.nativeUpgrade?.hanzi
+        ? { text: nat.nativeUpgrade.hanzi, phonetic: nat.nativeUpgrade.pinyin || '', whyVi: nat.nativeUpgrade.whyVi || '' }
+        : null;
+    return {
+      text: nat?.hanzi || turnSeed?.text || '',
+      phonetic: nat?.pinyin || turnSeed?.phonetic || '',
+      vi: nat?.vi || turnSeed?.vi || '',
+      hints: nat?.hints?.length ? nat.hints.map((h) => ({ text: h.hanzi, phonetic: h.pinyin || '', vi: h.vi || '' })) : turnSeed?.hints || [],
+      upgrade: upg,
+    };
+  },
+  onTurnComplete: ({ xp, blind }) => {
+    try {
+      zhStorage.addProgress({ xp, minutes: 1, score: blind ? 92 : 88, spokenTurns: 1 });
+      zhStorage.completeDailyMission('roleplay', 4, 30);
+    } catch {}
+  },
+  onCallFinish: () => {
+    try { renderMain?.(); } catch {}
+  },
+  onToast: (title, detail) => {
+    try { showToast?.(title, detail); } catch {}
+  },
+});
+
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
+    const callBtn = e.target?.closest?.('[data-live-call-action]');
+    if (callBtn) {
+      liveCallZh.handleAction(callBtn.dataset.liveCallAction, callBtn.dataset.liveCallTopic || null);
+      return;
+    }
     const immBtn = e.target?.closest?.('[data-immersion-action]');
     if (immBtn) {
       immersionZh.handleAction(immBtn.dataset.immersionAction);
@@ -152,6 +212,7 @@ import {
 } from './engine/natural-dialogue-zh.js';
 import { playComboChime, playPassFanfare, playFailTone, playUnlockClick } from '../engine/sfx.js';
 import { createImmersionStudioController } from '../engine/immersion-studio.js';
+import { createLiveVoiceCallController } from '../engine/live-voice-call.js';
 import { pickDailyIndex } from '../engine/daily-rotation.js';
 import {
   getNextUnpassedGrammar,
@@ -2497,7 +2558,8 @@ function renderDailyNativeView() {
               </div>
             </div>
             <div class="live-mini-controls">
-              <button type="button" class="live-ctrl-pill ${handsFree ? 'active' : ''}" id="native-toggle-handsfree-btn" title="Tự mở Micro khi Cô Linh nói xong">📞</button>
+              <button type="button" class="live-ctrl-pill" data-live-call-action="open" title="Gọi AI nói nghe liên tục & đổi chủ đề tự động" style="border-color:rgba(251,113,133,0.55); background:rgba(244,63,94,0.22); color:#fecdd3;">📞</button>
+              <button type="button" class="live-ctrl-pill ${handsFree ? 'active' : ''}" id="native-toggle-handsfree-btn" title="Tự mở Micro khi Cô Linh nói xong">🎙</button>
               <button type="button" class="live-ctrl-pill ${ui.nativeBlindMode ? 'active' : ''}" id="native-toggle-blind-btn" title="Ẩn chữ luyện nghe">🎧</button>
               <button type="button" class="live-ctrl-pill ${ui.nativeShowVi ? 'active' : ''}" id="native-toggle-vi-btn" title="Hiện/Ẩn dịch Việt">👀</button>
               <button type="button" class="live-ctrl-pill" id="native-restart-btn" title="Nói lại chủ đề này">↺</button>

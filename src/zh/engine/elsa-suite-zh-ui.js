@@ -19,6 +19,7 @@ import { ZH_ELEVENLABS_TTS_VOICES, ZH_GEMINI_TTS_VOICES, ZH_VOICE_PRESETS } from
 import { renderProStudioDockHtml } from '../../engine/pro-studio-ui.js';
 import { getActiveShadowingTopic } from '../../engine/shadowing-topics.js';
 import { renderImmersionHeroCardHtml } from '../../engine/immersion-studio.js';
+import { renderLiveCallHeroCardHtml } from '../../engine/live-voice-call.js';
 import { getVnShortDateLabel, pickDailyIndex } from '../../engine/daily-rotation.js';
 import { getMissionProgress } from '../../engine/mission-progress.js';
 
@@ -100,6 +101,8 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel, missionTarge
       </div>
 
       ${renderImmersionHeroCardHtml('zh')}
+
+      ${renderLiveCallHeroCardHtml('zh')}
 
       ${renderProStudioDockHtml('zh')}
 
@@ -509,6 +512,8 @@ export function renderTutorsHubZhView({ state, elsaUi }) {
   return `
     <section class="elsa-screen">
       ${renderZhTopBar('Gia sư Tiếng Trung', state)}
+
+      ${renderLiveCallHeroCardHtml('zh')}
 
       <button type="button" class="elsa-tutor-hero" data-tab="pronunciation">
         <div class="elsa-ipa-float-row" aria-hidden="true">

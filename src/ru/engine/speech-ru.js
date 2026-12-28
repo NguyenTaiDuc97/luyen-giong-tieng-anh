@@ -199,6 +199,21 @@ class RussianSpeechEngine {
     return `./assets/audio/ru/${gender}/${hash}.mp3`;
   }
 
+  _primeSharedAudioForIOSRu() {
+    const a = this._getSharedAudioEl();
+    if (!a || this._sharedAudioPrimedRu) return;
+    try {
+      a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      const p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this._sharedAudioPrimedRu = true;
+          try { a.pause(); } catch {}
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+
   stopSpeaking() {
     if (this.currentAudioEl) {
       try {
@@ -209,7 +224,11 @@ class RussianSpeechEngine {
       this.currentAudioEl = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch {}
+      try {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+      } catch {}
     }
     this.isSpeaking = false;
     this.emit();
@@ -218,6 +237,7 @@ class RussianSpeechEngine {
   async speak(text, options = {}) {
     const clean = String(text || '').replace(/[\u0301]/g, '').trim();
     if (!clean) return false;
+    this._primeSharedAudioForIOSRu();
     this.stopSpeaking();
 
     const rate = typeof options.rate === 'number' ? options.rate : this.speechRate;
@@ -371,16 +391,17 @@ class RussianSpeechEngine {
     });
   }
 
-  startListening({ onInterim, onResult, onEnd, onError } = {}) {
+  startListening({ fastMode = false, silenceMs = 1000, onInterim, onResult, onEnd, onError } = {}) {
     const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SR) {
       if (onError) onError('not-supported');
       return false;
     }
+    this._primeSharedAudioForIOSRu();
     this.stopSpeaking();
-    this._listenSessionId += 1;
-    const sessionId = this._listenSessionId;
+    this.stopListening({ abort: true });
 
+    const sessionId = ++this._listenSessionId;
     if (!this._sharedRec) {
       this._sharedRec = new SR();
     }
@@ -391,15 +412,36 @@ class RussianSpeechEngine {
 
     let latestText = '';
     let delivered = false;
+    let silenceTimer = null;
+    let flushTimer = null;
+
+    const clearTimers = () => {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    };
+
     const deliver = async () => {
       if (delivered || sessionId !== this._listenSessionId) return;
       delivered = true;
+      clearTimers();
+      this._activeFlushStop = null;
       this.isListening = false;
       this.emit();
-      const recordingUrl = await this._stopMicRecorder();
+      const recordingUrl = fastMode ? null : await this._stopMicRecorder();
       const payload = { transcript: latestText.trim(), recordingUrl };
       if (onResult) onResult(payload);
       if (onEnd) onEnd(payload);
+    };
+
+    this._activeFlushStop = () => {
+      if (delivered || sessionId !== this._listenSessionId) return;
+      try { rec.stop(); } catch { deliver(); return; }
+      if (!flushTimer) {
+        flushTimer = setTimeout(() => {
+          flushTimer = null;
+          deliver();
+        }, latestText ? 180 : 500);
+      }
     };
 
     rec.onresult = (ev) => {
@@ -410,6 +452,14 @@ class RussianSpeechEngine {
       }
       latestText = txt.trim();
       if (onInterim) onInterim(latestText);
+      if (latestText && silenceMs > 0) {
+        if (silenceTimer) clearTimeout(silenceTimer);
+        silenceTimer = setTimeout(() => {
+          if (!delivered && sessionId === this._listenSessionId && latestText) {
+            this._activeFlushStop?.();
+          }
+        }, Math.max(650, silenceMs));
+      }
     };
     rec.onerror = () => {
       if (sessionId !== this._listenSessionId) return;
@@ -424,9 +474,11 @@ class RussianSpeechEngine {
       this.isListening = true;
       this.emit();
       rec.start();
-      this._startMicRecorder();
+      if (!fastMode) this._startMicRecorder();
       return true;
     } catch {
+      clearTimers();
+      this._activeFlushStop = null;
       this.isListening = false;
       this.emit();
       if (onError) onError('start-failed');
@@ -434,10 +486,18 @@ class RussianSpeechEngine {
     }
   }
 
-  stopListening() {
+  stopListening({ abort = false } = {}) {
+    if (!abort && typeof this._activeFlushStop === 'function') {
+      this._activeFlushStop();
+      return;
+    }
     this._listenSessionId += 1;
+    this._activeFlushStop = null;
     if (this._sharedRec) {
-      try { this._sharedRec.stop(); } catch {}
+      try {
+        if (abort) this._sharedRec.abort();
+        else this._sharedRec.stop();
+      } catch {}
     }
     this._stopMicRecorder();
     this.isListening = false;

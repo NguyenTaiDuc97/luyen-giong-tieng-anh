@@ -19,6 +19,7 @@ import { AUTO_UPGRADE_STATE, DAILY_UPGRADE_SCHEDULE } from '../data/daily-upgrad
 import { renderProStudioDockHtml } from './pro-studio-ui.js';
 import { getActiveShadowingTopic } from './shadowing-topics.js';
 import { renderImmersionHeroCardHtml, renderKaraokeSpansHtml } from './immersion-studio.js';
+import { renderLiveCallHeroCardHtml } from './live-voice-call.js';
 import { getVnShortDateLabel, pickDailyIndex } from './daily-rotation.js';
 import { getMissionProgress } from './mission-progress.js';
 
@@ -111,6 +112,8 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
       </div>
 
       ${renderImmersionHeroCardHtml('en')}
+
+      ${renderLiveCallHeroCardHtml('en')}
 
       ${renderProStudioDockHtml('en')}
 
@@ -548,6 +551,8 @@ export function renderTutorsHubView({ state, elsaUi }) {
   return `
     <section class="elsa-screen">
       ${renderElsaTopBar('Gia sư', state)}
+
+      ${renderLiveCallHeroCardHtml('en')}
 
       <!-- Featured Pronunciation Tutor Hero (IMG_5061) -->
       <button type="button" class="elsa-tutor-hero" data-tab="pronunciation">

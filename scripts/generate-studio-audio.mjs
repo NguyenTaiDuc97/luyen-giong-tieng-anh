@@ -36,6 +36,7 @@ import {
 import { PHONEME_DRILLS } from '../src/data/curriculum.js';
 import { ZH_PHONEME_DRILLS } from '../src/zh/data/curriculum-zh.js';
 import { getAllDailySpeakingSentences } from '../src/data/daily-content-drops.js';
+import { getAllLiveCallStudioSentences } from '../src/data/live-call-topics.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -94,6 +95,7 @@ function collectEnSentences() {
     for (const ph of d.phrases || []) add(ph.text);
   }
   for (const s of getAllDailySpeakingSentences('en')) add(s);
+  for (const s of getAllLiveCallStudioSentences('en')) add(s);
   for (const s of SHADOWING_PACKS || []) add(s.text);
   for (const topic of EN_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -144,6 +146,7 @@ function collectZhSentences() {
     for (const ph of d.phrases || []) add(ph.hanzi);
   }
   for (const s of getAllDailySpeakingSentences('zh')) add(s);
+  for (const s of getAllLiveCallStudioSentences('zh')) add(s);
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
   for (const topic of ZH_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -256,6 +259,7 @@ async function main() {
     for (const ls of lessons) addRu(ls.drillRu);
   }
   addEpisodeLines(RU_IMMERSION_EPISODES, addRu);
+  for (const s of getAllLiveCallStudioSentences('ru')) addRu(s);
   const ruItems = [...ruMap.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
   const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 6);
   const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 6);

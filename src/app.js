@@ -96,6 +96,7 @@ import {
   selectShadowingTopic,
 } from './engine/shadowing-topics.js';
 import { createImmersionStudioController } from './engine/immersion-studio.js';
+import { createLiveVoiceCallController } from './engine/live-voice-call.js';
 import { pickDailyIndex } from './engine/daily-rotation.js';
 import {
   getNextUnpassedGrammar,
@@ -154,8 +155,66 @@ const immersionEn = createImmersionStudioController({
   },
 });
 
+const liveCallEn = createLiveVoiceCallController({
+  lang: 'en',
+  speechEngine,
+  getApiKey: () => {
+    try { return (storage.getState().profile?.geminiApiKey || '').trim(); } catch { return ''; }
+  },
+  askAi: async ({ apiKey, userText, topic, history, turnIdx }) => {
+    const res = await askLiveAITeacher({
+      geminiApiKey: apiKey,
+      userText,
+      classTitle: `Live Call — ${topic?.label || 'Executive English'}`,
+      roleContext: 'Continuous hands-free voice call. Keep reply short (1-2 sentences) and ask an engaging follow-up question.',
+      history,
+      fallbackTurnIndex: turnIdx,
+    });
+    if (res?.source !== 'gemini' || !res?.teacherReplyEn) return null;
+    return {
+      text: res.teacherReplyEn,
+      phonetic: '',
+      vi: res.teacherReplyVi || '',
+      hints: (res.hints || []).map((h) => ({ text: h.text || h, phonetic: '', vi: '' })).filter((h) => h.text),
+      upgrade: res.correction?.nativeUpgrade && res.correction.nativeUpgrade !== userText
+        ? { text: res.correction.nativeUpgrade, whyVi: res.correction.whyVi || '' }
+        : null,
+    };
+  },
+  offlineFallback: ({ userText, turnSeed }) => {
+    const corr = analyzeTeacherCorrectionOffline(userText);
+    return {
+      text: turnSeed?.text || '',
+      phonetic: turnSeed?.phonetic || '',
+      vi: turnSeed?.vi || '',
+      hints: turnSeed?.hints || [],
+      upgrade: corr?.nativeUpgrade && corr.nativeUpgrade !== userText
+        ? { text: corr.nativeUpgrade, whyVi: corr.whyVi || '' }
+        : null,
+    };
+  },
+  onTurnComplete: ({ xp, blind }) => {
+    try {
+      storage.recordActivity({ xp, minutes: 1, spokenTurns: 1, score: blind ? 92 : 88, label: 'Live AI Voice Call 2.0' });
+      storage.recordSkillScore('fluency', 90);
+      storage.recordSkillScore('listening', blind ? 94 : 86);
+    } catch {}
+  },
+  onCallFinish: () => {
+    try { renderMain?.(); } catch {}
+  },
+  onToast: (title, detail) => {
+    try { showToast?.(title, detail); } catch {}
+  },
+});
+
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
+    const callBtn = e.target?.closest?.('[data-live-call-action]');
+    if (callBtn) {
+      liveCallEn.handleAction(callBtn.dataset.liveCallAction, callBtn.dataset.liveCallTopic || null);
+      return;
+    }
     const immBtn = e.target?.closest?.('[data-immersion-action]');
     if (immBtn) {
       immersionEn.handleAction(immBtn.dataset.immersionAction);
@@ -8964,7 +9023,14 @@ function formatCallDuration(secs) {
 }
 
 function openVoiceCallModal(topic = 'ev') {
-  speechEngine.stopSpeaking();
+  const map = {
+    ev: 'ev-leadership',
+    negotiation: 'deal-pricing',
+    travel: 'vip-travel',
+    daily: 'morning-coffee',
+  };
+  liveCallEn.open(map[topic] || topic || null);
+  return;
   speechEngine.stopListening();
   ambienceEngine.stop();
 
