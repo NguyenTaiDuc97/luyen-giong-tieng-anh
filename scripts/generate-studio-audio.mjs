@@ -116,7 +116,9 @@ function collectEnSentences() {
   }
   for (const sc of (CONVERSATION_SCENARIOS || []).slice(0, 12)) {
     if (sc.opener?.en) add(sc.opener.en);
-    if (sc.turns?.[0]?.coach) add(sc.turns[0].coach);
+    for (const turn of sc.turns || []) {
+      if (turn?.coach) add(turn.coach);
+    }
   }
 
   return [...map.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
@@ -159,6 +161,13 @@ function collectZhSentences() {
   for (const p of ZH_SPEECH_ANALYZER_PROMPTS || []) add(p.sampleNative);
   for (const t of (ZH_DAILY_NATIVE_TOPICS || []).slice(0, 15)) {
     if (t.opener?.hanzi) add(t.opener.hanzi);
+    for (const turn of t.turns || []) {
+      if (turn?.coachReply?.hanzi) add(turn.coachReply.hanzi);
+      if (turn?.nativeUpgrade?.hanzi) add(turn.nativeUpgrade.hanzi);
+      for (const h of turn?.hints || []) {
+        if (h?.hanzi) add(h.hanzi);
+      }
+    }
   }
 
   return [...map.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));

@@ -231,6 +231,53 @@ export function analyzeTeacherCorrectionOffline(userText, suggestedUpgrade = '')
   };
 }
 
+let _enLlmCooldownUntil = 0;
+let _enLlmLastKey = '';
+let _enLlmFailStreak = 0;
+let _enPreferFallbackModel = false;
+
+export function resetEnTeacherCooldown() {
+  _enLlmCooldownUntil = 0;
+  _enLlmFailStreak = 0;
+  _enPreferFallbackModel = false;
+}
+
+function parseLooseJsonEn(rawText) {
+  const cleaned = String(rawText || '').replace(/^```json\s*|\s*```$/gi, '').trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch {}
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    try {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    } catch {}
+  }
+  const grab = (key) => {
+    const m = cleaned.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`));
+    if (!m) return '';
+    try {
+      return JSON.parse(`"${m[1]}"`);
+    } catch {
+      return m[1].replace(/\\"/g, '"').replace(/\\n/g, ' ');
+    }
+  };
+  const teacherReplyEn = grab('teacherReplyEn');
+  if (!teacherReplyEn) return null;
+  return {
+    teacherReplyEn,
+    teacherReplyVi: grab('teacherReplyVi'),
+    correctedSentence: grab('correctedSentence'),
+    nativeUpgrade: grab('nativeUpgrade'),
+    whyVi: grab('whyVi'),
+    keyExpr: grab('keyExpr'),
+    mistakes: [],
+    nextHints: [],
+  };
+}
+
 // Optional Real Gemini AI Online Teacher (uses user's free Google AI Studio key stored locally in browser)
 export async function askLiveAITeacher({
   apiKey,
@@ -245,79 +292,103 @@ export async function askLiveAITeacher({
   const key = String(apiKey || geminiApiKey || '').trim();
   const offlineCorrection = analyzeTeacherCorrectionOffline(userText, suggestedUpgrade);
 
-  if (!key) {
+  const fallbackResult = (source) => {
     const offlineReply = generateFreeTalkReply(userText, fallbackTurnIndex, history);
     return {
-      source: 'offline',
+      source,
       teacherReplyEn: offlineReply.coach,
       teacherReplyVi: offlineReply.vi,
       correction: offlineCorrection,
       hints: offlineReply.hints || [],
     };
+  };
+
+  if (!key) return fallbackResult('offline');
+
+  if (key !== _enLlmLastKey) {
+    _enLlmLastKey = key;
+    resetEnTeacherCooldown();
+  }
+  if (Date.now() < _enLlmCooldownUntil) {
+    return fallbackResult('offline-cooldown');
   }
 
   const recentDialogue = history
-    .slice(-6)
-    .map((m) => `${m.role === 'coach' ? 'Teacher Emma' : 'Student (EV Director)'}: ${m.text}`)
+    .slice(-4)
+    .map((m) => `${m.role === 'coach' ? 'Teacher Emma' : 'Student'}: ${m.text}`)
     .join('\n');
 
-  const systemPrompt = `You are Coach Emma, a warm, charismatic, natural-sounding American English speaking coach & friend chatting live 1-on-1 with a Vietnamese Director in the Electric Vehicle (EV) industry.
-Current class/topic: ${classTitle}.
-Context: ${roleContext || 'Open 1-on-1 live spoken English conversation.'}
+  const systemPrompt = `Coach Emma, warm American speaking coach chatting 1-on-1 with a Vietnamese EV Director.
+Topic: ${classTitle}. Context: ${roleContext || 'Open spoken English chat.'}
+React warmly first ("Oh totally!", "Haha fair point!"), use contractions, 1-2 short spoken sentences + 1 follow-up question. Fix key grammar/wording mistakes briefly.
+Return ONLY valid JSON:
+{"teacherReplyEn":"short spoken reply","teacherReplyVi":"Vietnamese translation","correctedSentence":"fixed student sentence","mistakes":[{"type":"Ngữ pháp/Giới từ/Từ vựng","wrong":"wrong","right":"right","reasonVi":"short VI"}],"nativeUpgrade":"crisp American phrasing","whyVi":"1 short VI sentence","keyExpr":"3-6 word phrase","nextHints":["simple reply","confident reply"]}`;
 
-HOW TO SOUND 100% LIKE A REAL HUMAN (CRITICAL):
-1. React emotionally FIRST like a real person on a call (e.g., "Oh totally!", "Haha I feel that!", "Wait, really?", "Ooh that sounds intense!", "Love that!").
-2. Use natural spoken American contractions (I'm, that's, you've, don't, it's) and warm everyday rhythm. NEVER sound stiff, robotic, or like a textbook.
-3. Keep teacherReplyEn short and punchy: 1–2 spoken sentences max, ending with 1 genuine, easy-to-answer follow-up question that builds directly on what the student just said.
-4. Gently inspect the student's spoken sentence for grammar, preposition, or Vietnamese-to-English mistakes (e.g. "I very like", "because...so", "discuss about", "in Monday", "he don't", missing articles/prepositions).
+  const payloadBody = JSON.stringify({
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: `${systemPrompt}\n\nRecent:\n${recentDialogue}\n\nStudent: "${userText}"` }],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.72,
+      maxOutputTokens: 480,
+      thinkingConfig: { thinkingBudget: 0 },
+      responseMimeType: 'application/json',
+    },
+  });
 
-Respond STRICTLY as a valid JSON object (no markdown fences) with these exact keys:
-{
-  "teacherReplyEn": "Your warm, lively spoken American response (1-2 short natural sentences + 1 engaging follow-up question).",
-  "teacherReplyVi": "Natural Vietnamese translation of teacherReplyEn.",
-  "correctedSentence": "The student's sentence with any grammar or wording mistakes fixed cleanly.",
-  "mistakes": [{"type": "Ngữ pháp / Giới từ / Cách dùng từ", "wrong": "exact wrong phrase", "right": "exact corrected phrase", "reasonVi": "1 concise Vietnamese explanation"}],
-  "nativeUpgrade": "How a confident, natural American would actually say what the student just said (1 crisp spoken sentence).",
-  "whyVi": "1-2 short, encouraging Vietnamese sentences explaining what the student did well and why nativeUpgrade sounds more natural.",
-  "keyExpr": "1 short golden phrase (3-6 words) from nativeUpgrade to memorize.",
-  "nextHints": ["Simple natural reply option", "Confident American reply option"]
-}`;
+  const callModel = async (modelName, timeoutMs) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
+      return await fetch(endpoint, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: payloadBody,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5500);
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `${systemPrompt}\n\nRecent conversation:\n${recentDialogue}\n\nStudent just spoke: "${userText}"`,
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.72,
-          maxOutputTokens: 320,
-          thinkingConfig: { thinkingBudget: 0 },
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-    clearTimeout(timeoutId);
+    const primaryModel = _enPreferFallbackModel ? 'gemini-2.5-flash' : 'gemini-2.5-flash-lite';
+    const startedAt = Date.now();
+    let res = await callModel(primaryModel, 2800);
 
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+    if (res.status === 404 && primaryModel === 'gemini-2.5-flash-lite') {
+      _enPreferFallbackModel = true;
+      const remainMs = Math.max(900, 2800 - (Date.now() - startedAt));
+      res = await callModel('gemini-2.5-flash', remainMs);
+    }
+
+    if (!res.ok) {
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        _enLlmCooldownUntil = Date.now() + 10 * 60 * 1000;
+      } else if (res.status === 429) {
+        _enLlmCooldownUntil = Date.now() + 90 * 1000;
+      } else {
+        _enLlmFailStreak += 1;
+        if (_enLlmFailStreak >= 2) _enLlmCooldownUntil = Date.now() + 45 * 1000;
+      }
+      throw new Error(`Gemini HTTP ${res.status}`);
+    }
+
     const data = await res.json();
     const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(raw.replace(/^```json\s*|\s*```$/g, '').trim());
+    const parsed = parseLooseJsonEn(raw);
+    if (!parsed?.teacherReplyEn) {
+      _enLlmFailStreak += 1;
+      if (_enLlmFailStreak >= 2) _enLlmCooldownUntil = Date.now() + 45 * 1000;
+      throw new Error('Invalid AI payload');
+    }
 
-    if (!parsed.teacherReplyEn) throw new Error('Invalid AI payload');
+    _enLlmFailStreak = 0;
+    _enLlmCooldownUntil = 0;
 
     const aiMistakes = Array.isArray(parsed.mistakes)
       ? parsed.mistakes.filter((m) => m && m.wrong && m.right)
@@ -336,20 +407,17 @@ Respond STRICTLY as a valid JSON object (no markdown fences) with these exact ke
         whyVi: parsed.whyVi || offlineCorrection.whyVi,
         keyExpr: parsed.keyExpr || offlineCorrection.keyExpr,
       },
-      hints: (parsed.nextHints || []).map((t, i) => ({
+      hints: (Array.isArray(parsed.nextHints) ? parsed.nextHints : []).map((t, i) => ({
         level: i === 0 ? 'Tự nhiên' : 'Chuẩn Mỹ',
         text: t,
       })),
     };
   } catch (_) {
-    const offlineReply = generateFreeTalkReply(userText, fallbackTurnIndex);
-    return {
-      source: 'offline-fallback',
-      teacherReplyEn: offlineReply.coach,
-      teacherReplyVi: offlineReply.vi,
-      correction: offlineCorrection,
-      hints: offlineReply.hints || [],
-    };
+    if (Date.now() >= _enLlmCooldownUntil) {
+      _enLlmFailStreak += 1;
+      if (_enLlmFailStreak >= 2) _enLlmCooldownUntil = Date.now() + 45 * 1000;
+    }
+    return fallbackResult('offline-fallback');
   }
 }
 

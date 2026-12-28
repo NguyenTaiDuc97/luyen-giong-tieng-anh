@@ -10,8 +10,8 @@ const ROBOTIC_BLOCKLIST = ['espeak', 'festival', 'flite', 'mbrola', 'pico', 'kal
 export function splitMandarinClauses(text) {
   const clean = String(text || '').trim();
   if (!clean) return [];
-  // Giữ câu ngắn/trung bình (<= 46 ký tự) đọc liền mạch 1 hơi cho tự nhiên, không bị khựng giữa dấu phẩy
-  if (clean.length <= 46) return [clean];
+  // Giữ câu ngắn/trung bình (<= 120 ký tự) đọc liền mạch 1 hơi cho tự nhiên, không bị khựng giữa các câu trên iOS
+  if (clean.length <= 120) return [clean];
 
   const raw = clean
     .split(/(?<=[。！？；…])/u)
@@ -316,15 +316,33 @@ class ChineseSpeechEngine {
       } catch {}
       this.currentBufferSource = null;
     }
-    if ('speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
-        window.speechSynthesis.cancel();
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
       } catch {
         // ignore
       }
     }
     this.isSpeaking = false;
     this.emit();
+  }
+
+  _primeSharedAudioForIOSZh() {
+    const a = this._getSharedAudioElZh();
+    if (!a || this._sharedAudioPrimedZh) return;
+    try {
+      // 1-sample silent WAV unlocks HTMLAudioElement in iOS "Playback" session (bypasses hardware Mute/Silent switch!)
+      a.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      const p = a.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          this._sharedAudioPrimedZh = true;
+          try { a.pause(); } catch {}
+        }).catch(() => {});
+      }
+    } catch {}
   }
 
   _ensureUnlockedAudioContext() {
@@ -354,7 +372,10 @@ class ChineseSpeechEngine {
   _bindGlobalAudioUnlock() {
     if (typeof window === 'undefined' || this._globalAudioUnlockBound) return;
     this._globalAudioUnlockBound = true;
-    const unlock = () => this._ensureUnlockedAudioContext();
+    const unlock = () => {
+      this._ensureUnlockedAudioContext();
+      this._primeSharedAudioForIOSZh();
+    };
     window.addEventListener('touchstart', unlock, { passive: true });
     window.addEventListener('pointerdown', unlock, { passive: true });
   }
@@ -412,28 +433,33 @@ class ChineseSpeechEngine {
     }
   }
 
-  async speakWithOpenAI(text, speed = 1.0) {
+  async speakWithOpenAI(text, speed = 1.0, { forceRetry = false } = {}) {
     const key = `oai-buf|${this.openaiVoice}|${speed.toFixed(2)}|${text}`;
     let payload = this.ttsCache.get(key);
 
     if (!payload) {
+      const timeoutMs = forceRetry ? 7000 : 3200;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
-      const res = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.openaiApiKey}`,
-          'Content-Type': 'application/json',
-        },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          model: 'tts-1-hd',
-          voice: this.openaiVoice || 'sage',
-          input: text,
-          speed: Math.min(1.2, Math.max(0.7, speed)),
-        }),
-      });
-      clearTimeout(timer);
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch('https://api.openai.com/v1/audio/speech', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.openaiApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            model: 'tts-1-hd',
+            voice: this.openaiVoice || 'sage',
+            input: text,
+            speed: Math.min(1.2, Math.max(0.7, speed)),
+          }),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         this.lastAiTtsStatus = { ok: false, provider: 'openai', voice: this.openaiVoice, error: `HTTP ${res.status}` };
         throw new Error(`OpenAI TTS lỗi HTTP ${res.status}`);
@@ -457,30 +483,44 @@ class ChineseSpeechEngine {
       if (!forceRetry && this._geminiCooldownUntil && Date.now() < this._geminiCooldownUntil) {
         return false;
       }
+      const timeoutMs = forceRetry ? 7000 : 3200;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: ctrl.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `Speak in warm, gentle, natural Mandarin Chinese: ${text}` }] }],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
-            },
-          }),
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `Speak in warm, gentle, natural Mandarin Chinese: ${text}` }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+              },
+            }),
+          }
+        );
+      } catch (err) {
+        this._geminiFailStreak = (this._geminiFailStreak || 0) + 1;
+        if (this._geminiFailStreak >= 2) {
+          this._geminiCooldownUntil = Date.now() + 60000;
         }
-      );
-      clearTimeout(timer);
+        this.lastAiTtsStatus = { ok: false, provider: 'gemini', voice: voiceName, error: err?.name === 'AbortError' ? `Hết thời gian chờ (${Math.round(timeoutMs / 1000)}s)` : String(err?.message || 'Lỗi mạng Gemini') };
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         let errDetail = `HTTP ${res.status}`;
         if (res.status === 429) {
           this._geminiCooldownUntil = Date.now() + 60000;
           errDetail = 'Key Gemini miễn phí đang hết hạn mức Audio (HTTP 429). Chị chuyển sang ElevenLabs (miễn phí 10.000 chữ/tháng) hoặc tải giọng Tingting / Lili (Nâng cao) miễn phí trên iPhone nhé!';
         } else {
+          this._geminiFailStreak = (this._geminiFailStreak || 0) + 1;
+          if (this._geminiFailStreak >= 2) this._geminiCooldownUntil = Date.now() + 60000;
           try {
             const j = await res.json();
             if (j?.error?.message) errDetail = `HTTP ${res.status}: ${j.error.message.slice(0, 90)}`;
@@ -490,6 +530,7 @@ class ChineseSpeechEngine {
         throw new Error(errDetail);
       }
       this._geminiCooldownUntil = 0;
+      this._geminiFailStreak = 0;
       const data = await res.json();
       const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       if (!inline?.data) {
@@ -511,7 +552,7 @@ class ChineseSpeechEngine {
     return this._playStudioPayloadZh(payload);
   }
 
-  async speakWithElevenLabs(text) {
+  async speakWithElevenLabs(text, { forceRetry = false } = {}) {
     const key = (this.elevenLabsApiKey || '').trim();
     if (!key) return false;
     const voiceId = this.elevenLabsVoice || ZH_ELEVENLABS_TTS_VOICES[0].id;
@@ -520,23 +561,28 @@ class ChineseSpeechEngine {
     let payload = this.ttsCache.get(cacheKey);
 
     if (!payload) {
+      const timeoutMs = forceRetry ? 7000 : 3200;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
-      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
-        method: 'POST',
-        headers: {
-          'xi-api-key': key,
-          'Content-Type': 'application/json',
-          Accept: 'audio/mpeg',
-        },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          text,
-          model_id: 'eleven_multilingual_v2',
-          voice_settings: { stability: 0.5, similarity_boost: 0.78, style: 0.22, use_speaker_boost: true },
-        }),
-      });
-      clearTimeout(timer);
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+          method: 'POST',
+          headers: {
+            'xi-api-key': key,
+            'Content-Type': 'application/json',
+            Accept: 'audio/mpeg',
+          },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            text,
+            model_id: 'eleven_multilingual_v2',
+            voice_settings: { stability: 0.5, similarity_boost: 0.78, style: 0.22, use_speaker_boost: true },
+          }),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         const errDetail = res.status === 401 ? 'Key ElevenLabs không hợp lệ (HTTP 401).' : res.status === 429 ? 'Hết hạn mức ElevenLabs (HTTP 429).' : `HTTP ${res.status}`;
         this.lastAiTtsStatus = { ok: false, provider: 'elevenlabs', voice: voiceLabel, error: errDetail };
@@ -701,20 +747,19 @@ class ChineseSpeechEngine {
         (this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) ||
         (this.aiTtsProvider === 'openai' && this.openaiApiKey));
 
-    // Phát đồng bộ ngay giọng Studio Bắc Kinh (Nam trầm Vân Hy / Nữ ấm Cô Linh — bỏ qua nút gạt im lặng iPhone!)
-    if (!useCloudAi) {
-      const syncUrl = this._getBuiltInStudioAudioUrlZhSync(clean, voiceGender);
-      if (syncUrl) {
-        const clampedRate = Math.max(0.72, Math.min(1.25, rate || 1.0));
-        const ok = await this._playUrlOnSharedAudioZh(syncUrl, clampedRate);
-        if (ok) {
-          if (onEnd) onEnd();
-          return true;
-        }
+    // Phát đồng bộ ngay giọng Studio Bắc Kinh (Nam trầm Vân Hy / Nữ ấm Cô Linh — 0ms, bỏ qua nút gạt im lặng iPhone!)
+    const syncUrl = this._getBuiltInStudioAudioUrlZhSync(clean, voiceGender);
+    if (syncUrl) {
+      const clampedRate = Math.max(0.72, Math.min(1.25, rate || 1.0));
+      const ok = await this._playUrlOnSharedAudioZh(syncUrl, clampedRate);
+      if (ok) {
+        if (onEnd) onEnd();
+        return true;
       }
     }
 
     this._bindGlobalAudioUnlock();
+    this._primeSharedAudioForIOSZh();
     this._ensureUnlockedAudioContext();
 
     if (!voiceGender && this.aiTtsProvider === 'gemini' && this.geminiApiKey) {
@@ -731,7 +776,7 @@ class ChineseSpeechEngine {
 
     if (!voiceGender && this.aiTtsProvider === 'elevenlabs' && this.elevenLabsApiKey) {
       try {
-        const ok = await this.speakWithElevenLabs(clean);
+        const ok = await this.speakWithElevenLabs(clean, { forceRetry: Boolean(options.forceRetry) });
         if (ok) {
           if (onEnd) onEnd();
           return true;
@@ -743,7 +788,7 @@ class ChineseSpeechEngine {
 
     if (!voiceGender && this.aiTtsProvider === 'openai' && this.openaiApiKey) {
       try {
-        const ok = await this.speakWithOpenAI(clean, rate);
+        const ok = await this.speakWithOpenAI(clean, rate, { forceRetry: Boolean(options.forceRetry) });
         if (ok) {
           if (onEnd) onEnd();
           return true;
@@ -802,6 +847,7 @@ class ChineseSpeechEngine {
         utt.onend = done;
         utt.onerror = done;
         setTimeout(done, Math.max(4500, chunk.length * 420));
+        try { window.speechSynthesis.resume(); } catch {}
         window.speechSynthesis.speak(utt);
       });
 
@@ -904,12 +950,13 @@ class ChineseSpeechEngine {
     this.isListening = false;
   }
 
-  startListening({ onInterim, onResult, onError, onEnd, canvasEl, fastMode = false, silenceMs = 1350 } = {}) {
+  startListening({ onInterim, onResult, onError, onEnd, canvasEl, fastMode = false, silenceMs = 1050 } = {}) {
     if (!SpeechRecognitionAPI) {
       onError?.('Trình duyệt này chưa hỗ trợ nhận diện giọng nói tiếng Trung. Chị dùng Chrome hoặc Edge, hoặc gõ câu tiếng Trung bên dưới nhé!');
       return false;
     }
 
+    this._primeSharedAudioForIOSZh();
     this.stopSpeaking();
     this._abortActiveRecognitionOnly();
 
@@ -1087,7 +1134,7 @@ class ChineseSpeechEngine {
               if (!delivered && !ended && sessionId === this._listenSessionId && latestInterim) {
                 this._activeFlushStop?.();
               }
-            }, Math.max(850, silenceMs));
+            }, Math.max(650, silenceMs));
           }
         }
 
@@ -1197,7 +1244,7 @@ class ChineseSpeechEngine {
       if (!flushTimer) {
         // Nếu trình duyệt/iOS Safari nuốt hoặc trì hoãn onend sau khi bấm dừng,
         // tự chốt interim (350ms) hoặc hủy sạch & trả nút Micro (750ms) để không bao giờ kẹt "Đang gửi...".
-        const waitMs = latestInterim ? 350 : 750;
+        const waitMs = latestInterim ? 150 : 500;
         flushTimer = setTimeout(() => {
           flushTimer = null;
           forceResetAndFinish();

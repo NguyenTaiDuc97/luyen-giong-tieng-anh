@@ -384,8 +384,10 @@ class SpeechEngine {
       } catch (_) {}
       this.currentAudio = null;
     }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     }
     if (this.currentBufferSource) {
       try {
@@ -491,42 +493,49 @@ class SpeechEngine {
     }
 
     try {
+      const timeoutMs = forceRetry ? 7000 : 3200;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: ctrl.signal,
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `Speak in a warm, calm, smooth, natural American English tone: ${text}`,
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Speak in a warm, calm, smooth, natural American English tone: ${text}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName },
                   },
-                ],
-              },
-            ],
-            generationConfig: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName },
                 },
               },
-            },
-          }),
-        }
-      );
-      clearTimeout(timer);
+            }),
+          }
+        );
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         let errDetail = `HTTP ${res.status}`;
         if (res.status === 429) {
           this._geminiCooldownUntil = Date.now() + 60000;
           errDetail = 'Key Gemini miễn phí đang hết hạn mức Audio (HTTP 429). Anh gắn Billing trên Google AI Studio, hoặc dùng ElevenLabs (miễn phí 10.000 chữ/tháng) / tải giọng Evan & Ava trên iPhone!';
         } else {
+          this._geminiFailStreak = (this._geminiFailStreak || 0) + 1;
+          if (this._geminiFailStreak >= 2) this._geminiCooldownUntil = Date.now() + 60000;
           try {
             const errJson = await res.json();
             if (errJson?.error?.message) errDetail = `HTTP ${res.status}: ${errJson.error.message.slice(0, 90)}`;
@@ -536,6 +545,7 @@ class SpeechEngine {
         return null;
       }
       this._geminiCooldownUntil = 0;
+      this._geminiFailStreak = 0;
       const data = await res.json();
       const inline = data?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       if (!inline?.data) {
@@ -563,18 +573,20 @@ class SpeechEngine {
       this.lastAiTtsStatus = { ok: true, provider: 'gemini', voice: voiceName };
       return payload;
     } catch (err) {
+      this._geminiFailStreak = (this._geminiFailStreak || 0) + 1;
+      if (this._geminiFailStreak >= 2) this._geminiCooldownUntil = Date.now() + 60000;
       this.lastAiTtsStatus = {
         ok: false,
         provider: 'gemini',
         voice: voiceName,
-        error: err?.name === 'AbortError' ? 'Hết thời gian chờ mạng (14s)' : String(err?.message || 'Lỗi kết nối Gemini'),
+        error: err?.name === 'AbortError' ? `Hết thời gian chờ mạng (${forceRetry ? 7 : 3.2}s)` : String(err?.message || 'Lỗi kết nối Gemini'),
       };
       return null;
     }
   }
 
   // Tier 1B: OpenAI Studio HD Neural TTS (tts-1-hd — velvety warm studio tone)
-  async _fetchOpenAITTS(text, speed = 0.94) {
+  async _fetchOpenAITTS(text, speed = 0.94, { forceRetry = false } = {}) {
     const key = (this.aiTtsConfig?.apiKey || '').trim();
     if (this.aiTtsConfig?.provider !== 'openai' || !key) return null;
 
@@ -586,23 +598,28 @@ class SpeechEngine {
     }
 
     try {
+      const timeoutMs = forceRetry ? 7000 : 3200;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
-      const res = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${key}`,
-          'Content-Type': 'application/json',
-        },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          model: 'tts-1-hd',
-          voice,
-          input: text,
-          speed: Math.min(1.2, Math.max(0.7, speed)),
-        }),
-      });
-      clearTimeout(timer);
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch('https://api.openai.com/v1/audio/speech', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            model: 'tts-1-hd',
+            voice,
+            input: text,
+            speed: Math.min(1.2, Math.max(0.7, speed)),
+          }),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         this.lastAiTtsStatus = { ok: false, provider: 'openai', voice, error: `HTTP ${res.status}` };
         return null;
@@ -621,14 +638,14 @@ class SpeechEngine {
         ok: false,
         provider: 'openai',
         voice,
-        error: err?.name === 'AbortError' ? 'Hết thời gian chờ mạng (14s)' : String(err?.message || 'Lỗi kết nối OpenAI'),
+        error: err?.name === 'AbortError' ? `Hết thời gian chờ mạng (${forceRetry ? 7 : 3.2}s)` : String(err?.message || 'Lỗi kết nối OpenAI'),
       };
       return null;
     }
   }
 
   // Tier 1C: ElevenLabs Studio Voice (10,000 free chars/month — ultra-warm human voices!)
-  async _fetchElevenLabsTTS(text) {
+  async _fetchElevenLabsTTS(text, { forceRetry = false } = {}) {
     const key = (this.aiTtsConfig?.elevenLabsApiKey || '').trim();
     if (this.aiTtsConfig?.provider !== 'elevenlabs' || !key) return null;
 
@@ -641,23 +658,28 @@ class SpeechEngine {
     }
 
     try {
+      const timeoutMs = forceRetry ? 7000 : 3200;
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 14000);
-      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
-        method: 'POST',
-        headers: {
-          'xi-api-key': key,
-          'Content-Type': 'application/json',
-          Accept: 'audio/mpeg',
-        },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          text,
-          model_id: 'eleven_multilingual_v2',
-          voice_settings: { stability: 0.48, similarity_boost: 0.78, style: 0.25, use_speaker_boost: true },
-        }),
-      });
-      clearTimeout(timer);
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      let res;
+      try {
+        res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+          method: 'POST',
+          headers: {
+            'xi-api-key': key,
+            'Content-Type': 'application/json',
+            Accept: 'audio/mpeg',
+          },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            text,
+            model_id: 'eleven_multilingual_v2',
+            voice_settings: { stability: 0.48, similarity_boost: 0.78, style: 0.25, use_speaker_boost: true },
+          }),
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         let errDetail = `HTTP ${res.status}`;
         if (res.status === 401) errDetail = 'Key ElevenLabs không hợp lệ (HTTP 401).';
@@ -679,7 +701,7 @@ class SpeechEngine {
         ok: false,
         provider: 'elevenlabs',
         voice: voiceLabel,
-        error: err?.name === 'AbortError' ? 'Hết thời gian chờ mạng (14s)' : String(err?.message || 'Lỗi kết nối ElevenLabs'),
+        error: err?.name === 'AbortError' ? `Hết thời gian chờ mạng (${forceRetry ? 7 : 3.2}s)` : String(err?.message || 'Lỗi kết nối ElevenLabs'),
       };
       return null;
     }
@@ -1015,8 +1037,8 @@ class SpeechEngine {
         (this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey) ||
         (this.aiTtsConfig?.provider === 'elevenlabs' && this.aiTtsConfig?.elevenLabsApiKey));
 
-    // Nếu không dùng Cloud AI, thử phát ĐỒNG BỘ ngay Built-in Studio MP3 (không await → phát 0ms, bỏ qua nút im lặng iPhone!)
-    if (!useCloudAi && !voiceOffset) {
+    // Ưu tiên phát ĐỒNG BỘ ngay Built-in Studio MP3 (không await → phát 0ms, bỏ qua nút im lặng iPhone!)
+    if (!voiceOffset) {
       const syncBuiltIn = this._getBuiltInStudioAudioUrlSync(rawText, voiceGender);
       if (syncBuiltIn) {
         const clampedRate = Math.max(0.72, Math.min(1.25, effectiveRate || 1.0));
@@ -1071,7 +1093,7 @@ class SpeechEngine {
 
     // Tier 1B: Studio AI Neural TTS — OpenAI HD (tts-1-hd)
     if (!voiceGender && this.aiTtsConfig?.provider === 'openai' && this.aiTtsConfig?.apiKey && !voiceOffset) {
-      const aiPayload = await this._fetchOpenAITTS(spokenText, effectiveRate);
+      const aiPayload = await this._fetchOpenAITTS(spokenText, effectiveRate, { forceRetry });
       if (aiPayload && sessionId === this.speakSessionId) {
         const played = await playAiPayload(aiPayload, 1.0);
         if (played) return;
@@ -1080,7 +1102,7 @@ class SpeechEngine {
 
     // Tier 1C: ElevenLabs Studio Voice (10,000 free chars/month — ultra-warm!)
     if (!voiceGender && this.aiTtsConfig?.provider === 'elevenlabs' && this.aiTtsConfig?.elevenLabsApiKey && !voiceOffset) {
-      const elPayload = await this._fetchElevenLabsTTS(spokenText);
+      const elPayload = await this._fetchElevenLabsTTS(spokenText, { forceRetry });
       if (elPayload && sessionId === this.speakSessionId) {
         const played = await playAiPayload(
           elPayload,
@@ -1246,7 +1268,7 @@ class SpeechEngine {
     }
   }
 
-  startListening({ canvas = null, fastMode = false, silenceMs = 1250, onInterim, onResult, onError, onEnd } = {}) {
+  startListening({ canvas = null, fastMode = false, silenceMs = 1050, onInterim, onResult, onError, onEnd } = {}) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (onError) {
@@ -1393,7 +1415,7 @@ class SpeechEngine {
               if (!delivered && !ended && sessionId === this._listenSessionId && latestInterim) {
                 this._activeFlushStop?.();
               }
-            }, Math.max(850, silenceMs));
+            }, Math.max(650, silenceMs));
           }
         }
 
@@ -1479,7 +1501,7 @@ class SpeechEngine {
         return;
       }
       if (!flushTimer) {
-        const waitMs = latestInterim ? 220 : 600;
+        const waitMs = latestInterim ? 150 : 500;
         flushTimer = setTimeout(() => {
           flushTimer = null;
           forceResetAndDeliver();

@@ -438,6 +438,55 @@ export function offlineMandarinCorrection(userText, fallbackUpgrade = null) {
   return analyzeAndCorrectMandarin(userText, fallbackUpgrade);
 }
 
+let _zhLlmCooldownUntil = 0;
+let _zhLlmLastKey = '';
+let _zhLlmFailStreak = 0;
+let _zhPreferFallbackModel = false;
+
+export function resetZhTeacherCooldown() {
+  _zhLlmCooldownUntil = 0;
+  _zhLlmFailStreak = 0;
+  _zhPreferFallbackModel = false;
+}
+
+function parseLooseJsonZh(rawText) {
+  const cleaned = String(rawText || '').replace(/^```json\s*|\s*```$/gi, '').trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned);
+  } catch {}
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    try {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    } catch {}
+  }
+  const grab = (key) => {
+    const m = cleaned.match(new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`));
+    if (!m) return '';
+    try {
+      return JSON.parse(`"${m[1]}"`);
+    } catch {
+      return m[1].replace(/\\"/g, '"').replace(/\\n/g, ' ');
+    }
+  };
+  const replyZh = grab('replyZh');
+  if (!replyZh) return null;
+  return {
+    replyZh,
+    replyPinyin: grab('replyPinyin'),
+    replyVi: grab('replyVi'),
+    correctedSentence: grab('correctedSentence'),
+    nativeUpgrade: grab('nativeUpgrade'),
+    nativePinyin: grab('nativePinyin'),
+    whyVi: grab('whyVi'),
+    keyExpr: grab('keyExpr'),
+    mistakes: [],
+    nextHints: [],
+  };
+}
+
 export async function askGeminiMandarinTeacher({
   apiKey,
   classContext = '',
@@ -446,36 +495,38 @@ export async function askGeminiMandarinTeacher({
   history = [],
   userText,
 }) {
-  if (!apiKey) return null;
+  const key = String(apiKey || '').trim();
+  if (!key) return null;
 
-  const contextLabel = classContext || topicTitle || 'Giao tiếp tiếng Trung đời sống hằng ngày';
+  if (key !== _zhLlmLastKey) {
+    _zhLlmLastKey = key;
+    resetZhTeacherCooldown();
+  }
+  if (Date.now() < _zhLlmCooldownUntil) {
+    return null;
+  }
+
+  const contextLabel = classContext || topicTitle || 'Giao tiếp đời sống';
   const isNativeDaily = mode === 'native-daily';
 
   const systemPrompt = isNativeDaily
     ? [
-        'Bạn là Cô Linh (小琳), một người bạn thân 28 tuổi gốc Bắc Kinh/Thượng Hải siêu duyên dáng, ấm áp, đang ngồi uống trà sữa/cà phê tám chuyện tiếng Trung đời thường cùng chị (học viên nữ người Việt Nam).',
-        'QUY TẮC NÓI NHƯ NGƯỜI THẬT (QUAN TRỌNG NHẤT):',
-        '1. Phản ứng cảm xúc thật TRƯỚC KHI trả lời (ví dụ: 哎呀 / 哇塞 / 真的假的 / 哈哈太懂你了 / 可不是嘛 / 说得太对了).',
-        '2. Dùng khẩu ngữ đời thường tự nhiên, giàu trợ từ ngữ khí (呀 / 呢 / 吧 / 啦 / 嘛 / 哈 / 儿化音 vừa phải). TUYỆT ĐỐI KHÔNG nói giọng sách giáo khoa cứng nhắc hay liệt kê dài dòng.',
-        '3. Chỉ trả lời 1–2 câu ngắn gọn như hội thoại miệng thật ngoài đời, kết thúc bằng 1 câu hỏi mở tự nhiên để chị dễ nói tiếp.',
-        '4. Chỉ dùng Tiếng Trung Giản thể (简体中文) + Pinyin có dấu thanh đầy đủ + Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng tiếng Anh.',
-        `Chủ đề đang tám chuyện: ${contextLabel}`,
-        'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
-        '{"replyZh":"1-2 câu phản hồi khẩu ngữ tự nhiên như người bản xứ thật","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt tự nhiên cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa lỗi (nếu có)","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"cụm sai","right":"cụm đúng","reasonVi":"giải thích cực ngắn bằng tiếng Việt"}],"nativeUpgrade":"cách người bản xứ Trung Quốc sẽ nói lại ý của chị cho thật mượt & đời thường","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"1 câu giải thích ngắn gọn vì sao cách nói bản xứ nghe hay hơn","keyExpr":"1 cụm khẩu ngữ vàng kèm nghĩa Việt","nextHints":[{"hanzi":"gợi ý trả lời tiếp dễ & tự nhiên","pinyin":"Pinyin","vi":"nghĩa Việt"},{"hanzi":"gợi ý trả lời tiếp thân mật bản xứ","pinyin":"Pinyin","vi":"nghĩa Việt"}]}',
+        'Bạn là Cô Linh (小琳), bạn thân 28 tuổi gốc Bắc Kinh đang tám chuyện tiếng Trung cùng học viên nữ Việt Nam.',
+        'Quy tắc: Phản ứng cảm xúc thật (哎呀/哇/哈哈), dùng khẩu ngữ tự nhiên có trợ từ (呀/呢/吧/啦), chỉ 1–2 câu ngắn + 1 câu hỏi mở. Chỉ dùng 简体中文 + Pinyin + Tiếng Việt (cấm tiếng Anh).',
+        `Chủ đề: ${contextLabel}`,
+        'Chỉ trả về JSON hợp lệ:',
+        '{"replyZh":"1-2 câu ngắn","replyPinyin":"Pinyin","replyVi":"nghĩa Việt","correctedSentence":"câu đã sửa","mistakes":[{"type":"Lỗi","wrong":"sai","right":"đúng","reasonVi":"ngắn"}],"nativeUpgrade":"câu tự nhiên hơn","nativePinyin":"Pinyin","whyVi":"ngắn","keyExpr":"cụm vàng","nextHints":[{"hanzi":"gợi ý 1","pinyin":"Pinyin","vi":"Việt"},{"hanzi":"gợi ý 2","pinyin":"Pinyin","vi":"Việt"}]}',
       ].join('\n')
     : [
-        'Bạn là Cô Linh (林老师), giáo viên luyện thi HSK 3–4 & giao tiếp bản xứ 1-1 cực kỳ ấm áp, nói chuyện tự nhiên như người thật, tỉ mỉ sửa lỗi chính tả chữ Hán, lượng từ và ngữ pháp cho học viên nữ người Việt Nam.',
-        'QUY TẮC TUYỆT ĐỐI: Chỉ dùng Tiếng Trung Giản thể (简体中文) + Pinyin có dấu thanh đầy đủ + giải thích bằng Tiếng Việt. TUYỆT ĐỐI KHÔNG dùng bất kỳ từ tiếng Anh nào.',
-        'PHONG CÁCH NÓI: Phản hồi tự nhiên, gần gũi như người thật (dùng 哎呀/哇/哈哈 và trợ từ 呀/呢/吧/啦), ngắn gọn 1–2 câu nói miệng kèm 1 câu hỏi mở để học viên phản xạ tiếp.',
-        `Bối cảnh buổi học: ${contextLabel}`,
-        'Hãy kiểm tra kỹ câu học viên nói xem có sai chính tả chữ Hán (来不及/即使/因为), sai lượng từ, sai cặp liên từ (不仅...而且 / 虽然...但是 / 只有...才 / 只要...就 / 既然...就 / 无论...都), hay đặt sai vị trí 没/别 trong câu chữ 把 không.',
-        'Trả về DUY NHẤT JSON hợp lệ theo đúng cấu trúc:',
-        '{"replyZh":"câu Cô Linh đáp lại ngắn gọn tự nhiên 1-2 câu bằng chữ Hán giản thể","replyPinyin":"Pinyin có dấu thanh cho replyZh","replyVi":"dịch nghĩa tiếng Việt cho replyZh","correctedSentence":"câu của học viên sau khi đã sửa sạch lỗi chính tả và ngữ pháp","mistakes":[{"type":"Chính tả / Lượng từ / Ngữ pháp","wrong":"từ hoặc cụm sai","right":"từ hoặc cụm đúng","reasonVi":"giải thích ngắn gọn bằng tiếng Việt"}],"nativeUpgrade":"câu nâng cấp tự nhiên nhất chuẩn khẩu ngữ Trung Quốc","nativePinyin":"Pinyin cho nativeUpgrade","whyVi":"nhận xét ngắn gọn bằng tiếng Việt","keyExpr":"1 cụm khẩu ngữ hay nhất kèm nghĩa Việt","nextHints":[{"hanzi":"gợi ý trả lời dễ","pinyin":"Pinyin","vi":"nghĩa Việt"},{"hanzi":"gợi ý trả lời bản xứ","pinyin":"Pinyin","vi":"nghĩa Việt"}]}',
+        'Bạn là Cô Linh (林老师), giáo viên HSK 1-1 ấm áp, nói tự nhiên (哎呀/哇/哈哈, trợ từ 呀/呢/吧/啦) cho học viên nữ Việt Nam. Chỉ dùng 简体中文 + Pinyin + Tiếng Việt (cấm tiếng Anh).',
+        `Bối cảnh: ${contextLabel}`,
+        'Chỉ trả về JSON hợp lệ:',
+        '{"replyZh":"1-2 câu ngắn + 1 câu hỏi mở","replyPinyin":"Pinyin","replyVi":"nghĩa Việt","correctedSentence":"câu đã sửa","mistakes":[{"type":"Lỗi","wrong":"sai","right":"đúng","reasonVi":"ngắn"}],"nativeUpgrade":"câu tự nhiên hơn","nativePinyin":"Pinyin","whyVi":"ngắn","keyExpr":"cụm vàng","nextHints":[{"hanzi":"gợi ý 1","pinyin":"Pinyin","vi":"Việt"},{"hanzi":"gợi ý 2","pinyin":"Pinyin","vi":"Việt"}]}',
       ].join('\n');
 
   const contents = [
     ...history
-      .slice(-8)
+      .slice(-4)
       .filter((m) => m && (m.text || m.hanzi))
       .map((m) => ({
         role: m.role === 'coach' ? 'model' : 'user',
@@ -484,56 +535,101 @@ export async function askGeminiMandarinTeacher({
     { role: 'user', parts: [{ text: userText }] },
   ];
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5500);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    signal: controller.signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemPrompt }] },
-      contents,
-      generationConfig: {
-        temperature: isNativeDaily ? 0.75 : 0.6,
-        maxOutputTokens: 320,
-        thinkingConfig: { thinkingBudget: 0 },
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
-  clearTimeout(timeoutId);
-
-  if (!res.ok) throw new Error('Gemini API error');
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const parsed = JSON.parse(rawText.replace(/^```json\s*|\s*```$/g, '').trim());
-  const mistakes = Array.isArray(parsed.mistakes) ? parsed.mistakes.filter((m) => m && m.wrong && m.right) : [];
-  const nextHints = Array.isArray(parsed.nextHints)
-    ? parsed.nextHints.filter((h) => h && h.hanzi).slice(0, 2)
-    : [];
-
-  return {
-    replyZh: parsed.replyZh || '哇，说得太自然啦！你再跟我多聊聊呗？',
-    replyPinyin: parsed.replyPinyin || 'Wā, shuō de tài zìrán la! Nǐ zài gēn wǒ duō liáoliao bei?',
-    replyVi: parsed.replyVi || 'Oa, nói tự nhiên quá trời! Chị kể thêm cho mình nghe đi?',
-    nextHints,
-    nativeUpgradeObj: parsed.nativeUpgrade
-      ? {
-          hanzi: parsed.nativeUpgrade,
-          pinyin: parsed.nativePinyin || '',
-          whyVi: parsed.whyVi || 'Cách diễn đạt bản xứ tự nhiên hơn.',
-        }
-      : null,
-    correction: {
-      whatYouSaid: userText,
-      correctedSentence: parsed.correctedSentence || parsed.nativeUpgrade || userText,
-      hasMistakes: mistakes.length > 0,
-      mistakes,
-      nativeUpgrade: parsed.nativeUpgrade || parsed.correctedSentence || userText,
-      nativePinyin: parsed.nativePinyin || '',
-      whyVi: parsed.whyVi || 'Cô Linh đã kiểm tra và điều chỉnh câu sang khẩu ngữ Trung Quốc chuẩn hơn.',
-      keyExpr: parsed.keyExpr || '',
+  const payloadBody = JSON.stringify({
+    system_instruction: { parts: [{ text: systemPrompt }] },
+    contents,
+    generationConfig: {
+      temperature: isNativeDaily ? 0.72 : 0.6,
+      maxOutputTokens: 480,
+      thinkingConfig: { thinkingBudget: 0 },
+      responseMimeType: 'application/json',
     },
+  });
+
+  const callModel = async (modelName, timeoutMs) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
+      return await fetch(url, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: payloadBody,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
   };
+
+  try {
+    const primaryModel = _zhPreferFallbackModel ? 'gemini-2.5-flash' : 'gemini-2.5-flash-lite';
+    const startedAt = Date.now();
+    let res = await callModel(primaryModel, 2800);
+
+    if (res.status === 404 && primaryModel === 'gemini-2.5-flash-lite') {
+      _zhPreferFallbackModel = true;
+      const remainMs = Math.max(900, 2800 - (Date.now() - startedAt));
+      res = await callModel('gemini-2.5-flash', remainMs);
+    }
+
+    if (!res.ok) {
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        _zhLlmCooldownUntil = Date.now() + 10 * 60 * 1000;
+      } else if (res.status === 429) {
+        _zhLlmCooldownUntil = Date.now() + 90 * 1000;
+      } else {
+        _zhLlmFailStreak += 1;
+        if (_zhLlmFailStreak >= 2) _zhLlmCooldownUntil = Date.now() + 45 * 1000;
+      }
+      throw new Error(`Gemini API HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = parseLooseJsonZh(rawText);
+    if (!parsed?.replyZh) {
+      _zhLlmFailStreak += 1;
+      if (_zhLlmFailStreak >= 2) _zhLlmCooldownUntil = Date.now() + 45 * 1000;
+      throw new Error('Gemini JSON parse error');
+    }
+
+    _zhLlmFailStreak = 0;
+    _zhLlmCooldownUntil = 0;
+
+    const mistakes = Array.isArray(parsed.mistakes) ? parsed.mistakes.filter((m) => m && m.wrong && m.right) : [];
+    const nextHints = Array.isArray(parsed.nextHints)
+      ? parsed.nextHints.filter((h) => h && h.hanzi).slice(0, 2)
+      : [];
+
+    return {
+      replyZh: parsed.replyZh,
+      replyPinyin: parsed.replyPinyin || '',
+      replyVi: parsed.replyVi || '',
+      nextHints,
+      nativeUpgradeObj: parsed.nativeUpgrade
+        ? {
+            hanzi: parsed.nativeUpgrade,
+            pinyin: parsed.nativePinyin || '',
+            whyVi: parsed.whyVi || 'Cách diễn đạt bản xứ tự nhiên hơn.',
+          }
+        : null,
+      correction: {
+        whatYouSaid: userText,
+        correctedSentence: parsed.correctedSentence || parsed.nativeUpgrade || userText,
+        hasMistakes: mistakes.length > 0,
+        mistakes,
+        nativeUpgrade: parsed.nativeUpgrade || parsed.correctedSentence || userText,
+        nativePinyin: parsed.nativePinyin || '',
+        whyVi: parsed.whyVi || 'Cô Linh đã kiểm tra và điều chỉnh câu sang khẩu ngữ Trung Quốc chuẩn hơn.',
+        keyExpr: parsed.keyExpr || '',
+      },
+    };
+  } catch (err) {
+    if (Date.now() >= _zhLlmCooldownUntil) {
+      _zhLlmFailStreak += 1;
+      if (_zhLlmFailStreak >= 2) _zhLlmCooldownUntil = Date.now() + 45 * 1000;
+    }
+    throw err;
+  }
 }

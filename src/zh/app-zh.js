@@ -143,6 +143,7 @@ import {
   analyzeAndCorrectMandarin,
   offlineMandarinCorrection,
   askGeminiMandarinTeacher,
+  resetZhTeacherCooldown,
 } from './engine/ai-teacher-zh.js';
 import {
   generateNaturalMandarinReply,
@@ -2131,6 +2132,7 @@ function ensureDailyNativeReady() {
 
 function startDailyNativeMic() {
   if (ui.nativeListening) return;
+  zhSpeechEngine._primeSharedAudioForIOSZh?.();
   zhSpeechEngine.stopSpeaking();
   ui.nativeListening = true;
   ui.nativeStopping = false;
@@ -2142,6 +2144,7 @@ function startDailyNativeMic() {
   const started = zhSpeechEngine.startListening({
     canvasEl: document.getElementById('native-waveform'),
     fastMode: true,
+    silenceMs: 900,
     onInterim: (txt) => {
       ui.nativeInterim = txt;
       const inputEl = document.getElementById('native-text-input');
@@ -2222,7 +2225,7 @@ function speakDailyNativeAndAutoListen(hanzi, topicId) {
           ) {
             startDailyNativeMic();
           }
-        }, 450);
+        }, 220);
       }
     },
   });
@@ -2250,7 +2253,7 @@ function startDailyNativeTopic(topicId, autoSpeak = true) {
   ];
   renderMain();
   if (autoSpeak) {
-    setTimeout(() => speakDailyNativeAndAutoListen(topic.opener.hanzi, topic.id), 220);
+    setTimeout(() => speakDailyNativeAndAutoListen(topic.opener.hanzi, topic.id), 40);
   }
 }
 
@@ -2312,10 +2315,10 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
   if (geminiKey) {
     ui.nativeThinking = true;
     renderMain();
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       const box = document.getElementById('native-chat-box');
       if (box) box.scrollTop = box.scrollHeight;
-    }, 60);
+    });
     try {
       const aiRes = await askGeminiMandarinTeacher({
         apiKey: geminiKey,
@@ -2338,11 +2341,11 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
         });
         awardNativeTopicCompletionIfReady(topic);
         renderMain();
-        setTimeout(() => {
+        requestAnimationFrame(() => {
           const box = document.getElementById('native-chat-box');
           if (box) box.scrollTop = box.scrollHeight;
-          speakDailyNativeAndAutoListen(aiRes.replyZh, topic.id);
-        }, 140);
+        });
+        speakDailyNativeAndAutoListen(aiRes.replyZh, topic.id);
         return;
       }
     } catch (_) {
@@ -2366,11 +2369,11 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
     });
     awardNativeTopicCompletionIfReady(topic);
     renderMain();
-    setTimeout(() => {
+    requestAnimationFrame(() => {
       const box = document.getElementById('native-chat-box');
       if (box) box.scrollTop = box.scrollHeight;
-      speakDailyNativeAndAutoListen(curTurn.coachReply.hanzi, topic.id);
-    }, 140);
+    });
+    speakDailyNativeAndAutoListen(curTurn.coachReply.hanzi, topic.id);
     return;
   }
 
@@ -2391,11 +2394,11 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
   });
   awardNativeTopicCompletionIfReady(topic);
   renderMain();
-  setTimeout(() => {
+  requestAnimationFrame(() => {
     const box = document.getElementById('native-chat-box');
     if (box) box.scrollTop = box.scrollHeight;
-    speakDailyNativeAndAutoListen(natural.hanzi, topic.id);
-  }, 140);
+  });
+  speakDailyNativeAndAutoListen(natural.hanzi, topic.id);
 }
 
 function renderDailyNativeView() {
@@ -4347,6 +4350,7 @@ function bindViewHandlers() {
       return;
     }
     zhStorage.updateProfile({ geminiApiKey: val });
+    resetZhTeacherCooldown();
     renderMain();
     showToast('✨ Đã bật AI Người thật 100%!', 'Từ câu tiếp theo Cô Linh sẽ ứng biến sống động như người Bắc Kinh thật!');
   });
@@ -4389,6 +4393,7 @@ function bindViewHandlers() {
   document.getElementById('native-text-submit')?.addEventListener('click', () => {
     const val = document.getElementById('native-text-input')?.value?.trim();
     if (val) {
+      zhSpeechEngine._primeSharedAudioForIOSZh?.();
       ui.zhKbdOpen.native = false;
       ui.zhHintOpen.native = false;
       handleDailyNativeSubmit(val);
@@ -4399,6 +4404,7 @@ function bindViewHandlers() {
     if (e.key === 'Enter') {
       const val = e.currentTarget.value.trim();
       if (val) {
+        zhSpeechEngine._primeSharedAudioForIOSZh?.();
         ui.zhKbdOpen.native = false;
         ui.zhHintOpen.native = false;
         handleDailyNativeSubmit(val);
@@ -5137,6 +5143,7 @@ document.addEventListener('click', (e) => {
   }
 
   if (target.dataset.useNativeHint) {
+    zhSpeechEngine._primeSharedAudioForIOSZh?.();
     handleDailyNativeSubmit(target.dataset.useNativeHint);
     return;
   }

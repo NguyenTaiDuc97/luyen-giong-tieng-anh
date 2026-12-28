@@ -4648,27 +4648,25 @@ function speakCoachTurnAndAutoListen(coachText, scenarioId) {
     !speechEngine._isIOSDevice() &&
     speechEngine.supportsRecognition();
 
-  setTimeout(() => {
-    if (ui.tab !== 'conversation' || ui.activeScenarioId !== scenarioId || ui.chatFinished) return;
-    speechEngine.speak(coachText, {
-      onEnd: () => {
-        if (
-          shouldAutoMic &&
-          storage.getState().profile.handsFreeCall === true &&
-          ui.tab === 'conversation' &&
-          ui.activeScenarioId === scenarioId &&
-          !ui.chatFinished &&
-          !ui.chatListening
-        ) {
-          setTimeout(() => {
-            if (ui.tab === 'conversation' && ui.activeScenarioId === scenarioId && !ui.chatListening) {
-              startChatMic();
-            }
-          }, 420);
-        }
-      },
-    });
-  }, 240);
+  if (ui.tab !== 'conversation' || ui.activeScenarioId !== scenarioId || ui.chatFinished) return;
+  speechEngine.speak(coachText, {
+    onEnd: () => {
+      if (
+        shouldAutoMic &&
+        storage.getState().profile.handsFreeCall === true &&
+        ui.tab === 'conversation' &&
+        ui.activeScenarioId === scenarioId &&
+        !ui.chatFinished &&
+        !ui.chatListening
+      ) {
+        setTimeout(() => {
+          if (ui.tab === 'conversation' && ui.activeScenarioId === scenarioId && !ui.chatListening) {
+            startChatMic();
+          }
+        }, 220);
+      }
+    },
+  });
 }
 
 function startScenario(scenarioId) {
