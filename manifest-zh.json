@@ -1,7 +1,7 @@
 {
-  "name": "HuaSpeak HSK 3 & 4 — Lộ trình Tiếng Trung Giản Thể",
-  "short_name": "HuaSpeak HSK3-4",
-  "description": "Chương trình Tiếng Trung Giản Thể chuẩn HSK 3 (20 bài · 100 từ) & HSK 4 (28 ngày · 140 từ): lớp 1–1 cùng Cô Linh, luyện nghe bỏ chữ giải mã bẫy đề thi và tự động sửa lỗi chính tả khi nói.",
+  "name": "HuaSpeak — Luyện giao tiếp Tiếng Trung",
+  "short_name": "HuaSpeak Trung",
+  "description": "Lộ trình giao tiếp tiếng Trung HSK 3–4 và các chặng học nội bộ theo dải HSK 7–9 của HSK 3.0, gồm hội thoại, nghe hiểu, từ vựng theo ngữ cảnh và phân tích ngữ pháp.",
   "start_url": "./zh.html",
   "display": "standalone",
   "background_color": "#070B19",

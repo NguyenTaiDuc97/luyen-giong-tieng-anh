@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>HuaSpeak HSK 3 &amp; 4 · 华语三级/四级 — Lộ trình HSK 3 → HSK 4 &amp; Giao tiếp Tiếng Trung</title>
+  <title>HuaSpeak · Lộ trình Tiếng Trung HSK 3–4 &amp; 7–9</title>
   <meta
     name="description"
-    content="Trang học Tiếng Trung Giản Thể chuẩn HSK 3 (20 bài · 100 từ cốt lõi) & HSK 4 (28 ngày · 140 từ cốt lõi): lớp 1–1 cùng Cô Linh, luyện nghe bỏ chữ giải mã bẫy đề HSK 3–4 và tự động sửa lỗi chính tả khi nói."
+    content="Luyện giao tiếp tiếng Trung theo lộ trình HSK 3–4 và các chặng nâng cao HSK 7–9: hội thoại, nghe hiểu, từ vựng trong ngữ cảnh và phân tích ngữ pháp."
   />
   <meta name="theme-color" content="#070B19" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -29,12 +29,12 @@
 <body class="theme-zh">
   <div id="app-shell" class="app-shell">
     <!-- Thanh điều hướng Máy tính -->
-    <aside class="sidebar" aria-label="Điều hướng Tiếng Trung HSK 3 &amp; HSK 4">
+    <aside class="sidebar" aria-label="Điều hướng Tiếng Trung HSK 3, 4 và 7–9">
       <div class="sidebar-brand">
-        <img src="./assets/icon-zh.svg" alt="Biểu tượng HuaSpeak HSK 3 &amp; 4" class="brand-logo" width="40" height="40" />
+        <img src="./assets/icon-zh.svg" alt="Biểu tượng HuaSpeak Tiếng Trung" class="brand-logo" width="40" height="40" />
         <div class="brand-copy">
           <span class="brand-name" id="zh-brand-name">HuaSpeak HSK 3</span>
-          <span class="brand-tag" id="zh-brand-tag">Lộ trình HSK 3 &amp; HSK 4</span>
+          <span class="brand-tag" id="zh-brand-tag">HSK 3–4 · HSK 7–9 nâng cao</span>
         </div>
       </div>
 
@@ -44,10 +44,13 @@
         <a href="./zh.html" class="lang-switch-btn active" id="switch-to-zh" aria-current="page">🇨🇳 Tiếng Trung</a>
       </div>
 
-      <!-- Chuyển cấp độ đào tạo: HSK 3 <-> HSK 4 -->
-      <div class="lang-switcher" id="sidebar-hsk-switcher" role="group" aria-label="Chọn cấp độ HSK" style="margin-top:-6px;">
-        <button type="button" class="lang-switch-btn active" data-set-hsk-level="hsk3" id="sidebar-hsk3-btn">📘 HSK 3</button>
-        <button type="button" class="lang-switch-btn" data-set-hsk-level="hsk4" id="sidebar-hsk4-btn">🎓 HSK 4</button>
+      <!-- Các cấp HSK: 7–9 là các chặng học nội bộ trong dải HSK 3.0 -->
+      <div class="lang-switcher hsk-level-switcher" id="sidebar-hsk-switcher" role="group" aria-label="Chọn cấp độ HSK" style="margin-top:-6px;">
+        <button type="button" class="lang-switch-btn active" data-set-hsk-level="hsk3" aria-pressed="true">📘 HSK 3</button>
+        <button type="button" class="lang-switch-btn" data-set-hsk-level="hsk4" aria-pressed="false">🎓 HSK 4</button>
+        <button type="button" class="lang-switch-btn" data-set-hsk-level="hsk7" aria-pressed="false">🧠 HSK 7</button>
+        <button type="button" class="lang-switch-btn" data-set-hsk-level="hsk8" aria-pressed="false">💼 HSK 8</button>
+        <button type="button" class="lang-switch-btn" data-set-hsk-level="hsk9" aria-pressed="false">🎤 HSK 9</button>
       </div>
 
       <nav class="nav-list" id="desktop-nav">

@@ -72,14 +72,64 @@ function renderZhTopBar(title, state, { showGear = false } = {}) {
 }
 
 // ==================== 1. TAB HÔM NAY ====================
-export function renderTodayHubZhView({ state, weeklyDays, hskLevel }) {
+export function renderTodayHubZhView({ state, weeklyDays, hskLevel, conversationTopic }) {
   const journey = computeHSKJourney(state);
   const completedMissions = state.elsa?.completedMissions || [];
   const activePreset = ZH_VOICE_PRESETS[state.profile?.voicePreset || 'warm-lin'] || ZH_VOICE_PRESETS['warm-lin'];
+  const hskLabel = ({ hsk3: 'HSK 3', hsk4: 'HSK 4', hsk7: 'HSK 7', hsk8: 'HSK 8', hsk9: 'HSK 9' })[hskLevel] || 'HSK 3';
+  const advanced = ['hsk7', 'hsk8', 'hsk9'].includes(hskLevel);
+  const completedAdvancedStages = (state.completedDays || []).filter((id) => String(id).startsWith(`${hskLevel}-`)).length;
+  const advancedProgress = Math.min(100, Math.round((completedAdvancedStages / 7) * 100));
+  const spokenToday = Number(state.stats?.todaySpokenTurns) || 0;
+  const spokenGoal = Math.max(1, Number(state.profile?.dailySpokenGoal) || 20);
+  const speakingProgress = Math.min(100, Math.round((spokenToday / spokenGoal) * 100));
 
   return `
     <section class="elsa-screen">
       ${renderZhTopBar('Hôm nay', state)}
+
+      <div class="zh-level-pills" role="group" aria-label="Chọn cấp độ luyện tiếng Trung">
+        ${[
+          ['hsk3', 'HSK 3'],
+          ['hsk4', 'HSK 4'],
+          ['hsk7', 'HSK 7'],
+          ['hsk8', 'HSK 8'],
+          ['hsk9', 'HSK 9'],
+        ].map(([id, label]) => `
+          <button type="button" class="${hskLevel === id ? 'active' : ''}" data-set-hsk-level="${id}" aria-pressed="${hskLevel === id}">
+            ${label}
+          </button>
+        `).join('')}
+      </div>
+
+      <article class="zh-communication-card">
+        <div class="zh-communication-copy">
+          <span class="zh-communication-kicker">GIAO TIẾP HÔM NAY · ${hskLabel}</span>
+          <h2>${advanced ? 'Luyện nhập vai chuyên sâu' : 'Nói tiếng Trung cùng Cô Linh'}</h2>
+          <p>${esc(conversationTopic?.title || 'Luyện hội thoại theo tình huống thực tế')}</p>
+          <div class="zh-communication-progress">
+            <div class="zh-communication-progress-label">
+              <span>Tiến độ nói hôm nay</span>
+              <strong>${spokenToday}/${spokenGoal} lượt</strong>
+            </div>
+            <div
+              class="zh-communication-progress-track"
+              role="progressbar"
+              aria-label="Tiến độ nói tiếng Trung hôm nay"
+              aria-valuemin="0"
+              aria-valuemax="${spokenGoal}"
+              aria-valuenow="${Math.min(spokenToday, spokenGoal)}"
+            >
+              <span style="width:${speakingProgress}%"></span>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="zh-communication-cta" data-zh-elsa-action="open-active-conversation">
+          <span aria-hidden="true">🎙</span>
+          <span>${advanced ? 'Bắt đầu nhập vai' : 'Bắt đầu nói'}</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </article>
 
       <!-- Chuỗi 7 ngày -->
       <div class="elsa-streak-strip" aria-label="Chuỗi luyện Tiếng Trung 7 ngày">
@@ -100,12 +150,17 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel }) {
         <div class="elsa-mission-list">
           ${ZH_DAILY_MISSIONS.map((m) => {
             const done = completedMissions.includes(m.id);
+            const title = advanced && m.id === 'grammar' ? `Phân tích trật tự câu ${hskLabel}` : m.title;
+            const subtitle = advanced && m.id === 'grammar'
+              ? 'Tìm chủ thể, từ nối và lý do mỗi cụm đứng đúng vị trí'
+              : m.subtitle;
+            const action = advanced && m.id === 'grammar' ? 'open-advanced-grammar' : m.action;
             return `
-              <button type="button" class="elsa-mission-row ${done ? 'done' : ''}" data-zh-elsa-action="${m.action}">
+              <button type="button" class="elsa-mission-row ${done ? 'done' : ''}" data-zh-elsa-action="${action}">
                 <span class="elsa-mission-ic">${m.icon}</span>
                 <div class="elsa-mission-copy">
-                  <strong>${esc(m.title)}</strong>
-                  <span>${esc(m.subtitle)} · +${m.rewardGems} 💎</span>
+                  <strong>${esc(title)}</strong>
+                  <span>${esc(subtitle)} · +${m.rewardGems} 💎</span>
                 </div>
                 <span class="elsa-mission-pill ${done ? 'done' : ''}">${done ? '✓ 1/1' : '0/1 ›'}</span>
               </button>
@@ -115,27 +170,46 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel }) {
       </div>
 
       <!-- Hành trình HSK của chị -->
-      <button type="button" class="elsa-card elsa-journey-card" id="open-zh-journey-modal-btn">
-        <div class="elsa-journey-top">
-          <div>
-            <span class="elsa-journey-kicker">Hành trình Tiếng Trung của chị (${hskLevel === 'hsk4' ? 'HSK 4' : 'HSK 3'})</span>
-            <strong class="elsa-journey-lvl">${esc(journey.hsk)} · ${esc(journey.levelVi)}</strong>
-          </div>
-          <span class="elsa-journey-badge">${journey.hskScore}/300 điểm ›</span>
-        </div>
-        <div class="elsa-journey-bar-row">
-          <span class="elsa-cefr-chip active">${esc(journey.hsk)}</span>
-          <div class="elsa-journey-track">
-            <div class="elsa-journey-fill" style="width:${journey.percent}%"></div>
-            <span class="elsa-journey-pct">${journey.percent}%</span>
-          </div>
-          <span class="elsa-cefr-chip next">${esc(journey.nextHsk)}</span>
-        </div>
-      </button>
+      ${advanced
+        ? `
+          <section class="elsa-card elsa-journey-card" aria-label="Tiến độ lộ trình khẩu ngữ ${hskLabel}">
+            <div class="elsa-journey-top">
+              <div>
+                <span class="elsa-journey-kicker">Lộ trình khẩu ngữ ${hskLabel} · HSK 3.0</span>
+                <strong class="elsa-journey-lvl">7 chặng lập luận &amp; giao tiếp chuyên sâu</strong>
+              </div>
+              <span class="elsa-journey-badge">${completedAdvancedStages}/7 chặng</span>
+            </div>
+            <div class="zh-communication-progress-track" role="progressbar" aria-label="Tiến độ lộ trình ${hskLabel}" aria-valuemin="0" aria-valuemax="7" aria-valuenow="${completedAdvancedStages}">
+              <span style="width:${advancedProgress}%"></span>
+            </div>
+            <p class="zh-advanced-note">Các mức 7–9 là chặng học nội bộ trong dải HSK 7–9, không phải các kỳ thi tách biệt.</p>
+          </section>
+        `
+        : `
+          <button type="button" class="elsa-card elsa-journey-card" id="open-zh-journey-modal-btn">
+            <div class="elsa-journey-top">
+              <div>
+                <span class="elsa-journey-kicker">Hành trình Tiếng Trung của chị (${hskLabel})</span>
+                <strong class="elsa-journey-lvl">${esc(journey.hsk)} · ${esc(journey.levelVi)}</strong>
+              </div>
+              <span class="elsa-journey-badge">${journey.hskScore}/300 điểm ›</span>
+            </div>
+            <div class="elsa-journey-bar-row">
+              <span class="elsa-cefr-chip active">${esc(journey.hsk)}</span>
+              <div class="elsa-journey-track">
+                <div class="elsa-journey-fill" style="width:${journey.percent}%"></div>
+                <span class="elsa-journey-pct">${journey.percent}%</span>
+              </div>
+              <span class="elsa-cefr-chip next">${esc(journey.nextHsk)}</span>
+            </div>
+          </button>
+        `
+      }
 
       <!-- Thanh mở nhanh -->
       <div class="elsa-quick-launch-row">
-        <button type="button" class="elsa-quick-pill primary" data-zh-elsa-action="open-daily-native">
+        <button type="button" class="elsa-quick-pill primary" data-zh-elsa-action="open-active-conversation">
           <span>👩‍🏫</span> Cô Linh 1–1
         </button>
         <button type="button" class="elsa-quick-pill" data-open-zh-voice-studio="1" title="Chỉnh giọng Tiếng Trung trầm ấm">
@@ -321,7 +395,8 @@ export function renderVoiceStudioZhModalHtml({ state, voices = [], activeVoice =
 
 // ==================== 2. TAB HỌC (CHƯƠNG HỌC HSK 3-4) ====================
 export function renderLearnChaptersZhView({ state, elsaUi, hskLevel, renderRoadmapView, renderVocabView }) {
-  const sub = elsaUi.learnSubMode || 'chapters';
+  const advanced = ['hsk7', 'hsk8', 'hsk9'].includes(hskLevel);
+  const sub = advanced && elsaUi.learnSubMode === 'chapters' ? 'roadmap' : elsaUi.learnSubMode || 'chapters';
   if (sub === 'roadmap') {
     return `
       <div class="elsa-learn-switcher-wrap">${renderZhLearnSubSwitcher(sub, hskLevel)}</div>
@@ -395,10 +470,16 @@ export function renderLearnChaptersZhView({ state, elsaUi, hskLevel, renderRoadm
 }
 
 function renderZhLearnSubSwitcher(active, hskLevel) {
+  const advanced = ['hsk7', 'hsk8', 'hsk9'].includes(hskLevel);
+  const levelLabel = hskLevel === 'hsk4'
+    ? 'HSK 4 (28d)'
+    : ['hsk7', 'hsk8', 'hsk9'].includes(hskLevel)
+      ? `${hskLevel.replace('hsk', 'HSK ')} (7 chặng)`
+      : 'HSK 3 (20b)';
   return `
     <div class="elsa-seg-bar">
-      <button type="button" class="elsa-seg-btn ${active === 'chapters' ? 'active' : ''}" data-zh-learn-sub="chapters">📖 Chương học</button>
-      <button type="button" class="elsa-seg-btn ${active === 'roadmap' ? 'active' : ''}" data-zh-learn-sub="roadmap">🗺 ${hskLevel === 'hsk4' ? 'HSK 4 (28d)' : 'HSK 3 (20b)'}</button>
+      ${advanced ? '' : `<button type="button" class="elsa-seg-btn ${active === 'chapters' ? 'active' : ''}" data-zh-learn-sub="chapters">📖 Chương học</button>`}
+      <button type="button" class="elsa-seg-btn ${active === 'roadmap' ? 'active' : ''}" data-zh-learn-sub="roadmap">🗺 ${levelLabel}</button>
       <button type="button" class="elsa-seg-btn ${active === 'vocab' ? 'active' : ''}" data-zh-learn-sub="vocab">📘 Từ vựng</button>
     </div>
   `;

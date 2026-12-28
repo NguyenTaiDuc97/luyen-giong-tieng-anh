@@ -4,6 +4,13 @@
 
 ## Tính năng nổi bật
 
+### HuaSpeak Tiếng Trung
+
+- Bên cạnh các lộ trình HSK 3 và HSK 4, trang `zh.html` có ba chặng khẩu ngữ nâng cao HSK 7, 8 và 9; mỗi chặng gồm 7 chủ đề, từ vựng trong ngữ cảnh, nghe hiểu, phản xạ nói và nhập vai.
+- Các chặng 7–9 là nội dung học nội bộ theo dải HSK 7–9 của HSK 3.0, không phải ba kỳ thi HSK độc lập. Chủ đề tập trung vào lập luận, đàm phán, chính sách, công nghệ và diễn đạt sắc thái.
+- Chọn cấp độ trong thanh bên; trên điện thoại, chọn ngay ở hàng cấp độ trên trang “Hôm nay”.
+- Bài luyện câu có phần phân tích trật tự từ: chỉ ra chủ thể, cặp cấu trúc, vị trí phó từ và lý do từng cụm đứng theo thứ tự đó.
+
 1. **Lộ trình bài tập 28 ngày (4 Tuần)**:
    - **Tuần 1**: Nền tảng giọng Mỹ & Âm cuối (`/θ/ & /ð/`, Ending Sounds `/t, d, s, z, k/`, Flap-T, âm `/r/` cong lưỡi).
    - **Tuần 2**: Giao tiếp Công sở & Họp hành (Giới thiệu bản thân, Daily Stand-up, Họp online, Góp ý tinh tế).

@@ -15,6 +15,7 @@ import {
   HSK3_REFLEX_PROMPTS,
   HSK3_GAME_STAGES,
 } from './data/hsk3-pack.js';
+import { HSK_ADVANCED_PACKS } from './data/hsk-advanced-pack.js';
 import {
   ZH_DAILY_NATIVE_TOPICS,
   ZH_NATIVE_FILLERS,
@@ -83,7 +84,7 @@ const KEYBOARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 function loadSavedHskLevel() {
   try {
     const saved = localStorage.getItem('huaspeak_hsk_level');
-    if (saved === 'hsk3' || saved === 'hsk4') return saved;
+    if (['hsk3', 'hsk4', 'hsk7', 'hsk8', 'hsk9'].includes(saved)) return saved;
   } catch (_) {}
   return 'hsk3';
 }
@@ -92,7 +93,7 @@ let zhSaTimer = null;
 let zhMtgTimer = null;
 
 const ui = {
-  hskLevel: loadSavedHskLevel(), // 'hsk3' | 'hsk4'
+  hskLevel: loadSavedHskLevel(),
   tab: 'today',
   convSubMode: 'daily-native', // daily-native | classroom | listening | scenarios | reflex | game
   zhHintOpen: {},
@@ -250,51 +251,63 @@ const ui = {
 function isHsk3() {
   return ui.hskLevel === 'hsk3';
 }
+function getAdvancedPack() {
+  return HSK_ADVANCED_PACKS[ui.hskLevel] || null;
+}
 function getHskTag() {
-  return isHsk3() ? 'HSK 3' : 'HSK 4';
+  return getAdvancedPack()?.tag || (isHsk3() ? 'HSK 3' : 'HSK 4');
 }
 function getActiveRoadmapDays() {
-  return isHsk3() ? HSK3_ROADMAP_DAYS : ZH_ROADMAP_DAYS;
+  return getAdvancedPack()?.roadmapDays || (isHsk3() ? HSK3_ROADMAP_DAYS : ZH_ROADMAP_DAYS);
 }
 function getActiveAllVocab() {
-  return isHsk3() ? HSK3_ALL_VOCAB : ZH_ALL_VOCAB;
+  return getAdvancedPack()?.allVocab || (isHsk3() ? HSK3_ALL_VOCAB : ZH_ALL_VOCAB);
 }
 function getActivePhonemeDrills() {
-  return isHsk3() ? HSK3_PHONEME_DRILLS : ZH_PHONEME_DRILLS;
+  return getAdvancedPack()?.phonemeDrills || (isHsk3() ? HSK3_PHONEME_DRILLS : ZH_PHONEME_DRILLS);
 }
 function getActiveLiveClasses() {
-  return isHsk3() ? HSK3_LIVE_CLASSES : ZH_LIVE_CLASSES;
+  return getAdvancedPack()?.liveClasses || (isHsk3() ? HSK3_LIVE_CLASSES : ZH_LIVE_CLASSES);
 }
 function getActiveListeningDrills() {
-  return isHsk3() ? HSK3_LISTENING_DRILLS : ZH_LISTENING_DRILLS;
+  return getAdvancedPack()?.listeningDrills || (isHsk3() ? HSK3_LISTENING_DRILLS : ZH_LISTENING_DRILLS);
 }
 function getActiveScenarios() {
-  return isHsk3() ? HSK3_SCENARIOS : ZH_SCENARIOS;
+  return getAdvancedPack()?.scenarios || (isHsk3() ? HSK3_SCENARIOS : ZH_SCENARIOS);
 }
 function getActiveReflexPrompts() {
-  return isHsk3() ? HSK3_REFLEX_PROMPTS : ZH_REFLEX_PROMPTS;
+  return getAdvancedPack()?.reflexPrompts || (isHsk3() ? HSK3_REFLEX_PROMPTS : ZH_REFLEX_PROMPTS);
 }
 function getActiveGameStages() {
-  return isHsk3() ? HSK3_GAME_STAGES : ZH_GAME_STAGES;
+  return getAdvancedPack()?.gameStages || (isHsk3() ? HSK3_GAME_STAGES : ZH_GAME_STAGES);
 }
 function getDayDoneKey(dayNum) {
-  return isHsk3() ? `hsk3-${dayNum}` : dayNum;
+  if (isHsk3()) return `hsk3-${dayNum}`;
+  if (ui.hskLevel === 'hsk4') return dayNum;
+  return `${ui.hskLevel}-${dayNum}`;
 }
 
 function renderHskSwitcherBar() {
+  const levels = [
+    { id: 'hsk3', label: '📘 HSK 3' },
+    { id: 'hsk4', label: '🎓 HSK 4' },
+    { id: 'hsk7', label: '🧠 HSK 7' },
+    { id: 'hsk8', label: '💼 HSK 8' },
+    { id: 'hsk9', label: '🎤 HSK 9' },
+  ];
+  const advanced = getAdvancedPack();
   return `
     <div class="auto-drop-banner" id="zh-hsk-level-bar" style="margin-bottom:14px;">
       <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
         <strong style="font-size:13.5px; color:var(--navy-900);">
-          ${isHsk3() ? '📘 Đang học: Chương trình HSK 3 Tiêu chuẩn (20 bài · 100 từ · 5 lớp 1–1)' : '🎓 Đang học: Chương trình HSK 4 Trung cấp (28 ngày · 140 từ · 5 lớp 1–1)'}
+          ${advanced ? `🧠 Đang học: ${advanced.tag} · ${advanced.title} (7 chặng · ${advanced.allVocab.length} từ · ${advanced.scenarios.length} tình huống)` : isHsk3() ? '📘 Đang học: Chương trình HSK 3 Tiêu chuẩn (20 bài · 100 từ · 5 lớp 1–1)' : '🎓 Đang học: Chương trình HSK 4 Trung cấp (28 ngày · 140 từ · 5 lớp 1–1)'}
         </strong>
         <span style="font-size:12px; color:var(--ink-secondary);">
-          ${isHsk3() ? 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 &amp; Bị động 被.' : 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài &amp; HSKK Trung cấp.'}
+          ${advanced ? 'Lộ trình nội bộ thuộc dải HSK 7–9 (HSK 3.0): lập luận, đàm phán và diễn ngôn chuyên sâu.' : isHsk3() ? 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 &amp; Bị động 被.' : 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài &amp; HSKK Trung cấp.'}
         </span>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn ${isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="hsk3">📘 HSK 3 (20 bài)</button>
-        <button type="button" class="btn ${!isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="hsk4">🎓 HSK 4 (28 ngày)</button>
+        ${levels.map((level) => `<button type="button" class="btn ${ui.hskLevel === level.id ? 'btn-coral' : 'btn-secondary'} btn-sm" data-set-hsk-level="${level.id}" aria-pressed="${ui.hskLevel === level.id}">${level.label}</button>`).join('')}
       </div>
     </div>
   `;
@@ -364,13 +377,16 @@ function updateChromeStats() {
   if (mStreak) mStreak.textContent = `🔥 ${st.stats.streak}`;
   if (mXp) mXp.textContent = `🎙 ${spoken}`;
 
-  if (brandName) brandName.textContent = isHsk3() ? 'HuaSpeak HSK 3' : 'HuaSpeak HSK 4';
-  if (mobileBrand) mobileBrand.textContent = isHsk3() ? 'HuaSpeak HSK3' : 'HuaSpeak HSK4';
-  if (convLabel) convLabel.textContent = isHsk3() ? 'Cô Linh HSK 3' : 'Cô Linh HSK 4';
-  if (roadmapLabel) roadmapLabel.textContent = isHsk3() ? 'Lộ trình HSK 3 (20 bài)' : 'Lộ trình HSK 4 (28 ngày)';
+  if (brandName) brandName.textContent = `HuaSpeak ${getHskTag()}`;
+  if (mobileBrand) mobileBrand.textContent = `HuaSpeak ${getHskTag().replace(' ', '')}`;
+  if (convLabel) convLabel.textContent = `Cô Linh ${getHskTag()}`;
+  if (roadmapLabel) roadmapLabel.textContent = getAdvancedPack()
+    ? `Lộ trình ${getHskTag()} (7 chặng)`
+    : isHsk3() ? 'Lộ trình HSK 3 (20 bài)' : 'Lộ trình HSK 4 (28 ngày)';
 
   document.querySelectorAll('#sidebar-hsk-switcher [data-set-hsk-level]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.setHskLevel === ui.hskLevel);
+    btn.setAttribute('aria-pressed', String(btn.dataset.setHskLevel === ui.hskLevel));
   });
 
   const mobileTabMap = {
@@ -2540,6 +2556,7 @@ function renderConversationView() {
   const spokenGoal = st.profile.dailySpokenGoal || 20;
   const scenarios = getActiveScenarios();
   const tag = getHskTag();
+  const advanced = getAdvancedPack();
 
   if (ui.activeScenarioId) {
     return renderActiveScenarioChat();
@@ -2623,29 +2640,18 @@ function renderConversationView() {
   }
 
   return `
-    ${
-      ui.convSubMode !== 'daily-native'
-        ? `
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:nowrap; margin-bottom:6px;">
-            <div style="display:flex; gap:5px; align-items:center;">
-              <button type="button" class="btn ${isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 9px; font-size:12px;" data-set-hsk="hsk3">📘 HSK 3</button>
-              <button type="button" class="btn ${!isHsk3() ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 9px; font-size:12px;" data-set-hsk="hsk4">🎓 HSK 4</button>
-            </div>
-            <div style="display:flex; gap:5px; align-items:center;">
-              <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 9px; font-size:12px;" id="toggle-global-pinyin-btn">
-                ${st.profile.showPinyin ? '🔤 Pinyin' : '🔤 Ẩn PY'}
-              </button>
-              <span class="chip chip-coral" style="padding:4px 9px; font-size:11.5px;">🎙 ${spokenToday}/${spokenGoal}</span>
-            </div>
-          </div>
-        `
-        : ''
-    }
+    ${renderHskSwitcherBar()}
+    <div style="display:flex; justify-content:flex-end; gap:5px; margin:-8px 0 6px;">
+    <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 9px; font-size:12px;" id="toggle-global-pinyin-btn">
+      ${st.profile.showPinyin ? '🔤 Pinyin' : '🔤 Ẩn PY'}
+    </button>
+    <span class="chip chip-coral" style="padding:4px 9px; font-size:11.5px;">🎙 ${spokenToday}/${spokenGoal}</span>
+    </div>
 
     <div class="speaking-mode-bar h-scroll-strip" role="tablist" style="margin-bottom:6px;">
-      <button type="button" class="mode-pill ${ui.convSubMode === 'daily-native' ? 'active' : ''}" data-conv-mode="daily-native">
+      ${!advanced ? `<button type="button" class="mode-pill ${ui.convSubMode === 'daily-native' ? 'active' : ''}" data-conv-mode="daily-native">
         ☕ Bản xứ
-      </button>
+      </button>` : ''}
       <button type="button" class="mode-pill ${ui.convSubMode === 'classroom' ? 'active' : ''}" data-conv-mode="classroom">
         🎓 Lớp ${tag}
       </button>
@@ -2673,31 +2679,38 @@ function renderRoadmapView() {
   const completed = st.completedDays || [];
   const days = getActiveRoadmapDays();
   const doneInLevel = days.filter((d) => completed.includes(getDayDoneKey(d.day))).length;
-  const weeks = isHsk3()
-    ? [
+  const advanced = getAdvancedPack();
+  const weeks = advanced
+    ? days.map((d) => ({
+        num: d.week,
+        title: `Chặng ${d.day} · ${d.focus}`,
+        days: [d],
+      }))
+    : isHsk3()
+      ? [
         { num: 1, title: 'Tuần 1 (HSK 3 · Bài 1–5) · Kế hoạch, Bổ ngữ kết quả/xu hướng & Sức khỏe', days: days.filter((d) => d.week === 1) },
         { num: 2, title: 'Tuần 2 (HSK 3 · Bài 6–10) · Bổ ngữ khả năng, Thời gian & Câu so sánh (比 / 一样)', days: days.filter((d) => d.week === 2) },
         { num: 3, title: 'Tuần 3 (HSK 3 · Bài 11–15) · Làm chủ Câu chữ 把, Thói quen & 除了...以外', days: days.filter((d) => d.week === 3) },
         { num: 4, title: 'Tuần 4 (HSK 3 · Bài 16–20) · Nếu...thì, Câu bị động 被 & Chinh phục HSK 3', days: days.filter((d) => d.week === 4) },
-      ]
-    : [
+        ]
+      : [
         { num: 1, title: 'Tuần 1 (HSK 4A · Bài 1–6) · Tình cảm, Giao tiếp, Phỏng vấn & Tiêu dùng', days: days.filter((d) => d.week === 1) },
         { num: 2, title: 'Tuần 2 (HSK 4A · Bài 7–12) · Công việc, Áp lực, Sức khỏe & Du lịch', days: days.filter((d) => d.week === 2) },
         { num: 3, title: 'Tuần 3 (HSK 4B · Trọng tâm Ngữ pháp) · Cặp liên từ, Câu chữ 把 & Trình bày quan điểm', days: days.filter((d) => d.week === 3) },
         { num: 4, title: 'Tuần 4 (HSK 4B · Bài 16–20 & Ôn thi) · Văn hóa, Xã hội, Đối tác & Chinh phục HSK 4', days: days.filter((d) => d.week === 4) },
-      ];
+        ];
 
   return `
     ${renderHskSwitcherBar()}
 
     <div class="page-header">
       <div>
-        <span class="eyebrow">${isHsk3() ? 'Lộ trình 20 bài chuẩn giáo trình HSK 3 · 100 từ cốt lõi + 20 cấu trúc ngữ pháp' : 'Lộ trình 28 ngày chuẩn HSK 4 (4A + 4B) · 140 từ cốt lõi + 28 cấu trúc ngữ pháp'}</span>
+        <span class="eyebrow">${advanced ? `Lộ trình khẩu ngữ ${getHskTag()} · 7 chặng · ${advanced.allVocab.length} từ trong ngữ cảnh` : isHsk3() ? 'Lộ trình 20 bài chuẩn giáo trình HSK 3 · 100 từ cốt lõi + 20 cấu trúc ngữ pháp' : 'Lộ trình 28 ngày chuẩn HSK 4 (4A + 4B) · 140 từ cốt lõi + 28 cấu trúc ngữ pháp'}</span>
         <h1>Chinh phục ${getHskTag()} mỗi ngày 15 phút cùng Cô Linh</h1>
-        <p class="page-sub">Mỗi ngày học trọn 5 từ vựng trọng tâm ${getHskTag()}, 1 cấu trúc ngữ pháp và 1 câu thực chiến chấm điểm từng chữ Hán.</p>
+        <p class="page-sub">${advanced ? `Mỗi chặng học 3 từ trong ngữ cảnh, 1 cấu trúc lập luận và 1 câu thực chiến ${getHskTag()}.` : `Mỗi ngày học trọn 5 từ vựng trọng tâm ${getHskTag()}, 1 cấu trúc ngữ pháp và 1 câu thực chiến chấm điểm từng chữ Hán.`}</p>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-        <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} ${isHsk3() ? 'bài' : 'ngày'}</span>
+        <span class="chip chip-good" style="padding:7px 14px; font-size:13px;">✓ Đã hoàn thành ${doneInLevel} / ${days.length} ${advanced ? 'chặng' : isHsk3() ? 'bài' : 'ngày'}</span>
         <button type="button" class="archive-toggle-pill ${isHideCompletedEnabled('zh') ? 'active' : ''}" data-toggle-hide-completed="zh">
           ${isHideCompletedEnabled('zh') ? '🧹 Tự cất bài xong: BẬT' : '👀 Hiện cả bài xong'}
         </button>
@@ -2715,7 +2728,7 @@ function renderRoadmapView() {
             archivedDays.push({
               archiveKey: archKey,
               openValue: String(d.day),
-              title: `${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`} · ${d.title}`,
+              title: `${advanced ? `Chặng ${d.day}` : isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`} · ${d.title}`,
               meta: isDone ? '✓ Đã hoàn thành tốt' : '📦 Đã cất gọn',
             });
           } else {
@@ -2734,8 +2747,8 @@ function renderRoadmapView() {
                     ({ d, isDone, archKey }) => `
                       <div class="day-card ${isDone ? 'completed' : ''}" role="button" tabindex="0" data-open-day="${d.day}">
                         <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:6px;">
-                          <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}</span>
-                          <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
+                          <span class="chip ${isDone ? 'chip-good' : 'chip-navy'}">${advanced ? `Chặng ${d.day}` : isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}</span>
+                          <button type="button" class="card-archive-btn" data-archive-item="${esc(archKey)}" data-archive-label="${advanced ? `Chặng ${d.day}` : isHsk3() ? `Bài ${d.day}` : `Ngày ${d.day}`}" title="Đã vững? Cất gọn cho đỡ rối">📦 Cất</button>
                         </div>
                         <span class="chip chip-coral zh-hanzi" style="font-size:11px; align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || getHskTag())}</span>
                         <strong style="font-size:14px; color:var(--navy-900); margin-top:2px;">${esc(d.title)}</strong>
@@ -2896,17 +2909,18 @@ function renderVocabView() {
   const masteredCount = Object.entries(zhStorage.getState().vocabSRS || {}).filter(
     ([id, v]) => allIds.has(id) && v.mastered
   ).length;
-  const prefix = isHsk3() ? 'hsk3' : 'hsk4';
+  const prefix = ui.hskLevel;
   const tag = getHskTag();
+  const advanced = getAdvancedPack();
 
   return `
     ${renderHskSwitcherBar()}
 
     <div class="page-header">
       <div>
-        <span class="eyebrow">Thẻ nhớ thông minh SRS · ${allVocab.length} từ cốt lõi ${tag} (Tiếng Trung Giản Thể)</span>
+        <span class="eyebrow">Thẻ nhớ thông minh SRS · ${allVocab.length} từ ${tag} (Tiếng Trung Giản Thể)</span>
         <h1>Học từ vựng ${tag} kèm Pinyin &amp; Phát âm chuẩn</h1>
-        <p class="page-sub">Bấm lật thẻ xem nghĩa và ví dụ thực tế, bấm Micro đọc thử rồi chọn mức độ ghi nhớ để hệ thống nhắc ôn đúng lúc.</p>
+        <p class="page-sub">${advanced ? 'Từ vựng học trong câu lập luận và tình huống thực tế; luyện sắc thái nghĩa, không chỉ ghi nhớ mặt chữ.' : 'Bấm lật thẻ xem nghĩa và ví dụ thực tế, bấm Micro đọc thử rồi chọn mức độ ghi nhớ để hệ thống nhắc ôn đúng lúc.'}</p>
       </div>
       <div style="display:flex; gap:8px;">
         <span class="chip chip-coral">Cần ôn: ${dueCount}</span>
@@ -2925,7 +2939,7 @@ function renderVocabView() {
 
     <div class="flashcard-stage">
       <section class="card flashcard-front" style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:14px; padding:30px 24px;">
-        <span class="chip chip-navy">Thẻ ${(ui.vocabCardIdx % list.length) + 1} / ${list.length} · ${isHsk3() ? `Bài ${word.day}` : `Ngày ${word.day}`}</span>
+        <span class="chip chip-navy">Thẻ ${(ui.vocabCardIdx % list.length) + 1} / ${list.length} · ${advanced ? `Chặng ${word.day}` : isHsk3() ? `Bài ${word.day}` : `Ngày ${word.day}`}</span>
         <div class="flashcard-word">${esc(word.hanzi)}</div>
         <div class="zh-pinyin" style="font-size:18px;">${esc(word.pinyin)}</div>
 
@@ -3118,6 +3132,94 @@ function closeLessonModal() {
   document.getElementById('lesson-modal')?.classList.add('hidden');
 }
 
+function renderGrammarOrderAnalysis(dayObj) {
+  const phrase = dayObj.drillPhrase;
+  const pattern = dayObj.grammarPattern || getHskTag();
+
+  if (phrase.startsWith('这件衣服既舒服又好看')) {
+    return `
+      <section class="zh-grammar-analysis" aria-labelledby="zh-grammar-analysis-title">
+        <div class="zh-grammar-analysis-heading">
+          <span aria-hidden="true">🔎</span>
+          <div>
+            <h3 id="zh-grammar-analysis-title">Vì sao chữ nằm ở vị trí này?</h3>
+            <p>Mẫu chính: <strong class="zh-hanzi">既……又……</strong> · vừa… vừa…</p>
+          </div>
+        </div>
+        <div class="zh-grammar-order" aria-label="Thứ tự các thành phần trong câu">
+          <span><strong class="zh-hanzi">这件衣服</strong><small>chủ đề / chủ ngữ</small></span>
+          <b>+</b>
+          <span class="pair"><strong class="zh-hanzi">既舒服</strong><small>vế 1: vừa thoải mái</small></span>
+          <b>+</b>
+          <span class="pair"><strong class="zh-hanzi">又好看</strong><small>vế 2: vừa đẹp</small></span>
+          <b>+</b>
+          <span><strong class="zh-hanzi">而且</strong><small>thêm một ý</small></span>
+          <b>+</b>
+          <span><strong class="zh-hanzi">质量非常有保证</strong><small>chủ đề mới + nhận xét</small></span>
+        </div>
+        <ol class="zh-grammar-explanations">
+          <li><strong class="zh-hanzi">这件衣服</strong> đứng đầu vì đây là thứ đang được nói tới. <span class="zh-hanzi">这</span> là “này”, <span class="zh-hanzi">件</span> là lượng từ thường dùng cho quần áo, <span class="zh-hanzi">衣服</span> là “quần áo”.</li>
+          <li><strong class="zh-hanzi">既</strong> phải đứng ngay trước đặc điểm thứ nhất, còn <strong class="zh-hanzi">又</strong> đứng ngay trước đặc điểm song song thứ hai: <span class="zh-hanzi">既 + 舒服 + 又 + 好看</span>. Hai tính từ cùng miêu tả một chiếc áo nên không cần chen <span class="zh-hanzi">是</span> vào giữa.</li>
+          <li><strong class="zh-hanzi">而且</strong> đặt đầu ý bổ sung, tương tự “hơn nữa”. Sau đó <span class="zh-hanzi">质量</span> (“chất lượng”) làm chủ đề của nhận xét mới.</li>
+          <li><strong class="zh-hanzi">非常</strong> là phó từ chỉ mức độ (“rất”), nên đứng trước cụm vị ngữ <span class="zh-hanzi">有保证</span> (“được bảo đảm / đáng tin”): <span class="zh-hanzi">质量 + 非常 + 有保证</span>.</li>
+        </ol>
+        <p class="zh-grammar-contrast"><strong>Đừng đảo:</strong> <span class="zh-hanzi">既又舒服好看</span> ❌ · Hãy ghép từng dấu hiệu với một vế: <span class="zh-hanzi">既舒服又好看</span> ✓</p>
+      </section>
+    `;
+  }
+
+  if (phrase.includes('既') && phrase.includes('又')) {
+    const modalExplanation = phrase.includes('能') && phrase.includes('可能')
+      ? 'Trong câu này, 能 và 可能 lần lượt đứng trước cụm động từ để chỉ khả năng và mức độ chắc chắn. Vì vậy thứ tự là: từ nối 既 → phó từ/động từ tình thái → hành động; rồi 又 mở vế thứ hai theo cùng nhịp.'
+      : 'Nếu vế có phó từ chỉ mức độ hoặc khả năng, phó từ đứng trước động từ/tính từ mà nó bổ nghĩa; phần sau 既 và 又 vẫn giữ cấu trúc song song.';
+    return `
+      <section class="zh-grammar-analysis" aria-labelledby="zh-grammar-analysis-title">
+        <div class="zh-grammar-analysis-heading">
+          <span aria-hidden="true">🔎</span>
+          <div>
+            <h3 id="zh-grammar-analysis-title">Phân tích cặp từ nối &amp; trật tự từ</h3>
+            <p>Mẫu chính: <strong class="zh-hanzi">既……又……</strong> · vừa… vừa…</p>
+          </div>
+        </div>
+        <div class="zh-grammar-sentence"><span class="zh-hanzi">${esc(phrase)}</span></div>
+        <p class="zh-grammar-explanation"><strong class="zh-hanzi">既</strong> đứng ngay trước vế thứ nhất; <strong class="zh-hanzi">又</strong> đứng trước vế song song thứ hai. Hai vế cùng nói về một chủ thể, nên đặt hai dấu hiệu này ở đầu từng cụm giúp người nghe nhận ra hai ý ngang hàng.</p>
+        <p class="zh-grammar-explanation">${esc(modalExplanation)}</p>
+      </section>
+    `;
+  }
+
+  const explanations = [
+    [/与其.*不如/, '与其 đứng trước phương án không chọn; 不如 mở phương án được đề xuất. Mỗi cụm đi liền với hành động hoặc lựa chọn của chính nó.'],
+    [/不仅.*而且|不但.*而且/, '不仅 / 不但 mở ý thứ nhất; 而且 đứng trước ý bổ sung có mức độ hoặc thông tin tăng thêm. Không tách 而且 khỏi vế thứ hai.'],
+    [/虽然.*但是|固然.*但/, '虽然 / 固然 mở phần nhượng bộ trước; 但是 / 但 đứng đầu phần đối lập hoặc kết luận chính. Thứ tự này giúp người nghe biết có ý chuyển hướng.'],
+    [/因为.*所以/, '因为 đặt trước nguyên nhân; 所以 đặt trước kết quả. Tiếng Trung thường nêu quan hệ nguyên nhân rồi mới đưa kết luận.'],
+    [/一旦.*就|如果.*就/, '一旦 / 如果 mở điều kiện hoặc tình huống giả định; 就 đứng trước hệ quả sẽ xảy ra trong điều kiện đó.'],
+    [/只有.*才/, '只有 nêu điều kiện cần; 才 đứng trước kết quả để nhấn mạnh “chỉ khi có điều kiện này thì mới…”.'],
+    [/只要.*就/, '只要 nêu điều kiện đủ; 就 mở kết quả có thể đạt được khi điều kiện đó được đáp ứng.'],
+    [/把/, 'Câu 把 đặt người/vật chịu tác động sau 把 và trước động từ: chủ thể + 把 + tân ngữ + động từ + kết quả/hướng. Người nghe biết đối tượng trước khi nghe việc xử lý nó.'],
+    [/被/, 'Câu 被 đưa đối tượng chịu tác động lên trước; 被 + tác nhân (có thể lược bỏ) + động từ. Vì vậy trọng tâm là điều đã xảy ra với đối tượng.'],
+    [/比/, 'Câu so sánh đặt đối tượng làm chuẩn sau 比; tính từ hoặc mức chênh lệch đứng sau đối tượng so sánh: A + 比 + B + tính từ (+ mức độ).'],
+    [/越来越/, '越来越 đứng trước tính từ/động từ chỉ biến đổi để diễn tả mức độ tăng dần theo thời gian.'],
+  ];
+  const rule = explanations.find(([matcher]) => matcher.test(pattern) && matcher.test(phrase));
+  const explanation = rule?.[1] || `Trật tự câu đang luyện là “${pattern}”. Hãy tìm chủ thể trước, sau đó xác định từ nối và cụm mà nó dẫn vào; phó từ như 很、非常、已经 thường đứng trước từ/cụm mà chúng bổ nghĩa.`;
+
+  return `
+    <section class="zh-grammar-analysis" aria-labelledby="zh-grammar-analysis-title">
+      <div class="zh-grammar-analysis-heading">
+        <span aria-hidden="true">🔎</span>
+        <div>
+          <h3 id="zh-grammar-analysis-title">Phân tích ngữ pháp &amp; trật tự từ</h3>
+          <p>Mẫu câu: <strong class="zh-hanzi">${esc(pattern)}</strong></p>
+        </div>
+      </div>
+      <div class="zh-grammar-sentence"><span class="zh-hanzi">${esc(phrase)}</span></div>
+      <p class="zh-grammar-explanation">${esc(explanation)}</p>
+      <p class="zh-grammar-explanation">Mẹo tự phân tích: tìm chủ thể đang được nói tới → khoanh từ nối → xem từ/cụm theo sau là điều kiện, nguyên nhân, kết quả hay nhận xét. Pinyin và bản dịch ở phía trên giúp đối chiếu nghĩa, không nên dịch từng chữ theo thứ tự tiếng Việt.</p>
+    </section>
+  `;
+}
+
 function renderLessonModal() {
   const dayObj = getActiveRoadmapDays().find((d) => d.day === ui.modalDayNum);
   if (!dayObj) return;
@@ -3127,10 +3229,12 @@ function renderLessonModal() {
   const stepper = document.getElementById('lesson-stepper');
   const body = document.getElementById('lesson-modal-body');
 
-  if (eyebrow) eyebrow.textContent = `${getHskTag()} · ${isHsk3() ? `Bài ${dayObj.day}` : `Ngày ${dayObj.day}`} · Tuần ${dayObj.week}`;
+  if (eyebrow) eyebrow.textContent = getAdvancedPack()
+    ? `${getHskTag()} · Chặng ${dayObj.day}/7`
+    : `${getHskTag()} · ${isHsk3() ? `Bài ${dayObj.day}` : `Ngày ${dayObj.day}`} · Tuần ${dayObj.week}`;
   if (title) title.textContent = dayObj.title;
 
-  const steps = ['1. 5 Từ vựng hôm nay', '2. Luyện đọc câu chuẩn', '3. Hoàn thành ngày'];
+  const steps = [`1. ${dayObj.words.length} Từ vựng hôm nay`, '2. Luyện đọc & phân tích câu', '3. Hoàn thành ngày'];
   if (stepper) {
     stepper.innerHTML = steps
       .map((s, idx) => `<div class="step-pill ${idx === ui.modalStep ? 'active' : idx < ui.modalStep ? 'done' : ''}">${s}</div>`)
@@ -3170,6 +3274,7 @@ function renderLessonModal() {
         <div class="hanzi-chip-lg" style="font-size:24px;">"${esc(dayObj.drillPhrase)}"</div>
         <div class="zh-pinyin" style="font-size:15px;">${esc(dayObj.drillPinyin)}</div>
         <p style="font-size:14px; color:var(--ink-secondary);">${esc(dayObj.drillVi)}</p>
+        ${renderGrammarOrderAnalysis(dayObj)}
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(dayObj.drillPhrase)}">🔊 Nghe mẫu</button>
           <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(dayObj.drillPhrase)}">🐢 Nghe chậm</button>
@@ -3191,10 +3296,10 @@ function renderLessonModal() {
               <div style="width:100%; display:flex; flex-direction:column; gap:10px; align-items:center;">
                 <div class="score-ring ${ui.modalScore.overall >= 80 ? 'good' : 'fair'}">${ui.modalScore.overall}%</div>
                 ${renderWordScoreStrip(ui.modalScore.wordResults)}
-                <button type="button" class="btn btn-coral" id="modal-finish-btn">✓ Hoàn thành Ngày ${dayObj.day} (+60 XP) →</button>
+                <button type="button" class="btn btn-coral" id="modal-finish-btn">✓ Hoàn thành ${getAdvancedPack() ? 'chặng' : 'ngày'} ${dayObj.day} (+60 XP) →</button>
               </div>
             `
-            : `<button type="button" class="btn btn-secondary btn-sm" id="modal-finish-btn">Đánh dấu hoàn thành Ngày ${dayObj.day} →</button>`
+            : `<button type="button" class="btn btn-secondary btn-sm" id="modal-finish-btn">Đánh dấu hoàn thành ${getAdvancedPack() ? 'chặng' : 'ngày'} ${dayObj.day} →</button>`
         }
       </div>
     `;
@@ -3202,7 +3307,7 @@ function renderLessonModal() {
     body.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px; align-items:center; text-align:center; padding:18px 0;">
         <div style="font-size:46px;">🎉</div>
-        <h3 style="font-size:21px; color:var(--navy-900);">Chúc mừng chị hoàn thành Ngày ${dayObj.day}!</h3>
+        <h3 style="font-size:21px; color:var(--navy-900);">Chúc mừng chị hoàn thành ${getAdvancedPack() ? 'chặng' : 'ngày'} ${dayObj.day}!</h3>
         <p style="font-size:14.5px; color:var(--ink-secondary);">+60 XP đã được cộng vào tiến độ Tiếng Trung của chị. Ngày mai mình tiếp tục giữ chuỗi nhé!</p>
         <button type="button" class="btn btn-coral" id="modal-done-close-btn">Quay lại lộ trình →</button>
       </div>
@@ -3285,6 +3390,7 @@ function renderMain() {
       state: st,
       weeklyDays: zhStorage.getWeeklyActivityDays(),
       hskLevel: ui.hskLevel,
+      conversationTopic: getAdvancedPack()?.scenarios[0] || getActiveNativeTopic(),
     });
   } else if (ui.tab === 'learn') {
     html = renderLearnChaptersZhView({
@@ -3315,6 +3421,7 @@ function renderMain() {
       state: st,
       weeklyDays: zhStorage.getWeeklyActivityDays(),
       hskLevel: ui.hskLevel,
+      conversationTopic: getAdvancedPack()?.scenarios[0] || getActiveNativeTopic(),
     });
   }
 
@@ -4723,7 +4830,8 @@ document.addEventListener('click', (e) => {
   }
 
   if (target.dataset.setHskLevel) {
-    const nextLv = target.dataset.setHskLevel === 'hsk4' ? 'hsk4' : 'hsk3';
+    const supportedLevels = ['hsk3', 'hsk4', 'hsk7', 'hsk8', 'hsk9'];
+    const nextLv = supportedLevels.includes(target.dataset.setHskLevel) ? target.dataset.setHskLevel : 'hsk3';
     if (nextLv !== ui.hskLevel) {
       zhSpeechEngine.stopSpeaking();
       zhSpeechEngine.stopListening();
@@ -4734,6 +4842,8 @@ document.addEventListener('click', (e) => {
       // Reset active sub-views cleanly when switching HSK 3 <-> HSK 4
       ui.activeClassId = null;
       ui.activeScenarioId = null;
+      ui.convSubMode = HSK_ADVANCED_PACKS[nextLv] ? 'scenarios' : 'daily-native';
+      ui.elsa.learnSubMode = HSK_ADVANCED_PACKS[nextLv] ? 'roadmap' : 'chapters';
       ui.listenIdx = 0;
       ui.listenRevealLevel = 0;
       ui.listenPickedIntent = null;
@@ -4750,11 +4860,14 @@ document.addEventListener('click', (e) => {
       ui.vocabCardIdx = 0;
       ui.vocabFlipped = false;
       renderMain();
+      const advancedPack = HSK_ADVANCED_PACKS[nextLv];
       showToast(
-        nextLv === 'hsk3' ? '📘 Đã chuyển sang HSK 3 Tiêu chuẩn!' : '🎓 Đã chuyển sang HSK 4 Trung cấp!',
-        nextLv === 'hsk3'
-          ? '20 bài lộ trình · 100 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 3.'
-          : '28 ngày lộ trình · 140 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 4.'
+        advancedPack ? `🧠 Đã chuyển sang ${advancedPack.tag} · ${advancedPack.title}` : nextLv === 'hsk3' ? '📘 Đã chuyển sang HSK 3 Tiêu chuẩn!' : '🎓 Đã chuyển sang HSK 4 Trung cấp!',
+        advancedPack
+          ? '7 chặng chuyên sâu · từ vựng trong ngữ cảnh · hội thoại nhập vai nâng cao.'
+          : nextLv === 'hsk3'
+            ? '20 bài lộ trình · 100 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 3.'
+            : '28 ngày lộ trình · 140 từ cốt lõi · 5 lớp 1–1 · 15 bài Nghe · 12 màn Game HSK 4.'
       );
     }
     return;
@@ -4959,8 +5072,13 @@ document.addEventListener('click', (e) => {
       openZhRoute({ tab: 'pronunciation' });
       return;
     }
-    if (act === 'open-mission-roleplay' || act === 'open-daily-native') {
-      openZhRoute({ tab: 'conversation', mode: 'daily-native' });
+    if (act === 'open-mission-roleplay' || act === 'open-daily-native' || act === 'open-active-conversation') {
+      const mode = getAdvancedPack() ? 'scenarios' : 'daily-native';
+      openZhRoute({ tab: 'conversation', mode });
+      return;
+    }
+    if (act === 'open-advanced-grammar') {
+      openZhRoute({ tab: 'roadmap' });
       return;
     }
     if (act === 'open-mission-grammar') {
