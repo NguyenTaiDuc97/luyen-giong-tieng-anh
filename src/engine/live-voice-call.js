@@ -1,46 +1,53 @@
-// Live AI Voice Call 2.0 — Continuous Hands-Free Speaking/Listening & Auto-Relay Topic Rotation
-// Shared controller & hero card across EN (Coach Emma), ZH (Cô Linh), and RU (Cô Katya).
+// Live AI Voice Call 3.0 (v58) — Inspired by IMG_5297.png (ELSA AI Chat)
+// Continuous Hands-Free Speaking/Listening + 4-Level Progressive Cloze Guessing + Per-Bubble 文A Translate
+// + Smart Tiered Reply Suggestions + Auto-Relay Topic Rotation across EN (Emma), ZH (Linh), and RU (Katya).
 // Safe to import in Node.js (DOM & browser APIs are guarded).
 import { getDailyCallTopics } from '../data/live-call-topics.js';
 import { playPassFanfare, playUnlockClick } from './sfx.js';
 
+export const CLOZE_LEVELS = [
+  { id: 0, short: '👁 Đủ', desc: 'Hiện 100% chữ' },
+  { id: 1, short: '🟢 Che ít', desc: 'Che 2–3 từ khóa để đoán' },
+  { id: 2, short: '🟡 Che vừa', desc: 'Che ~55% câu luyện nghe' },
+  { id: 3, short: '🔴 Nghe mù', desc: 'Ẩn toàn bộ như gọi thật' },
+];
+
+const EN_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'for', 'with', 'and', 'or', 'but',
+  'is', 'am', 'are', 'was', 'were', 'be', 'do', 'does', 'did', 'can', 'could', 'would',
+  'should', 'will', 'i', 'you', 'we', 'they', 'he', 'she', 'it', 'my', 'your', 'our',
+  'this', 'that', 'these', 'those', 'hey', 'hi', 'well', 'just', 'so', 'if', 'about',
+  'as', 'by', 'up', 'out', 'how', 'what', 'when', 'where', 'who', 'why', 'not', 'no',
+]);
+
 const COACH_META = {
   en: {
     name: 'Coach Emma',
-    role: 'Gia sư Mỹ 1–1',
     heroTitle: 'Gọi trực tiếp với Cô Emma',
-    heroSub: 'Mở ra là nói → nghe → tự đổi chủ đề luân phiên không nghỉ',
-    avatarSpeaking: './assets/coach-desk-speaking.jpg',
-    avatarListening: './assets/coach-desk-listening.jpg',
+    heroSub: 'Che chữ đoán từ theo cấp độ · Dịch 文A từng câu · Tự đổi chủ đề liên tục',
     avatarSummary: './assets/coach-emma.jpg',
     inputPlaceholder: 'Gõ nhanh câu trả lời tiếng Anh...',
-    speakLabel: 'Nói tiếng Anh ngay lúc này...',
+    speakLabel: 'Đang lắng nghe tiếng Anh...',
     endTitle: 'Tuyệt vời anh Đức!',
     ctaLabel: '📞 Gọi AI ngay',
   },
   zh: {
     name: 'Cô Linh',
-    role: 'Bạn thân Bắc Kinh',
     heroTitle: 'Gọi trực tiếp với Cô Linh',
-    heroSub: 'Mở ra là nói → nghe → tự đổi chủ đề luân phiên không nghỉ',
-    avatarSpeaking: './assets/coach-lin-speaking.jpg',
-    avatarListening: './assets/coach-lin-listening.jpg',
+    heroSub: 'Che chữ đoán từ theo cấp độ · Dịch 文A từng câu · Tự đổi chủ đề liên tục',
     avatarSummary: './assets/coach-lin.jpg',
     inputPlaceholder: 'Gõ nhanh câu tiếng Trung...',
-    speakLabel: 'Nói tiếng Trung ngay lúc này...',
+    speakLabel: 'Đang lắng nghe tiếng Trung...',
     endTitle: 'Tuyệt vời chị Vi!',
     ctaLabel: '📞 Gọi AI ngay',
   },
   ru: {
     name: 'Cô Katya',
-    role: 'Gia sư Moskva',
     heroTitle: 'Gọi trực tiếp với Cô Katya',
-    heroSub: 'Mở ra là nói → nghe → tự đổi chủ đề luân phiên không nghỉ',
-    avatarSpeaking: './assets/coach-emma.jpg',
-    avatarListening: './assets/coach-emma.jpg',
+    heroSub: 'Che chữ đoán từ theo cấp độ · Dịch 文A từng câu · Tự đổi chủ đề liên tục',
     avatarSummary: './assets/coach-emma.jpg',
     inputPlaceholder: 'Gõ nhanh câu tiếng Nga...',
-    speakLabel: 'Nói tiếng Nga ngay lúc này...',
+    speakLabel: 'Đang lắng nghe tiếng Nga...',
     endTitle: 'Отлично! Xuất sắc!',
     ctaLabel: '📞 Gọi AI ngay',
   },
@@ -51,6 +58,66 @@ const STOP_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6"
 const PLAY_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
 const BULB_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>`;
 const KBD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 17h10"/></svg>`;
+const COLLAPSE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
+const EXPAND_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`;
+
+function renderAiSphereSvg(lang = 'en', phase = 'idle') {
+  const gradId = `lvc-sphere-grad-${lang}`;
+  const shineId = `lvc-sphere-shine-${lang}`;
+  const isListening = phase === 'listening';
+  const isSpeaking = phase === 'speaking';
+  const isThinking = phase === 'thinking';
+
+  const mouthPath = isSpeaking
+    ? 'M 46 66 Q 60 80 74 66 Q 60 72 46 66 Z'
+    : isListening
+      ? 'M 48 67 Q 60 73 72 67'
+      : isThinking
+        ? 'M 52 68 Q 60 66 68 68'
+        : 'M 45 64 Q 60 79 75 64';
+  const mouthFill = isSpeaking ? '#1E1B4B' : isListening || isThinking ? 'none' : '#1E1B4B';
+  const leftEyeY = isThinking ? 47 : 49;
+  const rightEyeY = isThinking ? 47 : 49;
+
+  return `
+    <svg class="lvc-ai-sphere-svg" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+      <defs>
+        <radialGradient id="${gradId}" cx="35%" cy="28%" r="72%">
+          <stop offset="0%" stop-color="#A5F3FC" />
+          <stop offset="40%" stop-color="#60A5FA" />
+          <stop offset="76%" stop-color="#7C3AED" />
+          <stop offset="100%" stop-color="#312E81" />
+        </radialGradient>
+        <radialGradient id="${shineId}" cx="28%" cy="22%" r="40%">
+          <stop offset="0%" stop-color="rgba(255,255,255,0.62)" />
+          <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+        </radialGradient>
+        <clipPath id="lvc-clip-${lang}">
+          <circle cx="60" cy="60" r="54" />
+        </clipPath>
+      </defs>
+      <circle cx="60" cy="60" r="54" fill="url(#${gradId})" />
+      <g clip-path="url(#lvc-clip-${lang})" opacity="0.58">
+        <path d="M-4 32 L26 32 L38 44" stroke="#67E8F9" stroke-width="5" stroke-linecap="round" fill="none" />
+        <path d="M124 38 L92 38 L78 52" stroke="#5EEAD4" stroke-width="4.5" stroke-linecap="round" fill="none" />
+        <path d="M82 92 L98 76 L118 76" stroke="#67E8F9" stroke-width="4" stroke-linecap="round" fill="none" />
+        <polygon points="10,118 46,72 86,118" fill="#5B21B6" opacity="0.55" />
+        <polygon points="48,118 82,66 116,118" fill="#22D3EE" opacity="0.32" />
+        <circle cx="18" cy="24" r="14" fill="#A7F3D0" opacity="0.45" />
+        <circle cx="102" cy="26" r="10" fill="#67E8F9" opacity="0.42" />
+      </g>
+      <circle cx="60" cy="60" r="54" fill="url(#${shineId})" />
+      <circle cx="60" cy="60" r="53.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.5" />
+      <!-- Friendly AI Face -->
+      <ellipse cx="42" cy="${leftEyeY}" rx="6.2" ry="${isListening ? 7.2 : 6.4}" fill="#1E1B4B" />
+      <circle cx="44" cy="${leftEyeY - 2}" r="2.2" fill="#FFFFFF" />
+      <ellipse cx="78" cy="${rightEyeY}" rx="6.2" ry="${isListening ? 7.2 : 6.4}" fill="#1E1B4B" />
+      <circle cx="80" cy="${rightEyeY - 2}" r="2.2" fill="#FFFFFF" />
+      <path d="${mouthPath}" fill="${mouthFill}" stroke="#1E1B4B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+      ${isSpeaking ? '<path d="M52 72 Q60 76 68 72" fill="#FB7185" />' : ''}
+    </svg>
+  `;
+}
 
 function esc(str) {
   return String(str ?? '')
@@ -63,6 +130,179 @@ function esc(str) {
 function fmtDur(secs) {
   const s = Math.max(0, Math.floor(Number(secs) || 0));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function loadSavedClozeLevel(lang) {
+  try {
+    const raw = localStorage.getItem(`uspeak_lvc_cloze_${lang}`);
+    if (raw !== null) {
+      const n = Number(raw);
+      if (n >= 0 && n <= 3) return n;
+    }
+  } catch {}
+  return 1; // Default: 🟢 Che ít so user experiences cloze guessing right away!
+}
+
+function saveClozeLevel(lang, level) {
+  try {
+    localStorage.setItem(`uspeak_lvc_cloze_${lang}`, String(level));
+  } catch {}
+}
+
+/**
+ * Progressive Cloze Masker (EN / ZH / RU) — Node-safe, zero DOM dependencies.
+ * level 0: full text
+ * level 1: mask 2–3 key content words/chunks (~25%) with tap-to-reveal blanks + 1st letter hint (EN/RU)
+ * level 2: mask ~55% of words/chunks (keeping first word as rhythm anchor for EN/RU)
+ * level 3: full blind shield with tap-to-reveal-all button
+ */
+export function maskTextForLevel(text, lang = 'en', level = 0, msgId = 'm1', revealedSet = new Set()) {
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+  if (level <= 0 || revealedSet.has(`${msgId}:ALL`)) {
+    return esc(raw);
+  }
+  if (level >= 3) {
+    return `<button type="button" class="lvc-blind-pill" data-lvc-reveal-all="${esc(msgId)}">🎧 Đang ẩn câu (Nghe mù) · Chạm để lộ chữ</button>`;
+  }
+
+  // Chinese: chunk contiguous Hanzi runs into 2-char units, preserving punctuation
+  if (lang === 'zh') {
+    const pieces = [];
+    const re = /([\u4e00-\u9fff]+|[^\u4e00-\u9fff]+)/gu;
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+      const seg = m[0];
+      if (/^[\u4e00-\u9fff]+$/u.test(seg)) {
+        for (let i = 0; i < seg.length; i += 2) {
+          pieces.push({ text: seg.slice(i, i + 2), isWord: true });
+        }
+      } else {
+        pieces.push({ text: seg, isWord: false });
+      }
+    }
+
+    const wordIndices = [];
+    pieces.forEach((p, idx) => {
+      if (p.isWord) wordIndices.push(idx);
+    });
+
+    const maskSet = new Set();
+    if (wordIndices.length > 0) {
+      if (level === 1) {
+        const target = Math.min(3, Math.max(1, Math.round(wordIndices.length * 0.25)));
+        const candidates = wordIndices.slice(1).filter((idx) => pieces[idx].text.length >= 2);
+        const fallback = wordIndices.slice(1);
+        const pool = candidates.length ? candidates : fallback.length ? fallback : wordIndices;
+        let lastPicked = -99;
+        for (const idx of pool) {
+          if (maskSet.size >= target) break;
+          if (idx - lastPicked >= 2 || pool.length <= target) {
+            maskSet.add(idx);
+            lastPicked = idx;
+          }
+        }
+        if (maskSet.size === 0) maskSet.add(pool[0]);
+      } else {
+        const target = Math.max(2, Math.round(wordIndices.length * 0.55));
+        wordIndices.forEach((idx, pos) => {
+          if (maskSet.size >= target) return;
+          if (pos === 0) return; // keep opening rhythm anchor
+          if (pos % 2 === 1) maskSet.add(idx);
+        });
+        wordIndices.forEach((idx, pos) => {
+          if (maskSet.size >= target) return;
+          if (pos > 0 && pos % 2 === 0) maskSet.add(idx);
+        });
+      }
+    }
+
+    let slotCounter = 0;
+    return pieces
+      .map((p, idx) => {
+        if (!maskSet.has(idx)) return esc(p.text);
+        const slotKey = `${msgId}:${slotCounter++}`;
+        if (revealedSet.has(slotKey)) {
+          return `<span class="lvc-cloze-revealed">${esc(p.text)}</span>`;
+        }
+        const boxes = '□'.repeat(Math.max(1, p.text.length));
+        return `<button type="button" class="lvc-cloze-blank" data-lvc-reveal="${esc(slotKey)}" title="Chạm để đoán/lộ từ">${boxes}</button>`;
+      })
+      .join('');
+  }
+
+  // English & Russian (space-delimited words, Unicode-safe)
+  const tokens = raw.split(/(\s+)/);
+  const words = [];
+  tokens.forEach((tok, idx) => {
+    if (/^\s+$/.test(tok)) return;
+    const cleaned = tok.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '');
+    if (cleaned.length >= 2) {
+      words.push({
+        idx,
+        tok,
+        clean: cleaned,
+        len: cleaned.length,
+        isStop: lang === 'en' ? EN_STOP_WORDS.has(cleaned.toLowerCase()) : cleaned.length <= 2,
+      });
+    }
+  });
+
+  const maskSet = new Set();
+  if (words.length > 0) {
+    if (level === 1) {
+      const target = Math.min(3, Math.max(1, Math.round(words.length * 0.25)));
+      const content = words
+        .filter((w, pos) => pos > 0 && !w.isStop && w.len >= 3)
+        .sort((a, b) => b.len - a.len);
+      const pool = content.length ? content : words.slice(1).length ? words.slice(1) : words;
+      const pickedPositions = [];
+      for (const w of pool) {
+        if (maskSet.size >= target) break;
+        const pos = words.indexOf(w);
+        if (pickedPositions.every((p) => Math.abs(p - pos) >= 2) || pool.length <= target) {
+          maskSet.add(w.idx);
+          pickedPositions.push(pos);
+        }
+      }
+      if (maskSet.size === 0) maskSet.add(pool[0].idx);
+    } else {
+      const target = Math.max(2, Math.round(words.length * 0.55));
+      words.forEach((w, pos) => {
+        if (maskSet.size >= target) return;
+        if (pos === 0) return; // keep opening rhythm anchor
+        if (!w.isStop && pos % 2 === 1) maskSet.add(w.idx);
+      });
+      words.forEach((w, pos) => {
+        if (maskSet.size >= target) return;
+        if (pos > 0 && pos % 2 === 0 && !maskSet.has(w.idx)) maskSet.add(w.idx);
+      });
+      words.forEach((w, pos) => {
+        if (maskSet.size >= target) return;
+        if (pos > 0 && !maskSet.has(w.idx)) maskSet.add(w.idx);
+      });
+    }
+  }
+
+  let slotCounter = 0;
+  return tokens
+    .map((tok, idx) => {
+      if (!maskSet.has(idx)) return esc(tok);
+      const slotKey = `${msgId}:${slotCounter++}`;
+      const match = tok.match(/^([^\p{L}\p{N}']*)([\p{L}\p{N}'-]+)([^\p{L}\p{N}']*)$/u);
+      if (!match) {
+        if (revealedSet.has(slotKey)) return `<span class="lvc-cloze-revealed">${esc(tok)}</span>`;
+        return `<button type="button" class="lvc-cloze-blank" data-lvc-reveal="${esc(slotKey)}" title="Chạm để lộ từ">____</button>`;
+      }
+      const [, lead, word, trail] = match;
+      if (revealedSet.has(slotKey)) {
+        return `${esc(lead)}<span class="lvc-cloze-revealed">${esc(word)}</span>${esc(trail)}`;
+      }
+      const firstChar = Array.from(word)[0] || '';
+      const hintLabel = level === 1 && word.length >= 4 ? `${esc(firstChar)}___` : '____';
+      return `${esc(lead)}<button type="button" class="lvc-cloze-blank" data-lvc-reveal="${esc(slotKey)}" title="Chạm để lộ từ">${hintLabel}</button>${esc(trail)}`;
+    })
+    .join('');
 }
 
 export function renderLiveCallHeroCardHtml(lang = 'en') {
@@ -80,7 +320,7 @@ export function renderLiveCallHeroCardHtml(lang = 'en') {
         <div class="lvc-hero-copy">
           <h3>${esc(meta.heroTitle)}</h3>
           <p>${esc(meta.heroSub)}</p>
-          <span class="lvc-hero-today">Hôm nay: ${first.icon} ${esc(first.label)}</span>
+          <span class="lvc-hero-today">Hôm nay: ${first.icon} ${esc(first.label)} · Gợi ý trả lời 2 bậc</span>
         </div>
         <button type="button" class="lvc-hero-cta" data-live-call-action="open">
           ${esc(meta.ctaLabel)} ›
@@ -114,18 +354,21 @@ export function createLiveVoiceCallController({
     visitedIds: new Set(),
     autoLoop: true,
     turnsPerTopic: 3, // cycles 3 -> 5 -> 0 (free)
-    blindMode: false,
-    hintsOpen: false,
+    clozeLevel: loadSavedClozeLevel(lang),
+    globalShowVi: false,
+    stageCollapsed: false,
+    hintsOpen: true, // Show 2 tiered reply hints right away on open (collapsible!)
     kbdOpen: false,
     silentRetries: 0,
-    caption: { text: '', phonetic: '', vi: '' },
+    messages: [], // [{ id, kind: 'ai' | 'user' | 'pivot', text, phonetic, vi, showVi, upgrade }]
+    revealedTokens: new Set(),
     hints: [],
     lastUpgrade: null,
     collectedUpgrades: [],
     liveInterim: '',
-    pivotBanner: '',
     history: [],
     sessionToken: 0,
+    msgSeq: 0,
   };
 
   let timerId = null;
@@ -133,6 +376,11 @@ export function createLiveVoiceCallController({
   let listenTimerId = null;
   let wakeLock = null;
   let overlayEl = null;
+
+  function nextMsgId() {
+    state.msgSeq += 1;
+    return `m${state.msgSeq}`;
+  }
 
   function primeAudio() {
     try { speechEngine?._primeSharedAudioForIOS?.(); } catch {}
@@ -167,9 +415,7 @@ export function createLiveVoiceCallController({
   }
 
   function releaseWakeLock() {
-    try {
-      wakeLock?.release?.();
-    } catch {}
+    try { wakeLock?.release?.(); } catch {}
     wakeLock = null;
   }
 
@@ -203,14 +449,16 @@ export function createLiveVoiceCallController({
   }
 
   function recordUpgrade(u) {
-    if (!u || !u.text) return;
+    if (!u || !u.text) return null;
     const cleanText = String(u.text).trim();
-    if (!cleanText) return;
-    state.lastUpgrade = { text: cleanText, phonetic: u.phonetic || '', whyVi: u.whyVi || '' };
+    if (!cleanText) return null;
+    const item = { text: cleanText, phonetic: u.phonetic || '', whyVi: u.whyVi || '' };
+    state.lastUpgrade = item;
     if (!state.collectedUpgrades.some((x) => x.text === cleanText)) {
-      state.collectedUpgrades.unshift(state.lastUpgrade);
+      state.collectedUpgrades.unshift(item);
       if (state.collectedUpgrades.length > 8) state.collectedUpgrades.pop();
     }
+    return item;
   }
 
   function safeStopAudioAndMic() {
@@ -219,16 +467,16 @@ export function createLiveVoiceCallController({
     try { speechEngine?.stopListening?.({ abort: true }); } catch {}
   }
 
-  function speakAndLoop(text, token) {
+  function speakAndLoop(text, token, { scrollBottom = true } = {}) {
     if (!state.open || token !== state.sessionToken || !text) return;
     state.phase = 'speaking';
-    render();
+    render({ scrollBottom });
 
     const maybeAutoListen = () => {
       if (!state.open || token !== state.sessionToken || state.phase !== 'speaking') return;
       if (!state.autoLoop) {
         state.phase = 'ready';
-        render();
+        render({ scrollBottom: false });
         return;
       }
       listenTimerId = setTimeout(() => {
@@ -245,7 +493,7 @@ export function createLiveVoiceCallController({
         onError: () => {
           if (state.open && token === state.sessionToken && state.phase === 'speaking') {
             state.phase = 'ready';
-            render();
+            render({ scrollBottom: false });
           }
         },
       });
@@ -253,13 +501,13 @@ export function createLiveVoiceCallController({
         res.catch(() => {
           if (state.open && token === state.sessionToken && state.phase === 'speaking') {
             state.phase = 'ready';
-            render();
+            render({ scrollBottom: false });
           }
         });
       }
     } catch {
       state.phase = 'ready';
-      render();
+      render({ scrollBottom: false });
     }
   }
 
@@ -271,7 +519,7 @@ export function createLiveVoiceCallController({
 
     state.phase = 'listening';
     state.liveInterim = '';
-    render();
+    render({ scrollBottom: true });
 
     let started = false;
     try {
@@ -311,7 +559,7 @@ export function createLiveVoiceCallController({
 
     if (!started && state.open && token === state.sessionToken) {
       state.phase = 'ready';
-      render();
+      render({ scrollBottom: false });
     }
   }
 
@@ -319,7 +567,7 @@ export function createLiveVoiceCallController({
     if (!state.open || token !== state.sessionToken || state.phase !== 'listening') return;
     if (state.autoLoop && state.silentRetries < 2) {
       state.silentRetries += 1;
-      const stEl = overlayEl?.querySelector('#lvc-status-line');
+      const stEl = overlayEl?.querySelector('#lvc-status-label');
       if (stEl) stEl.textContent = `👂 Mình vẫn đang lắng nghe... (${state.silentRetries}/2)`;
       retryTimerId = setTimeout(() => {
         retryTimerId = null;
@@ -329,7 +577,7 @@ export function createLiveVoiceCallController({
       }, 450);
     } else {
       state.phase = 'ready';
-      render();
+      render({ scrollBottom: false });
     }
   }
 
@@ -345,21 +593,22 @@ export function createLiveVoiceCallController({
     state.totalTurns += 1;
     state.topicTurns += 1;
     state.liveInterim = '';
-    state.hintsOpen = false;
     state.history.push({ role: 'user', text: clean });
+
+    // Append user bubble immediately on the right!
+    const userMsg = { id: nextMsgId(), kind: 'user', text: clean, upgrade: null };
+    state.messages.push(userMsg);
 
     const willRotate = state.turnsPerTopic > 0 && state.topicTurns >= state.turnsPerTopic;
 
-    // 1. Auto-Relay Topic Rotation!
     if (willRotate) {
       state.phase = 'thinking';
-      render();
+      render({ scrollBottom: true });
 
-      // Quick inline upgrade check on user's final sentence in this topic
       if (typeof offlineFallback === 'function') {
         try {
           const fb = offlineFallback({ userText: clean, topic, history: state.history, turnIdx: state.topicTurns });
-          if (fb?.upgrade) recordUpgrade(fb.upgrade);
+          if (fb?.upgrade) userMsg.upgrade = recordUpgrade(fb.upgrade);
         } catch {}
       }
 
@@ -370,28 +619,38 @@ export function createLiveVoiceCallController({
       const nextTopic = state.topics[nextIdx];
       const bridge = nextTopic.bridge || nextTopic.opener;
 
+      state.messages.push({
+        id: nextMsgId(),
+        kind: 'pivot',
+        text: `🔄 Chủ đề mới · ${nextTopic.icon} ${nextTopic.label} (+25 XP)`,
+      });
+      state.messages.push({
+        id: nextMsgId(),
+        kind: 'ai',
+        text: bridge.text,
+        phonetic: bridge.phonetic || '',
+        vi: bridge.vi || '',
+        showVi: false,
+      });
+
       state.history = [{ role: 'coach', text: bridge.text }];
-      state.pivotBanner = `🔄 Chủ đề mới: ${nextTopic.icon} ${nextTopic.label}`;
-      state.caption = { text: bridge.text, phonetic: bridge.phonetic || '', vi: bridge.vi || '' };
       state.hints = nextTopic.turns?.[0]?.hints || [];
 
       try { playPassFanfare(); } catch {}
       try {
-        onTurnComplete?.({ xp: 25, lang, topicId: topic.id, rotated: true, blind: state.blindMode });
+        onTurnComplete?.({ xp: 25, lang, topicId: topic.id, rotated: true, blind: state.clozeLevel === 3 });
       } catch {}
-
       if (typeof onToast === 'function') {
         try { onToast(`🔄 Đổi chủ đề: ${nextTopic.icon} ${nextTopic.label}`, '+25 XP hoàn thành vòng nói!'); } catch {}
       }
 
       if (!state.open || token !== state.sessionToken) return;
-      speakAndLoop(bridge.text, token);
+      speakAndLoop(bridge.text, token, { scrollBottom: true });
       return;
     }
 
-    // 2. Continue current topic with fast AI (or 0ms fallback)
     state.phase = 'thinking';
-    render();
+    render({ scrollBottom: true });
 
     let reply = null;
     const apiKey = String(getApiKey?.() || '').trim();
@@ -428,17 +687,23 @@ export function createLiveVoiceCallController({
       };
     }
 
-    if (reply.upgrade) recordUpgrade(reply.upgrade);
-    state.pivotBanner = '';
-    state.caption = { text: reply.text, phonetic: reply.phonetic || '', vi: reply.vi || '' };
+    if (reply.upgrade) userMsg.upgrade = recordUpgrade(reply.upgrade);
+    state.messages.push({
+      id: nextMsgId(),
+      kind: 'ai',
+      text: reply.text,
+      phonetic: reply.phonetic || '',
+      vi: reply.vi || '',
+      showVi: false,
+    });
     state.hints = Array.isArray(reply.hints) ? reply.hints.slice(0, 2) : [];
     state.history.push({ role: 'coach', text: reply.text });
 
     try {
-      onTurnComplete?.({ xp: 20, lang, topicId: topic.id, rotated: false, blind: state.blindMode });
+      onTurnComplete?.({ xp: 20, lang, topicId: topic.id, rotated: false, blind: state.clozeLevel === 3 });
     } catch {}
 
-    speakAndLoop(reply.text, token);
+    speakAndLoop(reply.text, token, { scrollBottom: true });
   }
 
   function switchTopic(nextIdx, useBridge = true) {
@@ -453,16 +718,28 @@ export function createLiveVoiceCallController({
     state.topicIdx = idx;
     state.topicTurns = 0;
     state.silentRetries = 0;
-    state.hintsOpen = false;
     state.liveInterim = '';
     const next = state.topics[idx];
     const entry = useBridge && next.bridge ? next.bridge : next.opener;
-    state.caption = { text: entry.text, phonetic: entry.phonetic || '', vi: entry.vi || '' };
+
+    state.messages.push({
+      id: nextMsgId(),
+      kind: 'pivot',
+      text: `🔄 Chủ đề mới · ${next.icon} ${next.label}`,
+    });
+    state.messages.push({
+      id: nextMsgId(),
+      kind: 'ai',
+      text: entry.text,
+      phonetic: entry.phonetic || '',
+      vi: entry.vi || '',
+      showVi: false,
+    });
+
     state.hints = next.turns?.[0]?.hints || [];
-    state.pivotBanner = useBridge ? `🔄 Đổi chủ đề: ${next.icon} ${next.label}` : '';
     state.history = [{ role: 'coach', text: entry.text }];
     try { playUnlockClick(); } catch {}
-    speakAndLoop(entry.text, state.sessionToken);
+    speakAndLoop(entry.text, state.sessionToken, { scrollBottom: true });
   }
 
   function open(topicId = null) {
@@ -487,15 +764,26 @@ export function createLiveVoiceCallController({
     state.seconds = 0;
     state.visitedIds = new Set();
     state.silentRetries = 0;
-    state.hintsOpen = false;
+    state.clozeLevel = loadSavedClozeLevel(lang);
     state.kbdOpen = false;
+    state.hintsOpen = true;
     state.lastUpgrade = null;
     state.collectedUpgrades = [];
+    state.revealedTokens = new Set();
     state.liveInterim = '';
-    state.pivotBanner = '';
+    state.msgSeq = 0;
 
     const topic = curTopic();
-    state.caption = { text: topic.opener.text, phonetic: topic.opener.phonetic || '', vi: topic.opener.vi || '' };
+    state.messages = [
+      {
+        id: nextMsgId(),
+        kind: 'ai',
+        text: topic.opener.text,
+        phonetic: topic.opener.phonetic || '',
+        vi: topic.opener.vi || '',
+        showVi: false,
+      },
+    ];
     state.hints = topic.turns?.[0]?.hints || [];
     state.history = [{ role: 'coach', text: topic.opener.text }];
 
@@ -504,13 +792,19 @@ export function createLiveVoiceCallController({
       if (!state.open || state.phase === 'summary') return;
       state.seconds += 1;
       const tEl = overlayEl?.querySelector('#lvc-timer');
-      if (tEl) tEl.textContent = `● ${fmtDur(state.seconds)}`;
+      if (tEl) {
+        const turnLbl =
+          state.turnsPerTopic > 0
+            ? `Lượt ${Math.min(state.topicTurns + 1, state.turnsPerTopic)}/${state.turnsPerTopic}`
+            : `Tự do · #${state.totalTurns + 1}`;
+        tEl.textContent = `● ${fmtDur(state.seconds)} · ${turnLbl}`;
+      }
     }, 1000);
 
     acquireWakeLock();
     el.classList.remove('hidden');
     try { playUnlockClick(); } catch {}
-    speakAndLoop(topic.opener.text, state.sessionToken);
+    speakAndLoop(topic.opener.text, state.sessionToken, { scrollBottom: true });
   }
 
   function endCall(showSummary = true) {
@@ -523,7 +817,7 @@ export function createLiveVoiceCallController({
       const prev = curTopic();
       if (prev && state.topicTurns > 0) state.visitedIds.add(prev.id);
       state.phase = 'summary';
-      render();
+      render({ scrollBottom: false });
       return;
     }
 
@@ -533,8 +827,11 @@ export function createLiveVoiceCallController({
     try { onCallFinish?.(); } catch {}
   }
 
-  function render() {
+  function render({ scrollBottom = true } = {}) {
     if (!overlayEl || !state.open) return;
+
+    const prevFeed = overlayEl.querySelector('#lvc-chat-feed');
+    const savedScrollTop = prevFeed ? prevFeed.scrollTop : 0;
 
     if (state.phase === 'summary') {
       const visitedTopics = state.topics.filter((t) => state.visitedIds.has(t.id));
@@ -546,7 +843,7 @@ export function createLiveVoiceCallController({
             <span class="lvc-timer-pill">⏱ ${fmtDur(state.seconds)}</span>
           </div>
           <div class="lvc-summary-card">
-            <div class="lvc-orb-ring small">
+            <div class="lvc-summary-orb">
               <img src="${meta.avatarSummary}" alt="${esc(meta.name)}" />
             </div>
             <h2>${esc(meta.endTitle)}</h2>
@@ -598,34 +895,154 @@ export function createLiveVoiceCallController({
     const isSpeaking = state.phase === 'speaking';
     const isListening = state.phase === 'listening';
     const isThinking = state.phase === 'thinking';
-    const avatarSrc = isSpeaking ? meta.avatarSpeaking : meta.avatarListening;
-    const statusText = isSpeaking
-      ? `🔊 ${meta.name} đang nói · Chạm vòng tròn để ngắt lời`
-      : isListening
-        ? `🎙 Đang nghe... Cứ nói tự nhiên, ngưng 1s tự gửi`
-        : isThinking
-          ? `⚡ Đang phản xạ cực nhanh...`
-          : `✨ Chạm vòng tròn hoặc Micro để nói tiếp`;
-    const turnBadge =
+    const turnLbl =
       state.turnsPerTopic > 0
         ? `Lượt ${Math.min(state.topicTurns + 1, state.turnsPerTopic)}/${state.turnsPerTopic}`
         : `Tự do · #${state.totalTurns + 1}`;
     const cycleLbl = state.turnsPerTopic === 3 ? '🔄 3 lượt' : state.turnsPerTopic === 5 ? '🔄 5 lượt' : '🔄 Tự do';
+    const statusLabel = isSpeaking
+      ? 'Đang nói · Chạm để ngắt lời'
+      : isListening
+        ? 'Đang nghe... (ngưng 1s tự gửi)'
+        : isThinking
+          ? 'AI đang phản xạ...'
+          : 'Chạm để Nói';
+
+    const messagesHtml = state.messages
+      .map((msg) => {
+        if (msg.kind === 'pivot') {
+          return `<div class="lvc-pivot-divider"><span>${esc(msg.text)}</span></div>`;
+        }
+        if (msg.kind === 'user') {
+          return `
+            <div class="lvc-msg-row user">
+              <div class="lvc-user-bubble">
+                <div class="lvc-user-text">${esc(msg.text)}</div>
+                ${
+                  msg.upgrade?.text
+                    ? `
+                      <div class="lvc-user-upgrade">
+                        <span><strong>✨ Tự nhiên hơn:</strong> "${esc(msg.upgrade.text)}"</span>
+                        <button type="button" class="lvc-bubble-mini-btn dark" data-lvc-say="${esc(msg.upgrade.text)}" title="Nghe mẫu">🔊</button>
+                      </div>
+                    `
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+        }
+
+        // Crisp white AI speech bubble (IMG_5297.png style!) with cloze blanks + 文A translate + 🔊 replay
+        const showTrans = Boolean(msg.showVi || state.globalShowVi);
+        const isFullyRevealed = state.clozeLevel === 0 || state.revealedTokens.has(`${msg.id}:ALL`);
+        const contentHtml = maskTextForLevel(msg.text, lang, state.clozeLevel, msg.id, state.revealedTokens);
+
+        return `
+          <div class="lvc-msg-row ai">
+            <div class="lvc-ai-bubble">
+              <div class="lvc-ai-bubble-main">
+                <div class="lvc-ai-text">${contentHtml}</div>
+                <div class="lvc-ai-bubble-actions">
+                  <button
+                    type="button"
+                    class="lvc-trans-btn ${showTrans ? 'active' : ''}"
+                    data-lvc-toggle-vi="${esc(msg.id)}"
+                    title="Dịch tiếng Việt"
+                    aria-label="Dịch tiếng Việt"
+                  >文A</button>
+                  <button
+                    type="button"
+                    class="lvc-bubble-mini-btn"
+                    data-lvc-say-msg="${esc(msg.id)}"
+                    title="Nghe lại câu này"
+                    aria-label="Nghe lại câu này"
+                  >🔊</button>
+                </div>
+              </div>
+              ${
+                !isFullyRevealed && state.clozeLevel < 3
+                  ? `<div class="lvc-bubble-foot"><button type="button" class="lvc-reveal-all-link" data-lvc-reveal-all="${esc(msg.id)}">👁 Lộ cả câu</button></div>`
+                  : ''
+              }
+              ${
+                showTrans
+                  ? `
+                    <div class="lvc-ai-translation">
+                      ${msg.phonetic ? `<div class="lvc-ai-phonetic">${esc(msg.phonetic)}</div>` : ''}
+                      ${msg.vi ? `<div class="lvc-ai-vi">🇻🇳 ${esc(msg.vi)}</div>` : `<div class="lvc-ai-vi">🇻🇳 (Câu phản hồi AI tự động)</div>`}
+                    </div>
+                  `
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const liveInterimHtml = isListening
+      ? `<div class="lvc-msg-row user"><div class="lvc-user-bubble live"><span id="lvc-live-transcript">${state.liveInterim ? `"${esc(state.liveInterim)}"` : esc(meta.speakLabel)}</span></div></div>`
+      : '';
+
+    const thinkingHtml = isThinking
+      ? `<div class="lvc-msg-row ai"><div class="lvc-ai-bubble thinking"><span class="lvc-typing-dots"><i></i><i></i><i></i></span> ${esc(meta.name)} đang nghĩ...</div></div>`
+      : '';
+
+    const hintsHtml =
+      state.hints.length > 0
+        ? `
+          <div class="lvc-hints-panel ${state.hintsOpen ? 'open' : ''}">
+            <button type="button" class="lvc-hints-head" id="lvc-hints-head-btn">
+              <span>💡 Gợi ý trả lời (${state.hints.length} mẫu)</span>
+              <span>${state.hintsOpen ? 'Thu gọn ▾' : 'Mở xem ▴'}</span>
+            </button>
+            ${
+              state.hintsOpen
+                ? `
+                  <div class="lvc-hints-list">
+                    ${state.hints
+                      .map(
+                        (h, i) => `
+                      <div class="lvc-hint-row">
+                        <div class="lvc-hint-copy">
+                          <span class="lvc-hint-tier ${i === 0 ? 'easy' : 'native'}">${i === 0 ? '🟢 Dễ · Tự nhiên' : '🔥 Bản xứ'}</span>
+                          <div class="lvc-hint-text">"${esc(h.text)}"</div>
+                          ${h.vi ? `<div class="lvc-hint-vi">${esc(h.vi)}</div>` : ''}
+                        </div>
+                        <div class="lvc-hint-actions">
+                          <button type="button" class="lvc-mini-play" data-lvc-say="${esc(h.text)}" title="Nghe mẫu">🔊</button>
+                          <button type="button" class="lvc-hint-send" data-lvc-send="${esc(h.text)}">Gửi</button>
+                        </div>
+                      </div>
+                    `
+                      )
+                      .join('')}
+                  </div>
+                `
+                : ''
+            }
+          </div>
+        `
+        : '';
 
     overlayEl.innerHTML = `
-      <div class="lvc-shell">
+      <div class="lvc-shell lvc-v58">
+        <!-- Top Header (IMG_5297.png style) -->
         <div class="lvc-top-group">
-          <div class="lvc-topbar">
-            <span class="lvc-timer-pill" id="lvc-timer">● ${fmtDur(state.seconds)}</span>
+          <div class="lvc-topbar-v58">
+            <div class="lvc-top-left">
+              <button type="button" class="lvc-close-x" id="lvc-close-btn" aria-label="Đóng">✕</button>
+              <div class="lvc-top-title-wrap">
+                <strong class="lvc-top-topic">${topic.icon} ${esc(topic.label)}</strong>
+                <span class="lvc-top-sub" id="lvc-timer">● ${fmtDur(state.seconds)} · ${esc(turnLbl)}</span>
+              </div>
+            </div>
             <div class="lvc-top-pills">
               <button type="button" class="lvc-pill-btn active" id="lvc-cycle-btn" title="Số lượt trước khi tự đổi chủ đề">${cycleLbl}</button>
-              <button type="button" class="lvc-pill-btn ${state.autoLoop ? 'active-green' : ''}" id="lvc-loop-btn" title="Tự mở Mic sau khi AI nói xong">
-                ${state.autoLoop ? '🔁 Liên tục' : '⏸ Thủ công'}
-              </button>
-              <button type="button" class="lvc-pill-btn ${state.blindMode ? 'active' : ''}" id="lvc-blind-btn" title="Ẩn chữ luyện nghe">
-                ${state.blindMode ? '🎧 Ẩn chữ' : '👀 Hiện chữ'}
-              </button>
-              <button type="button" class="lvc-pill-btn" id="lvc-close-btn" aria-label="Đóng">✕</button>
+              <button type="button" class="lvc-pill-btn ${state.autoLoop ? 'active-green' : ''}" id="lvc-loop-btn" title="Tự mở Mic sau khi AI nói xong">${state.autoLoop ? '🔁' : '⏸'}</button>
+              <button type="button" class="lvc-pill-btn lvc-skip-pill" id="lvc-skip-topic-btn" title="Đổi chủ đề tiếp theo">⏭ Đổi</button>
+              ${state.totalTurns > 0 ? `<button type="button" class="lvc-pill-btn lvc-hangup-pill" id="lvc-hangup-btn" title="Tổng kết & Kết thúc">📵</button>` : ''}
             </div>
           </div>
 
@@ -640,88 +1057,63 @@ export function createLiveVoiceCallController({
           </div>
         </div>
 
-        <div class="lvc-stage">
-          ${state.pivotBanner ? `<div class="lvc-pivot-banner">${esc(state.pivotBanner)}</div>` : ''}
-
-          <div class="lvc-meta-row">
-            <span class="lvc-coach-name">${esc(meta.name)} · ${esc(turnBadge)}</span>
-            <button type="button" class="lvc-next-topic-btn" id="lvc-skip-topic-btn">⏭ Đổi chủ đề</button>
-          </div>
-
-          <button type="button" class="lvc-orb-btn" id="lvc-orb-btn" aria-label="Chạm để nói hoặc ngắt lời">
-            <div class="lvc-orb-ring ${state.phase}">
-              <img src="${avatarSrc}" alt="${esc(meta.name)}" />
-            </div>
+        <!-- Collapsible Animated AI Companion Stage (IMG_5297.png) -->
+        <div class="lvc-ai-stage ${state.stageCollapsed ? 'collapsed' : ''}">
+          <button
+            type="button"
+            class="lvc-stage-toggle"
+            id="lvc-stage-collapse-btn"
+            aria-label="${state.stageCollapsed ? 'Mở rộng hình AI' : 'Thu gọn hình AI'}"
+            title="${state.stageCollapsed ? 'Mở rộng hình AI' : 'Thu gọn hình AI'}"
+          >${state.stageCollapsed ? EXPAND_SVG : COLLAPSE_SVG}</button>
+          <button type="button" class="lvc-sphere-btn ${state.phase}" id="lvc-orb-btn" aria-label="Chạm để nói hoặc ngắt lời">
+            ${renderAiSphereSvg(lang, state.phase)}
           </button>
-
-          <div class="lvc-status-line ${state.phase}" id="lvc-status-line">${esc(statusText)}</div>
-
-          <div class="lvc-caption-card">
-            ${
-              state.blindMode
-                ? `<div class="lvc-blind-hint">🎧 Đang ẩn chữ luyện tai thật — bấm ▶ nghe lại hoặc 👀 để xem phụ đề</div>`
-                : `
-                  <div class="lvc-caption-text">"${esc(state.caption.text)}"</div>
-                  ${state.caption.phonetic ? `<div class="lvc-caption-phonetic">${esc(state.caption.phonetic)}</div>` : ''}
-                  ${state.caption.vi ? `<div class="lvc-caption-vi">${esc(state.caption.vi)}</div>` : ''}
-                `
-            }
-          </div>
-
-          ${
-            isListening
-              ? `<div class="lvc-live-transcript" id="lvc-live-transcript">${state.liveInterim ? `"${esc(state.liveInterim)}"` : esc(meta.speakLabel)}</div>`
-              : ''
-          }
-
-          ${
-            state.lastUpgrade?.text && !isListening
-              ? `
-                <div class="lvc-upgrade-chip">
-                  <div style="flex:1; min-width:0;">
-                    <strong>✨ Nói tự nhiên hơn:</strong> "${esc(state.lastUpgrade.text)}"
-                  </div>
-                  <button type="button" class="lvc-mini-play" data-lvc-say="${esc(state.lastUpgrade.text)}" title="Nghe câu mẫu">🔊</button>
-                </div>
-              `
-              : ''
-          }
-
-          ${
-            state.hintsOpen && state.hints.length
-              ? `
-                <div class="lvc-hints-box">
-                  ${state.hints
-                    .map(
-                      (h) => `
-                    <div class="lvc-hint-row">
-                      <div style="flex:1; min-width:0;">
-                        <div class="lvc-hint-text">"${esc(h.text)}"</div>
-                        ${h.vi ? `<div class="lvc-hint-vi">${esc(h.vi)}</div>` : ''}
-                      </div>
-                      <button type="button" class="lvc-mini-play" data-lvc-say="${esc(h.text)}" title="Nghe mẫu">🔊</button>
-                      <button type="button" class="lvc-hint-send" data-lvc-send="${esc(h.text)}">Gửi</button>
-                    </div>
-                  `
-                    )
-                    .join('')}
-                </div>
-              `
-              : ''
-          }
+          ${state.stageCollapsed ? `<span class="lvc-stage-mini-name">${esc(meta.name)} · ${esc(statusLabel)}</span>` : ''}
         </div>
 
-        <div class="lvc-dock-wrap">
-          <div class="lvc-dock">
-            <button type="button" class="lvc-side-btn ${state.hintsOpen ? 'active' : ''}" id="lvc-hint-btn" title="Gợi ý trả lời">${BULB_SVG}</button>
-            <button type="button" class="lvc-side-btn" id="lvc-replay-btn" title="Nghe lại">${PLAY_SVG}</button>
-            <button type="button" class="lvc-mic-btn ${isListening ? 'listening' : ''}" id="lvc-mic-btn" aria-label="${isListening ? 'Dừng gửi' : 'Bắt đầu nói'}">
-              ${isListening ? STOP_SVG : MIC_SVG}
-            </button>
-            <button type="button" class="lvc-side-btn ${state.kbdOpen ? 'active' : ''}" id="lvc-kbd-btn" title="Gõ nhanh">${KBD_SVG}</button>
-            <button type="button" class="lvc-hangup-btn" id="lvc-hangup-btn" title="Kết thúc cuộc gọi">📵</button>
+        <!-- 4-Level Progressive Cloze Guessing Bar + Global 文A -->
+        <div class="lvc-level-bar" role="group" aria-label="Chọn cấp độ che chữ đoán từ">
+          <div class="lvc-level-pills">
+            ${CLOZE_LEVELS.map(
+              (lv) =>
+                `<button type="button" class="lvc-level-pill ${state.clozeLevel === lv.id ? 'active' : ''}" data-lvc-cloze="${lv.id}" title="${esc(lv.desc)}">${lv.short}</button>`
+            ).join('')}
           </div>
+          <button
+            type="button"
+            class="lvc-global-vi-btn ${state.globalShowVi ? 'active' : ''}"
+            id="lvc-global-vi-btn"
+            title="Bật/tắt dịch tiếng Việt cho tất cả câu"
+          >文A Dịch</button>
+        </div>
 
+        <!-- Scrollable Chat Timeline -->
+        <div class="lvc-chat-feed" id="lvc-chat-feed">
+          ${messagesHtml}
+          ${liveInterimHtml}
+          ${thinkingHtml}
+        </div>
+
+        <!-- Smart Tiered Reply Suggestions Drawer -->
+        ${hintsHtml}
+
+        <!-- Bottom Speaking Dock (IMG_5297.png Signature Nested Square Mic) -->
+        <div class="lvc-dock-wrap">
+          <div class="lvc-dock-status ${state.phase}" id="lvc-status-label">${esc(statusLabel)}</div>
+          <div class="lvc-dock-v58">
+            <button type="button" class="lvc-side-icon-btn ${state.hintsOpen ? 'active' : ''}" id="lvc-hint-btn" aria-label="Gợi ý trả lời" title="Gợi ý trả lời">
+              ${BULB_SVG}
+            </button>
+            <button type="button" class="lvc-mic-outer ${isListening ? 'listening' : isSpeaking ? 'speaking' : ''}" id="lvc-mic-btn" aria-label="${isListening ? 'Dừng và gửi' : 'Chạm để Nói'}">
+              <span class="lvc-mic-square">
+                ${isListening ? STOP_SVG : MIC_SVG}
+              </span>
+            </button>
+            <button type="button" class="lvc-side-icon-btn ${state.kbdOpen ? 'active' : ''}" id="lvc-kbd-btn" aria-label="Mở bàn phím gõ nhanh" title="Gõ nhanh">
+              ${KBD_SVG}
+            </button>
+          </div>
           <div class="lvc-kbd-drawer ${state.kbdOpen ? '' : 'hidden'}" id="lvc-kbd-drawer">
             <input type="text" id="lvc-text-input" class="text-input" placeholder="${esc(meta.inputPlaceholder)}" />
             <button type="button" class="lvc-hint-send" id="lvc-text-send" style="padding:10px 14px;">Gửi →</button>
@@ -729,6 +1121,15 @@ export function createLiveVoiceCallController({
         </div>
       </div>
     `;
+
+    const newFeed = overlayEl.querySelector('#lvc-chat-feed');
+    if (newFeed) {
+      if (scrollBottom) {
+        newFeed.scrollTop = newFeed.scrollHeight;
+      } else {
+        newFeed.scrollTop = savedScrollTop;
+      }
+    }
 
     bindActiveEvents();
   }
@@ -763,37 +1164,90 @@ export function createLiveVoiceCallController({
   }
 
   function bindActiveEvents() {
-    overlayEl?.querySelector('#lvc-close-btn')?.addEventListener('click', () => endCall(false));
+    overlayEl?.querySelector('#lvc-close-btn')?.addEventListener('click', () => endCall(true));
     overlayEl?.querySelector('#lvc-hangup-btn')?.addEventListener('click', () => endCall(true));
     overlayEl?.querySelector('#lvc-orb-btn')?.addEventListener('click', handlePrimaryTap);
     overlayEl?.querySelector('#lvc-mic-btn')?.addEventListener('click', handlePrimaryTap);
 
+    overlayEl?.querySelector('#lvc-stage-collapse-btn')?.addEventListener('click', () => {
+      state.stageCollapsed = !state.stageCollapsed;
+      render({ scrollBottom: false });
+    });
     overlayEl?.querySelector('#lvc-cycle-btn')?.addEventListener('click', () => {
       state.turnsPerTopic = state.turnsPerTopic === 3 ? 5 : state.turnsPerTopic === 5 ? 0 : 3;
-      render();
+      render({ scrollBottom: false });
     });
     overlayEl?.querySelector('#lvc-loop-btn')?.addEventListener('click', () => {
       state.autoLoop = !state.autoLoop;
-      render();
-    });
-    overlayEl?.querySelector('#lvc-blind-btn')?.addEventListener('click', () => {
-      state.blindMode = !state.blindMode;
-      render();
+      render({ scrollBottom: false });
     });
     overlayEl?.querySelector('#lvc-skip-topic-btn')?.addEventListener('click', () => {
       switchTopic(pickNextTopicIndex(), true);
     });
-    overlayEl?.querySelector('#lvc-replay-btn')?.addEventListener('click', () => {
-      primeAudio();
-      if (state.caption.text) speakAndLoop(state.caption.text, state.sessionToken);
+    overlayEl?.querySelector('#lvc-global-vi-btn')?.addEventListener('click', () => {
+      state.globalShowVi = !state.globalShowVi;
+      render({ scrollBottom: false });
     });
-    overlayEl?.querySelector('#lvc-hint-btn')?.addEventListener('click', () => {
+
+    overlayEl?.querySelectorAll('[data-lvc-cloze]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lv = Number(btn.dataset.lvcCloze);
+        if (Number.isNaN(lv)) return;
+        state.clozeLevel = lv;
+        saveClozeLevel(lang, lv);
+        render({ scrollBottom: false });
+      });
+    });
+
+    overlayEl?.querySelectorAll('[data-lvc-reveal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.lvcReveal;
+        if (!key) return;
+        state.revealedTokens.add(key);
+        render({ scrollBottom: false });
+      });
+    });
+
+    overlayEl?.querySelectorAll('[data-lvc-reveal-all]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const msgId = btn.dataset.lvcRevealAll;
+        if (!msgId) return;
+        state.revealedTokens.add(`${msgId}:ALL`);
+        render({ scrollBottom: false });
+      });
+    });
+
+    overlayEl?.querySelectorAll('[data-lvc-toggle-vi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const msgId = btn.dataset.lvcToggleVi;
+        const msg = state.messages.find((m) => m.id === msgId);
+        if (!msg) return;
+        msg.showVi = !msg.showVi;
+        render({ scrollBottom: false });
+      });
+    });
+
+    overlayEl?.querySelectorAll('[data-lvc-say-msg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const msgId = btn.dataset.lvcSayMsg;
+        const msg = state.messages.find((m) => m.id === msgId);
+        if (!msg?.text) return;
+        primeAudio();
+        try { speechEngine.stopSpeaking(); } catch {}
+        speechEngine.speak(msg.text);
+      });
+    });
+
+    const toggleHints = () => {
       state.hintsOpen = !state.hintsOpen;
-      render();
-    });
+      render({ scrollBottom: false });
+    };
+    overlayEl?.querySelector('#lvc-hint-btn')?.addEventListener('click', toggleHints);
+    overlayEl?.querySelector('#lvc-hints-head-btn')?.addEventListener('click', toggleHints);
+
     overlayEl?.querySelector('#lvc-kbd-btn')?.addEventListener('click', () => {
       state.kbdOpen = !state.kbdOpen;
-      render();
+      render({ scrollBottom: false });
       if (state.kbdOpen) setTimeout(() => overlayEl?.querySelector('#lvc-text-input')?.focus(), 40);
     });
 
@@ -839,7 +1293,6 @@ export function createLiveVoiceCallController({
       });
     });
 
-    // Keep active topic pill scrolled into view
     const activePill = overlayEl?.querySelector('.lvc-topic-pill.active');
     if (activePill?.scrollIntoView) {
       try { activePill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch {}
