@@ -152,6 +152,24 @@ import { playComboChime, playPassFanfare, playFailTone, playUnlockClick } from '
 import { createImmersionStudioController } from '../engine/immersion-studio.js';
 import { pickDailyIndex } from '../engine/daily-rotation.js';
 import {
+  getNextUnpassedGrammar,
+  getNextUnpassedPhoneme,
+  getNextUnpassedScenario,
+  isDrillFullyPassed,
+  isPhonemePassed,
+  markGrammarPassed,
+  markPhonemePassed,
+  markScenarioPassed,
+} from '../engine/mission-progress.js';
+
+let zhAutoAdvanceTimer = null;
+function clearZhAutoAdvanceTimer() {
+  if (zhAutoAdvanceTimer) {
+    clearTimeout(zhAutoAdvanceTimer);
+    zhAutoAdvanceTimer = null;
+  }
+}
+import {
   isHideCompletedEnabled,
   toggleHideCompleted,
   isItemArchived,
@@ -221,7 +239,7 @@ const ui = {
     mtgEntries: [],
     mtgInterim: '',
     mtgReport: null,
-    grammarIdx: pickDailyIndex(ZH_GRAMMAR_TUTOR_LESSONS.length, { lang: 'zh', salt: 3 }),
+    grammarIdx: getNextUnpassedGrammar('zh', ZH_GRAMMAR_TUTOR_LESSONS)?.idx ?? 0,
     grammarListening: false,
     grammarScore: null,
     activeStudySetId: ZH_STUDY_SETS[pickDailyIndex(ZH_STUDY_SETS.length, { lang: 'zh', salt: 4 })]?.id || 'zh-set-daily',
@@ -1714,6 +1732,7 @@ function handleUserChatSubmit(text) {
 
   zhStorage.addProgress({ xp: 18, minutes: 0.8, spokenTurns: 1 });
   zhStorage.completeDailyMission('roleplay', 4, 30);
+  markScenarioPassed('zh', sc.id);
 
   let reply = null;
   if (sc.isFreeTalk) {
@@ -2283,6 +2302,7 @@ async function handleDailyNativeSubmit(rawText, recordingUrl = null) {
   ui.nativeMessages.push(userMsg);
   zhStorage.addProgress({ xp: 20, minutes: 1, score: 88, spokenTurns: 1 });
   zhStorage.completeDailyMission('roleplay', 4, 30);
+  if (ui.nativeTopicId) markScenarioPassed('zh', ui.nativeTopicId);
 
   const geminiKey = (zhStorage.getState().profile.geminiApiKey || '').trim();
 
@@ -2966,7 +2986,7 @@ function renderPronunciationView() {
       ${drills.map(
         (d) => `
         <button type="button" class="drill-pill ${d.id === drill.id ? 'active' : ''}" data-select-drill="${esc(d.id)}">
-          ${esc(d.symbol)} · ${esc(d.name)}
+          ${esc(d.symbol)} · ${esc(d.name)}${isDrillFullyPassed('zh', d) ? ' ✓' : ''}
         </button>
       `
       ).join('')}
@@ -2983,7 +3003,7 @@ function renderPronunciationView() {
           .map(
             (p, idx) => `
           <button type="button" class="btn ${!ui.customPhrase && ui.activePhraseIdx === idx ? 'btn-primary' : 'btn-secondary'} btn-sm zh-hanzi" data-select-phrase="${idx}">
-            Mẫu ${idx + 1}: ${esc(p.hanzi)}
+            Mẫu ${idx + 1}${isPhonemePassed('zh', drill.id, idx) ? ' ✓' : ''}: ${esc(p.hanzi)}
           </button>
         `
           )
@@ -3003,6 +3023,7 @@ function renderPronunciationView() {
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-coral btn-sm" data-speak-normal="${esc(activeText)}">🔊 Nghe chuẩn Bắc Kinh</button>
             <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(activeText)}">🐢 Nghe chậm tách thanh điệu</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="zh-studio-next-unpassed-btn">✨ Câu mới tiếp ›</button>
           </div>
 
           <div class="mic-stage" style="padding:8px 0;">
@@ -3465,6 +3486,11 @@ function renderMain() {
       state: st,
       weeklyDays: zhStorage.getWeeklyActivityDays(),
       hskLevel: ui.hskLevel,
+      missionTargets: {
+        tone: getNextUnpassedPhoneme('zh', getActivePhonemeDrills()),
+        roleplay: getNextUnpassedScenario('zh', getActiveScenarios()),
+        grammar: getNextUnpassedGrammar('zh', ZH_GRAMMAR_TUTOR_LESSONS),
+      },
     });
   } else if (ui.tab === 'learn') {
     html = renderLearnChaptersZhView({
@@ -3495,6 +3521,11 @@ function renderMain() {
       state: st,
       weeklyDays: zhStorage.getWeeklyActivityDays(),
       hskLevel: ui.hskLevel,
+      missionTargets: {
+        tone: getNextUnpassedPhoneme('zh', getActivePhonemeDrills()),
+        roleplay: getNextUnpassedScenario('zh', getActiveScenarios()),
+        grammar: getNextUnpassedGrammar('zh', ZH_GRAMMAR_TUTOR_LESSONS),
+      },
     });
   }
 
@@ -3504,6 +3535,7 @@ function renderMain() {
 }
 
 function stopZhElsaTimersAndMic() {
+  clearZhAutoAdvanceTimer();
   if (zhSaTimer) { clearInterval(zhSaTimer); zhSaTimer = null; }
   if (zhMtgTimer) { clearInterval(zhMtgTimer); zhMtgTimer = null; }
   ui.elsa.saListening = false;
@@ -3516,6 +3548,7 @@ function stopZhElsaTimersAndMic() {
 }
 
 function switchTab(nextTab) {
+  clearZhAutoAdvanceTimer();
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening({ abort: true });
   stopZhElsaTimersAndMic();
@@ -3537,6 +3570,7 @@ function switchTab(nextTab) {
 
 function openZhRoute(route) {
   if (!route) return;
+  clearZhAutoAdvanceTimer();
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening({ abort: true });
   stopZhElsaTimersAndMic();
@@ -3566,7 +3600,23 @@ function openZhRoute(route) {
   if (route.tab === 'conversation') {
     ui.tab = 'conversation';
     if (route.mode) ui.convSubMode = route.mode;
+    if (route.scenarioId && route.mode === 'scenarios') {
+      startScenario(route.scenarioId);
+      return;
+    }
     if (route.mode === 'daily-native') ensureDailyNativeReady();
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  if (route.tab === 'pronunciation') {
+    if (route.drillId) {
+      ui.activeDrillId = route.drillId;
+      ui.activePhraseIdx = typeof route.phraseIdx === 'number' ? route.phraseIdx : 0;
+      ui.customPhrase = '';
+      ui.studioScore = null;
+    }
+    ui.tab = 'pronunciation';
     renderMain();
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
@@ -4203,9 +4253,18 @@ function bindZhElsaHandlers() {
         ui.elsa.grammarScore = res;
         ui.elsa.grammarListening = false;
         if (res.overall >= 72) {
+          const { roundCount } = markGrammarPassed('zh', item.id);
+          const nextG = getNextUnpassedGrammar('zh', ZH_GRAMMAR_TUTOR_LESSONS, { afterIdx: ui.elsa.grammarIdx || 0 });
           zhStorage.markGrammarDone(item.id, res.overall);
           playPassFanfare();
-          showToast(`📐 Chuẩn ngữ pháp HSK (${res.overall}%)!`, 'Đã hoàn thành nhiệm vụ Luyện ngữ pháp hôm nay.');
+          showToast(`📐 Đạt ${res.overall}% (${roundCount} câu hôm nay)!`, `Tự chuyển sang bài mới: ${nextG.lesson.title}`);
+          clearZhAutoAdvanceTimer();
+          zhAutoAdvanceTimer = setTimeout(() => {
+            if (ui.elsa.activeTool !== 'grammar-tutor') return;
+            ui.elsa.grammarIdx = nextG.idx;
+            ui.elsa.grammarScore = null;
+            renderMain();
+          }, 1800);
         } else {
           zhStorage.recordSkillScore('grammar', res.overall);
         }
@@ -4795,7 +4854,32 @@ function bindViewHandlers() {
         zhStorage.addProgress({ xp: 15, minutes: 0.7, score: ui.studioScore.overall, spokenTurns: 1 });
         zhStorage.recordSkillScore('pronunciation', ui.studioScore.overall);
         zhStorage.completeDailyMission('tone', 3, 25);
-        if (ui.studioScore.overall >= 80) playPassFanfare();
+        if (ui.studioScore.overall >= 75 && !ui.customPhrase.trim()) {
+          const { roundCount } = markPhonemePassed('zh', drill.id, ui.activePhraseIdx);
+          const nextP = getNextUnpassedPhoneme('zh', drills, {
+            afterDrillId: drill.id,
+            afterPhraseIdx: ui.activePhraseIdx,
+          });
+          playComboChime(Math.min(6, roundCount));
+          if (nextP) {
+            showToast(
+              `🎉 Đạt ${ui.studioScore.overall}%! Tự qua câu mới...`,
+              `${nextP.drill.name} · Mẫu ${nextP.phraseIdx + 1} (${nextP.totalPassed}/${nextP.totalPhrases} câu đã đạt)`
+            );
+            clearZhAutoAdvanceTimer();
+            zhAutoAdvanceTimer = setTimeout(() => {
+              if (ui.tab !== 'pronunciation' || ui.elsa.activeTool) return;
+              ui.activeDrillId = nextP.drill.id;
+              ui.activePhraseIdx = nextP.phraseIdx;
+              ui.customPhrase = '';
+              ui.studioScore = null;
+              ui.studioRecordingUrl = null;
+              renderMain();
+            }, 1800);
+          }
+        } else if (ui.studioScore.overall >= 80) {
+          playPassFanfare();
+        }
         renderMain();
       },
       onError: (msg) => {
@@ -4810,6 +4894,24 @@ function bindViewHandlers() {
         }
       },
     });
+  });
+
+  document.getElementById('zh-studio-next-unpassed-btn')?.addEventListener('click', () => {
+    clearZhAutoAdvanceTimer();
+    const drills = getActivePhonemeDrills();
+    const curDrill = drills.find((d) => d.id === ui.activeDrillId) || drills[0];
+    const nextP = getNextUnpassedPhoneme('zh', drills, {
+      afterDrillId: curDrill.id,
+      afterPhraseIdx: ui.activePhraseIdx,
+    });
+    if (nextP) {
+      ui.activeDrillId = nextP.drill.id;
+      ui.activePhraseIdx = nextP.phraseIdx;
+      ui.customPhrase = '';
+      ui.studioScore = null;
+      ui.studioRecordingUrl = null;
+      renderMain();
+    }
   });
 
   // Từ vựng SRS
@@ -5147,6 +5249,7 @@ document.addEventListener('click', (e) => {
   }
 
   if (target.dataset.selectDrill) {
+    clearZhAutoAdvanceTimer();
     ui.activeDrillId = target.dataset.selectDrill;
     ui.activePhraseIdx = 0;
     ui.customPhrase = '';
@@ -5156,6 +5259,7 @@ document.addEventListener('click', (e) => {
   }
 
   if (target.dataset.selectPhrase !== undefined) {
+    clearZhAutoAdvanceTimer();
     ui.activePhraseIdx = Number(target.dataset.selectPhrase);
     ui.customPhrase = '';
     ui.studioScore = null;
@@ -5223,15 +5327,28 @@ document.addEventListener('click', (e) => {
   if (target.dataset.zhElsaAction) {
     const act = target.dataset.zhElsaAction;
     if (act === 'open-mission-tone') {
-      openZhRoute({ tab: 'pronunciation' });
+      const nextP = getNextUnpassedPhoneme('zh', getActivePhonemeDrills());
+      openZhRoute({
+        tab: 'pronunciation',
+        drillId: nextP?.drill?.id || null,
+        phraseIdx: nextP ? nextP.phraseIdx : 0,
+      });
       return;
     }
     if (act === 'open-mission-roleplay' || act === 'open-daily-native') {
+      if (act === 'open-mission-roleplay') {
+        const nextS = getNextUnpassedScenario('zh', getActiveScenarios());
+        if (nextS?.scenario?.id) {
+          openZhRoute({ tab: 'conversation', mode: 'scenarios', scenarioId: nextS.scenario.id });
+          return;
+        }
+      }
       openZhRoute({ tab: 'conversation', mode: 'daily-native' });
       return;
     }
     if (act === 'open-mission-grammar') {
-      openZhRoute({ tool: 'grammar-tutor', idx: pickDailyIndex(ZH_GRAMMAR_TUTOR_LESSONS.length, { lang: 'zh', salt: 3 }) });
+      const nextG = getNextUnpassedGrammar('zh', ZH_GRAMMAR_TUTOR_LESSONS);
+      openZhRoute({ tool: 'grammar-tutor', idx: nextG ? nextG.idx : 0 });
       return;
     }
     if (act === 'open-live-class') {

@@ -97,6 +97,24 @@ import {
 } from './engine/shadowing-topics.js';
 import { createImmersionStudioController } from './engine/immersion-studio.js';
 import { pickDailyIndex } from './engine/daily-rotation.js';
+import {
+  getNextUnpassedGrammar,
+  getNextUnpassedPhoneme,
+  getNextUnpassedScenario,
+  isDrillFullyPassed,
+  isPhonemePassed,
+  markGrammarPassed,
+  markPhonemePassed,
+  markScenarioPassed,
+} from './engine/mission-progress.js';
+
+let autoAdvanceTimer = null;
+function clearAutoAdvanceTimer() {
+  if (autoAdvanceTimer) {
+    clearTimeout(autoAdvanceTimer);
+    autoAdvanceTimer = null;
+  }
+}
 
 const proStudioEn = createProStudioController({
   lang: 'en',
@@ -197,7 +215,7 @@ const ui = {
     mtgInterim: '',
     mtgReport: null,
     // Grammar Tutor state
-    grammarIdx: pickDailyIndex(GRAMMAR_TUTOR_LESSONS.length, { lang: 'en', salt: 3 }),
+    grammarIdx: getNextUnpassedGrammar('en', GRAMMAR_TUTOR_LESSONS)?.idx ?? 0,
     grammarListening: false,
     grammarScore: null,
     // Study Set runner state
@@ -238,9 +256,9 @@ const ui = {
   meetingRpListening: false,
   meetingRpInterim: '',
   meetingRpFeedback: null,
-  // Pronunciation Studio state
-  activeDrillId: PHONEME_DRILLS[pickDailyIndex(PHONEME_DRILLS.length, { lang: 'en', salt: 5 })]?.id || PHONEME_DRILLS[0].id,
-  activePhraseIdx: 0,
+  // Pronunciation Studio state (always lands on next unpassed sentence!)
+  activeDrillId: getNextUnpassedPhoneme('en', PHONEME_DRILLS)?.drill?.id || PHONEME_DRILLS[0].id,
+  activePhraseIdx: getNextUnpassedPhoneme('en', PHONEME_DRILLS)?.phraseIdx || 0,
   customSentence: '',
   studioScore: null,
   studioRecordingUrl: null,
@@ -1458,7 +1476,7 @@ function renderPronunciationView() {
         (d) => `
         <button type="button" class="drill-pill ${ui.activeDrillId === d.id ? 'active' : ''}" data-select-drill="${d.id}">
           <span class="drill-symbol">${esc(d.symbol)}</span>
-          <span>${esc(d.title)}</span>
+          <span>${esc(d.title)}${isDrillFullyPassed('en', d) ? ' ✓' : ''}</span>
         </button>
       `
       ).join('')}
@@ -1489,11 +1507,11 @@ function renderPronunciationView() {
                 <h2 style="font-size:20px; color:var(--navy-900);">${esc(drill.title)} <span style="font-family:var(--font-mono); color:var(--coral-600); font-size:15px;">${esc(drill.symbol)}</span></h2>
                 <p style="font-size:13.5px; color:var(--ink-secondary); margin-top:3px;">${esc(drill.subtitle)}</p>
               </div>
-              <div style="display:flex; gap:6px;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 ${drill.phrases
                   .map(
                     (_, i) => `
-                  <button type="button" class="btn btn-sm ${ui.activePhraseIdx === i ? 'btn-primary' : 'btn-secondary'}" data-select-phrase="${i}">Câu ${i + 1}</button>
+                  <button type="button" class="btn btn-sm ${ui.activePhraseIdx === i ? 'btn-primary' : 'btn-secondary'}" data-select-phrase="${i}">Câu ${i + 1}${isPhonemePassed('en', drill.id, i) ? ' ✓' : ''}</button>
                 `
                   )
                   .join('')}
@@ -1520,6 +1538,7 @@ function renderPronunciationView() {
           <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(phraseObj.text)}" id="studio-play-slow">
             🐢 Nghe chậm từng âm (0.7x)
           </button>
+          ${!isCustom ? `<button type="button" class="btn btn-secondary btn-sm" id="studio-next-unpassed-btn">✨ Câu mới tiếp ›</button>` : ''}
         </div>
       </div>
 
@@ -4689,6 +4708,7 @@ async function handleUserChatSubmit(rawText) {
     label: `Chat ${sc.id}`,
   });
   storage.completeDailyMission('roleplay', 8, 45);
+  markScenarioPassed('en', sc.id);
 
   if (sc.mode === 'freetalk') {
     const geminiKey = (storage.getState().profile.geminiApiKey || '').trim();
@@ -5454,11 +5474,15 @@ function registerCustomRoleplayScenario(rp) {
 
 function openElsaRoute(route) {
   if (!route) return;
+  clearAutoAdvanceTimer();
   speechEngine.stopSpeaking();
   speechEngine.stopListening();
   stopElsaActiveListening();
   if (route.tool) {
-    if (route.tool === 'grammar-tutor' && typeof route.idx === 'number') ui.elsa.grammarIdx = route.idx;
+    if (route.tool === 'grammar-tutor' && typeof route.idx === 'number') {
+      ui.elsa.grammarIdx = route.idx;
+      ui.elsa.grammarScore = null;
+    }
     if (route.tool === 'shadowing' && typeof route.idx === 'number') ui.elsa.shadowIdx = route.idx;
     if (route.tool === 'short-videos' && typeof route.idx === 'number') ui.elsa.videoIdx = route.idx;
     if (route.tool === 'speech-analyzer' && typeof route.idx === 'number') ui.elsa.saPromptIdx = route.idx;
@@ -5471,7 +5495,9 @@ function openElsaRoute(route) {
   if (route.tab === 'pronunciation') {
     if (typeof route.drillIdx === 'number' && PHONEME_DRILLS[route.drillIdx]) {
       ui.activeDrillId = PHONEME_DRILLS[route.drillIdx].id;
-      ui.activePhraseIdx = 0;
+      ui.activePhraseIdx = typeof route.phraseIdx === 'number' ? route.phraseIdx : 0;
+      ui.studioScore = null;
+      ui.studioRecordingUrl = null;
     }
     switchTab('pronunciation');
     return;
@@ -5479,6 +5505,10 @@ function openElsaRoute(route) {
   if (route.tab === 'conversation') {
     ui.convSubMode = route.mode || 'classroom';
     ui.tab = 'conversation';
+    if (route.scenarioId && route.mode === 'scenarios') {
+      startScenario(route.scenarioId);
+      return;
+    }
     if (route.mode === 'classroom' && typeof route.classIdx === 'number' && LIVE_CLASSES[route.classIdx]) {
       startLiveClass(LIVE_CLASSES[route.classIdx].id);
       return;
@@ -5506,6 +5536,11 @@ function renderMain() {
       radarMetrics: storage.getSkillRadarMetrics(),
       activeTool: null,
       elsaUi: ui.elsa,
+      missionTargets: {
+        phoneme: getNextUnpassedPhoneme('en', PHONEME_DRILLS),
+        roleplay: getNextUnpassedScenario('en', CONVERSATION_SCENARIOS),
+        grammar: getNextUnpassedGrammar('en', GRAMMAR_TUTOR_LESSONS),
+      },
     });
   } else if (ui.tab === 'learn') {
     main.innerHTML = renderLearnChaptersView({
@@ -5544,6 +5579,7 @@ function renderMain() {
 }
 
 function switchTab(nextTab) {
+  clearAutoAdvanceTimer();
   speechEngine.stopSpeaking();
   speechEngine.stopListening();
   stopElsaActiveListening();
@@ -6065,9 +6101,18 @@ function bindElsaSuiteHandlers() {
         ui.elsa.grammarScore = res;
         ui.elsa.grammarListening = false;
         if (res.overall >= 72) {
+          const { roundCount } = markGrammarPassed('en', item.id);
+          const nextG = getNextUnpassedGrammar('en', GRAMMAR_TUTOR_LESSONS, { afterIdx: ui.elsa.grammarIdx || 0 });
           storage.markGrammarDone(item.id, res.overall);
           playPassFanfare();
-          showToast(`📐 Chuẩn ngữ pháp (${res.overall}%)!`, 'Đã hoàn thành nhiệm vụ Luyện ngữ pháp hôm nay.');
+          showToast(`📐 Đạt ${res.overall}% (${roundCount} câu hôm nay)!`, `Tự chuyển sang bài mới: ${nextG.lesson.title}`);
+          clearAutoAdvanceTimer();
+          autoAdvanceTimer = setTimeout(() => {
+            if (ui.elsa.activeTool !== 'grammar-tutor') return;
+            ui.elsa.grammarIdx = nextG.idx;
+            ui.elsa.grammarScore = null;
+            renderMain();
+          }, 1800);
         } else {
           storage.recordSkillScore('grammar', res.overall);
         }
@@ -6585,6 +6630,33 @@ function bindViewSpecificHandlers() {
     storage.recordWeakWords(res);
     storage.recordSkillScore('pronunciation', res.overall);
     storage.completeDailyMission('phoneme', 5, 30);
+
+    const activeDrill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+    if (res.overall >= 75 && ui.activeDrillId !== 'custom' && activeDrill) {
+      const { roundCount } = markPhonemePassed('en', activeDrill.id, ui.activePhraseIdx);
+      const nextP = getNextUnpassedPhoneme('en', PHONEME_DRILLS, {
+        afterDrillId: activeDrill.id,
+        afterPhraseIdx: ui.activePhraseIdx,
+      });
+      playComboChime(Math.min(6, roundCount));
+      if (nextP) {
+        showToast(
+          `🎉 Đạt ${res.overall}%! Tự qua câu mới...`,
+          `${nextP.drill.title} · Câu ${nextP.phraseIdx + 1} (${nextP.totalPassed}/${nextP.totalPhrases} câu đã đạt)`
+        );
+        clearAutoAdvanceTimer();
+        autoAdvanceTimer = setTimeout(() => {
+          if (ui.tab !== 'pronunciation' || ui.elsa.activeTool) return;
+          ui.activeDrillId = nextP.drill.id;
+          ui.activePhraseIdx = nextP.phraseIdx;
+          ui.studioScore = null;
+          ui.studioRecordingUrl = null;
+          ui.studioAiAudio = null;
+          ui.studioAiLoading = false;
+          renderMain();
+        }, 1800);
+      }
+    }
     renderMain();
 
     const [envelope, audioB64] = await Promise.all([
@@ -6609,6 +6681,24 @@ function bindViewSpecificHandlers() {
     storage.recordSkillScore('intonation', aiRes.intonation || res.overall);
     renderMain();
   };
+
+  document.getElementById('studio-next-unpassed-btn')?.addEventListener('click', () => {
+    clearAutoAdvanceTimer();
+    const curDrill = PHONEME_DRILLS.find((d) => d.id === ui.activeDrillId) || PHONEME_DRILLS[0];
+    const nextP = getNextUnpassedPhoneme('en', PHONEME_DRILLS, {
+      afterDrillId: curDrill.id,
+      afterPhraseIdx: ui.activePhraseIdx,
+    });
+    if (nextP) {
+      ui.activeDrillId = nextP.drill.id;
+      ui.activePhraseIdx = nextP.phraseIdx;
+      ui.studioScore = null;
+      ui.studioRecordingUrl = null;
+      ui.studioAiAudio = null;
+      ui.studioAiLoading = false;
+      renderMain();
+    }
+  });
 
   // Draw A/B Waveform Canvas immediately after Pronunciation view renders
   const abCanvas = document.getElementById('studio-ab-canvas');
@@ -8042,15 +8132,26 @@ document.addEventListener('click', async (e) => {
       return;
     }
     if (act === 'open-mission-phoneme') {
-      openElsaRoute({ tab: 'pronunciation', drillIdx: pickDailyIndex(PHONEME_DRILLS.length, { lang: 'en', salt: 5 }) });
+      const nextP = getNextUnpassedPhoneme('en', PHONEME_DRILLS);
+      openElsaRoute({
+        tab: 'pronunciation',
+        drillIdx: nextP ? nextP.drillIdx : 0,
+        phraseIdx: nextP ? nextP.phraseIdx : 0,
+      });
       return;
     }
     if (act === 'open-mission-roleplay') {
-      openElsaRoute({ tab: 'conversation', mode: 'scenarios' });
+      const nextS = getNextUnpassedScenario('en', CONVERSATION_SCENARIOS);
+      openElsaRoute({
+        tab: 'conversation',
+        mode: 'scenarios',
+        scenarioId: nextS?.scenario?.id || null,
+      });
       return;
     }
     if (act === 'open-mission-grammar') {
-      openElsaRoute({ tool: 'grammar-tutor', idx: pickDailyIndex(GRAMMAR_TUTOR_LESSONS.length, { lang: 'en', salt: 3 }) });
+      const nextG = getNextUnpassedGrammar('en', GRAMMAR_TUTOR_LESSONS);
+      openElsaRoute({ tool: 'grammar-tutor', idx: nextG ? nextG.idx : 0 });
       return;
     }
     if (act === 'open-live-class') {
@@ -8582,6 +8683,7 @@ document.addEventListener('click', async (e) => {
 
   // Pronunciation drill switch
   if (target.dataset.selectDrill) {
+    clearAutoAdvanceTimer();
     ui.activeDrillId = target.dataset.selectDrill;
     ui.activePhraseIdx = 0;
     ui.studioScore = null;
@@ -8591,6 +8693,7 @@ document.addEventListener('click', async (e) => {
   }
 
   if (target.dataset.selectPhrase !== undefined) {
+    clearAutoAdvanceTimer();
     ui.activePhraseIdx = Number(target.dataset.selectPhrase);
     ui.studioScore = null;
     ui.studioRecordingUrl = null;

@@ -46,6 +46,7 @@ jobs:
           node --check src/engine/daily-upgrades-30.js
           node --check src/engine/daily-upgrades-30-ui.js
           node --check src/engine/daily-rotation.js
+          node --check src/engine/mission-progress.js
           node --check src/engine/shadowing-topics.js
           node --check src/data/immersion-episodes.js
           node --check src/engine/immersion-studio.js
