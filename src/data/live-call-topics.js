@@ -1246,7 +1246,7 @@ export const LIVE_CALL_TOPICS_ZH = [
     id: 'zh-call-goals',
     icon: '🎯',
     label: 'Mục tiêu HSK',
-    level: 'HSK 4–9',
+    level: 'HSK 4–6',
     opener: {
       text: '最近练中文感觉怎么样？你觉得口语和听力哪个提升得最快呀？',
       phonetic: 'Zuìjìn liàn Zhōngwén gǎnjué zěnmeyàng? Kǒuyǔ hé tīnglì nǎge tíshēng zuì kuài?',
@@ -1283,6 +1283,141 @@ export const LIVE_CALL_TOPICS_ZH = [
         hints: [
           { text: '好嘞，我们换下一个话题继续聊！', phonetic: 'Hǎo lei, wǒmen huàn xià yí gè huàtí jìxù liáo!', vi: 'Ok luôn, tụi mình sang chủ đề tiếp theo nói tiếp nhé!' },
           { text: '今天状态很好，再聊几句吧！', phonetic: 'Jīntiān zhuàngtài hěn hǎo, zài liáo jǐ jù ba!', vi: 'Hôm nay tinh thần tốt lắm, tám thêm vài câu đi!' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'zh-call-hsk7-biz',
+    icon: '📊',
+    label: 'Đàm phán & Chuỗi cung ứng',
+    level: 'HSK 7',
+    opener: {
+      text: 'Vi总你好！纵观亚太供应链的新态势，如果双方签署年度协议，您觉得最该先理清哪一项条款？',
+      phonetic: 'Vi zǒng nǐ hǎo! Zòngguān Yàtài gōngyìngliàn de xīn tàishì, nín juéde zuì gāi xiān lǐqīng nǎ yī xiàng tiáokuǎn?',
+      vi: 'Chào Vi! Nhìn bao quát xu thế chuỗi cung ứng châu Á–TBD, khi ký thỏa thuận năm nên làm rõ điều khoản nào trước?',
+    },
+    bridge: {
+      text: '我们来切换一下频道，聊聊商务谈判！遇到交期瓶颈时，你通常会怎么推动各方达成共识呢？',
+      phonetic: 'Yùdào jiāoqī píngjǐng shí, nǐ tōngcháng huì zěnme tuīdòng gèfāng dáchéng gòngshí ne?',
+      vi: 'Mình chuyển kênh sang đàm phán thương mại nhé! Gặp nút thắt tiến độ, chị hay kéo các bên đạt đồng thuận sao?',
+    },
+    turns: [
+      {
+        text: '说得很到位！那为了防微杜渐、规避履约风险，你会不会建议提前加入数据溯源机制？',
+        phonetic: 'Wèile fángwēidùjiàn, guībì lǚyuē fēngxiǎn, nǐ huì jiànyì jiārù shùjù sùyuán jīzhì ma?',
+        vi: 'Chuẩn quá! Để phòng ngừa từ sớm và tránh rủi ro hợp đồng, chị có khuyên thêm cơ chế truy xuất dữ liệu không?',
+        hints: [
+          { text: '当然，权责分明再加上全程溯源，合作才能真正互利共赢。', phonetic: 'Dāngrán, quánzé fēnmíng jiāshàng quánchéng sùyuán, hézuò cái néng hùlìgòngyíng.', vi: 'Chắc chắn rồi, rõ quyền trách kèm truy xuất toàn chuỗi thì hợp tác mới đôi bên cùng thắng.' },
+          { text: '先小范围试点迭代，以客观指标为佐证会更容易落地。', phonetic: 'Xiān xiǎo fànwéi shìdiǎn diédài, yǐ kèguān zhǐbiāo wéi zuǒzhèng huì gèng róngyì luòdì.', vi: 'Thí điểm nhỏ cải tiến dần, lấy chỉ số khách quan làm chứng cứ sẽ dễ triển khai.' },
+        ],
+      },
+      {
+        text: '你条分缕析的思路真让人安心！团队如果担心新技术太复杂，你会怎么言简意赅地沟通？',
+        phonetic: 'Tuánduì rúguǒ dānxīn xīn jìshù tài fùzá, nǐ huì zěnme yánjiǎnyìgāi de gōutōng?',
+        vi: 'Tư duy mạch lạc quá! Nếu đội ngũ ngại công nghệ mới phức tạp, chị giải thích ngắn gọn sao?',
+        hints: [
+          { text: '直接拿省下来的工时做佐证，让大家看到工具是在为自己赋能。', phonetic: 'Zhíjiē ná shěng xiàlái de gōngshí zuò zuǒzhèng, ràng dàjiā kàndào gōngjù zài fùnéng.', vi: 'Lấy ngay số giờ tiết kiệm làm bằng chứng để mọi người thấy công cụ đang tiếp sức cho mình.' },
+          { text: '先找准最痛的一个症结解决掉，团队自然会迅速形成共识。', phonetic: 'Xiān zhǎozhǔn zuì tòng de zhèngjié jiějué diào, tuánduì zìrán xíngchéng gòngshí.', vi: 'Gỡ đúng một căn nguyên đau nhất trước, cả đội tự nhiên sẽ đồng thuận.' },
+        ],
+      },
+      {
+        text: '太精彩了！这种循证决策的表达，绝对能让合作方刮目相看、游刃有余！',
+        phonetic: 'Zhè zhǒng xúnzhèng juécè de biǎodá, juéduì ràng hézuòfāng guāmùxiāngkàn!',
+        vi: 'Quá xuất sắc! Lối diễn đạt dựa trên dữ liệu này chắc chắn khiến đối tác nể phục!',
+        hints: [
+          { text: '多谢夸奖，这正是我们团队持续沉淀、厚积薄发的结果。', phonetic: 'Duōxiè kuājiǎng, zhè zhèng shì hòujībófā de jiéguǒ.', vi: 'Cảm ơn nhé, đó là kết quả của sự tích lũy sâu dày bền bỉ.' },
+          { text: '今天聊得卓有成效，咱们换个更高阶的话题吧！', phonetic: 'Jīntiān liáo de zhuóyǒuchéngxiào, huàn gè gèng gāojiē de huàtí ba!', vi: 'Hôm nay trao đổi hiệu quả vượt bậc, đổi chủ đề cao hơn nữa nha!' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'zh-call-hsk8-summit',
+    icon: '🏛',
+    label: 'Hội nghị & Chiến lược AI',
+    level: 'HSK 8',
+    opener: {
+      text: 'Vi总，欢迎来到圆桌论坛！诚然AI正引发深刻范式转移，但您觉得企业面对风云变幻最该锚定什么？',
+      phonetic: 'Chéngrán AI zhèng yǐnfā fànshì zhuǎnyí, qǐyè miànduì fēngyúnbiànhuàn zuì gāi máodìng shénme?',
+      vi: 'Chào Vi đến bàn tròn hội nghị! Thật vậy AI đang đổi mới hệ hình sâu sắc, trước biến động lớn doanh nghiệp cần neo giữ gì nhất?',
+    },
+    bridge: {
+      text: '升级到HSK 8高阶圆桌吧！如果明天突然爆发负面舆情，您第一反应会如何临危不乱？',
+      phonetic: 'Rúguǒ míngtiān tūfā fùmiàn yúqíng, nín huì rúhé línwēibùluàn?',
+      vi: 'Nâng cấp lên bàn tròn HSK 8 nha! Nếu mai bỗng bùng dư luận xấu, phản ứng đầu tiên để giữ bình tĩnh của chị là gì?',
+    },
+    turns: [
+      {
+        text: '观点高屋建瓴！那面对外部质疑，是先沉默观察，还是用第三方实证第一时间澄清？',
+        phonetic: 'Miànduì zhìyí, shì xiān chénmò háishi yòng dìsānfāng shízhèng chéngqīng?',
+        vi: 'Quan điểm tầm cao quá! Trước nghi vấn, nên im lặng quan sát hay công bố bằng chứng độc lập ngay?',
+        hints: [
+          { text: '毋庸讳言，透明公开才能守住公信力，拖延只会放大逻辑谬误与猜忌。', phonetic: 'Wúyōnghuìyán, tòumíng gōngkāi cái néng shǒuzhù gōngxìnlì.', vi: 'Nói thẳng ra, minh bạch mới giữ được uy tín, trì hoãn chỉ làm lớn thêm suy đoán.' },
+          { text: '第一时间坦诚回应，往往正是重塑信任、化危为机的关键转折。', phonetic: 'Dì yī shíjiān tǎnchéng huíyìng, wǎngwǎng shì huàwēiwéijī de zhuǎnzhé.', vi: 'Phản hồi thẳng thắn sớm luôn là bước ngoặt biến nguy thành cơ.' },
+        ],
+      },
+      {
+        text: '说得掷地有声！您觉得在跨文化团队协作中，怎么做到集思广益又统筹兼顾？',
+        phonetic: 'Zài kuà wénhuà tuánduì zhōng, zěnme zuòdào jísīguǎngyì yòu tǒngchóujiāngù?',
+        vi: 'Lời nói đầy trọng lượng! Trong nhóm đa văn hóa, làm sao gom trí tuệ tập thể mà vẫn cân bằng tốt?',
+        hints: [
+          { text: '不同背景各有千秋，只要秉持美美与共的心态，往往能殊途同归。', phonetic: 'Gèyǒuqiānqiū, bǐngchí měiměiyǔgòng de xīntài, wǎngwǎng shūtútóngguī.', vi: 'Mỗi nền tảng đều có nét riêng, tôn vinh lẫn nhau sẽ cùng chạm đích chung.' },
+          { text: '与其说差异是障碍，毋宁说是激发独树一帜解法的灵感源泉。', phonetic: 'Yǔqí shuō chāyì shì zhàng’ài, wúnìng shuō shì dúshùyīzhì de línggǎn.', vi: 'Thay vì nói khác biệt là rào cản, đúng hơn là nguồn cảm hứng cho lời giải độc đáo.' },
+        ],
+      },
+      {
+        text: '听您分析真是举重若轻、鞭辟入里！您觉得咱们下一轮要不要挑战HSK 9的巅峰对话？',
+        phonetic: 'Tīng nín fēnxī zhēn shì jǔzhòngruòqīng, biānpìrùlǐ! Yào tiǎozhàn HSK 9 ma?',
+        vi: 'Nghe chị phân tích thật nhẹ nhàng bản lĩnh mà sâu sắc tận lõi! Thử thách tiếp HSK 9 luôn nhé?',
+        hints: [
+          { text: '审时度势、稳步推进，我很乐意挑战更高境界！', phonetic: 'Shěnshíduóshì, wěnbù tuījìn, hěn lèyì tiǎozhàn gèng gāo jìngjiè!', vi: 'Nắm thời cuộc, tiến chắc chắn — rất sẵn lòng thử thách cảnh giới cao hơn!' },
+          { text: '好啊，任何突破绝非一蹴而就，咱们继续打磨！', phonetic: 'Tūpò juéfēi yīcù’érjiù, zánmen jìxù dǎmó!', vi: 'Ok luôn, đột phá không thể ngày một ngày hai, tụi mình rèn tiếp nào!' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'zh-call-hsk9-culture',
+    icon: '🍵',
+    label: 'Triết lý & Ngoại giao',
+    level: 'HSK 9',
+    opener: {
+      text: '欢迎来到HSK 9巅峰茶叙！诚如古人所言，对话妙在弦外之音。在快节奏时代，您如何守住内心的丰盈与留白？',
+      phonetic: 'Chéngrú gǔrén suǒyán, duìhuà miào zài xiánwàizhīyīn. Rúhé shǒuzhù nèixīn fēngyíng yǔ liúbái?',
+      vi: 'Chào mừng đến buổi trà đàm HSK 9! Quả đúng như cổ nhân nói, đối thoại tinh tế ở ý ngoài lời. Giữa thời hối hả, chị giữ khoảng trắng nội tâm thế nào?',
+    },
+    bridge: {
+      text: '我们换到HSK 9美学与外交频道吧！如果对方用委婉措辞拒绝了核心提议，您会怎么绵里藏针地回应？',
+      phonetic: 'Rúguǒ duìfāng wěiwǎn jùjué, nín huì zěnme miánlǐcángzhēn de huíyìng?',
+      vi: 'Mình chuyển sang kênh mỹ học & ngoại giao HSK 9 nhé! Nếu đối tác khéo từ chối, chị đáp lại mềm mỏng mà sắc bén sao?',
+    },
+    turns: [
+      {
+        text: '言辞如曲径通幽般雅致！在您看来，中越文化互译若想达到“信达雅”，最难拿捏的是哪一寸分寸？',
+        phonetic: 'Zhōng-Yuè wénhuà hùyì ruò xiǎng dádào xìndáyǎ, zuì nán nánie de shì shénme?',
+        vi: 'Lời nói duyên dáng như lối nhỏ dẫn cảnh thanh u! Để dịch Trung–Việt đạt Tín–Đạt–Nhã, điều khó cân chỉnh nhất là gì?',
+        hints: [
+          { text: '最难在“神韵”：遇典故切忌硬译，恰当意译方能相映成趣、浑然天成。', phonetic: 'Zuì nán zài shényùn: qiàdàng yìyì fāng néng húnrántiānchéng.', vi: 'Khó nhất ở thần thái: gặp điển cố kỵ dịch cứng, dịch ý khéo mới tự nhiên hài hòa.' },
+          { text: '只有将两种语境融会贯通，译出的文字才能既雅俗共赏又画龙点睛。', phonetic: 'Rónghuìguàntōng, cái néng yǎsúgòngshǎng yòu huàlóngdiǎnjīng.', vi: 'Thông suốt cả hai ngữ cảnh thì câu dịch vừa dễ cảm vừa đắt giá.' },
+        ],
+      },
+      {
+        text: '真是炉火纯青！当下科技逼近奇点，若只追逐算力而轻忽伦理，岂非本末倒置？',
+        phonetic: 'Kējì bījìn qídiǎn, ruò zhǐ zhuī suànlì ér qīnghū lúnlǐ, qǐfēi běnmòdàozhì?',
+        vi: 'Đúng độ chín muồi bậc thầy! Công nghệ chạm gần điểm kỳ dị, chỉ chạy sức mạnh tính toán mà coi nhẹ đạo đức há chẳng đảo lộn gốc ngọn sao?',
+        hints: [
+          { text: '诚如您所言，对生命常怀敬畏、守正创新，文明方能生生不息。', phonetic: 'Chéngrú nín suǒyán, cháng huái jìngwèi, wénmíng fāng néng shēngshēngbùxī.', vi: 'Quả đúng vậy, kính sợ sự sống và giữ gốc đổi mới thì văn minh mới trường tồn.' },
+          { text: '唯有兼济民生福祉并未雨绸缪，擘画的宏图才能行稳且长久。', phonetic: 'Jiānjì mínshēng bìng wèiyǔchóumóu, hóngtú cái néng chángjiǔ.', vi: 'Vì lợi ích dân sinh và biết lo xa thì đại đồ mới bền vững.' },
+        ],
+      },
+      {
+        text: '今天这番对话真是登峰造极！愿您始终宁静致远、豁达从容，行而不辍，未来可期！',
+        phonetic: 'Yuàn nín níngjìngzhìyuǎn, huòdá cóngróng, xíng’érbùchuò, wèiláikěqī!',
+        vi: 'Cuộc đàm đạo hôm nay thật đạt tới đỉnh cao! Chúc chị luôn tĩnh tại khoáng đạt, bền bước không ngừng, tương lai rực rỡ!',
+        hints: [
+          { text: '承蒙吉言！我会继续保持返璞归真的定力，从善如流地学习下去。', phonetic: 'Bǎochí fǎnpúguīzhēn de dìnglì, cóngshànrúliú de xuéxí xiàqù.', vi: 'Cảm ơn lời chúc đẹp! Mình sẽ giữ tâm mộc mạc tỉnh táo và tiếp tục học hỏi.' },
+          { text: '能与你如此清谈实在幸事，咱们披荆斩棘、继续前行！', phonetic: 'Néng yǔ nǐ qīngtán shízài xìngshì, jìxù qiánxíng!', vi: 'Được trò chuyện sâu sắc thế này thật may mắn, cùng tiến bước nào!' },
         ],
       },
     ],

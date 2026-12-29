@@ -417,15 +417,33 @@ function makeFoundationPack({ key, tag, badge, rawDays, introZh, introPinyin, in
         icon: key === 'hsk1' ? '🌱' : '🌿',
         level: tag,
         title: `Giao tiếp đời sống thực tế (${tag})`,
-        desc: `Tình huống thân thiện, câu ngắn rõ ràng chuẩn ${tag} cho Vi.`,
+        desc: `Tình huống thân thiện, câu ngắn rõ ràng chuẩn ${tag} cho Vi qua 2 lượt.`,
         isFreeTalk: false,
         opener: {
           hanzi: rawDays[0].drillPhrase,
           pinyin: rawDays[0].drillPinyin,
           vi: rawDays[0].drillVi,
         },
-        hints: [rawDays[1].drillPhrase, rawDays[4].drillPhrase],
-        turns: [],
+        turns: [
+          {
+            coachHanzi: rawDays[1].drillPhrase,
+            coachPinyin: rawDays[1].drillPinyin,
+            coachVi: rawDays[1].drillVi,
+            hints: [
+              { hanzi: rawDays[1].words[0][3], pinyin: rawDays[1].words[0][4], vi: rawDays[1].words[0][5] },
+              { hanzi: rawDays[2].drillPhrase, pinyin: rawDays[2].drillPinyin, vi: rawDays[2].drillVi },
+            ],
+          },
+          {
+            coachHanzi: rawDays[4].drillPhrase,
+            coachPinyin: rawDays[4].drillPinyin,
+            coachVi: rawDays[4].drillVi,
+            hints: [
+              { hanzi: rawDays[4].words[0][3], pinyin: rawDays[4].words[0][4], vi: rawDays[4].words[0][5] },
+              { hanzi: rawDays[5].drillPhrase, pinyin: rawDays[5].drillPinyin, vi: rawDays[5].drillVi },
+            ],
+          },
+        ],
       },
     ],
     reflexPrompts: rawDays.slice(0, 6).map((d, i) => ({
@@ -441,7 +459,7 @@ function makeFoundationPack({ key, tag, badge, rawDays, introZh, introPinyin, in
       stage: i + 1,
       arena: `${tag} · Nền tảng`,
       title: d.title,
-      passThreshold: 78,
+      passThreshold: key === 'hsk1' ? 72 : 75,
       targetText: d.drillPhrase,
       targetPinyin: d.drillPinyin,
       vi: d.drillVi,

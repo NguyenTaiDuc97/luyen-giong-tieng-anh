@@ -37,6 +37,8 @@ import { PHONEME_DRILLS } from '../src/data/curriculum.js';
 import { ZH_PHONEME_DRILLS } from '../src/zh/data/curriculum-zh.js';
 import { getAllDailySpeakingSentences } from '../src/data/daily-content-drops.js';
 import { getAllLiveCallStudioSentences } from '../src/data/live-call-topics.js';
+import { HSK5_PACK, HSK6_PACK } from '../src/zh/data/hsk5-9-pack.js';
+import { HSK7_PACK, HSK8_PACK, HSK9_PACK } from '../src/zh/data/hsk7-8-9-pack.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -171,6 +173,17 @@ function collectZhSentences() {
         if (h?.hanzi) add(h.hanzi);
       }
     }
+  }
+  for (const pack of [HSK5_PACK, HSK6_PACK, HSK7_PACK, HSK8_PACK, HSK9_PACK]) {
+    for (const d of pack.roadmapDays || []) add(d.drillPhrase);
+    for (const l of pack.listeningDrills || []) add(l.audioText);
+    for (const sc of pack.scenarios || []) {
+      if (sc.opener?.hanzi) add(sc.opener.hanzi);
+      for (const turn of sc.turns || []) {
+        if (turn?.coachHanzi) add(turn.coachHanzi);
+      }
+    }
+    for (const rf of pack.reflexPrompts || []) add(rf.coachAsk);
   }
 
   return [...map.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));

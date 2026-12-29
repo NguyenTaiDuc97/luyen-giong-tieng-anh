@@ -162,7 +162,19 @@ if (typeof document !== 'undefined') {
   document.addEventListener('click', (e) => {
     const callBtn = e.target?.closest?.('[data-live-call-action]');
     if (callBtn) {
-      liveCallZh.handleAction(callBtn.dataset.liveCallAction, callBtn.dataset.liveCallTopic || null);
+      const action = callBtn.dataset.liveCallAction;
+      let topicId = callBtn.dataset.liveCallTopic || null;
+      if (action === 'open' && !topicId) {
+        const HSK_CALL_TOPIC = {
+          hsk5: 'zh-call-office',
+          hsk6: 'zh-call-goals',
+          hsk7: 'zh-call-hsk7-biz',
+          hsk8: 'zh-call-hsk8-summit',
+          hsk9: 'zh-call-hsk9-culture',
+        };
+        topicId = HSK_CALL_TOPIC[ui.hskLevel] || null;
+      }
+      liveCallZh.handleAction(action, topicId);
       return;
     }
     const immBtn = e.target?.closest?.('[data-immersion-action]');
@@ -248,11 +260,15 @@ const PLAY_SVG = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v1
 const BULB_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2v.3h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2Z"/></svg>`;
 const KEYBOARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10"/></svg>`;
 
-const VALID_HSK_LEVELS = new Set(['hsk1', 'hsk2', 'hsk3', 'hsk4', 'hsk5', 'hsk6', 'hsk79']);
+const VALID_HSK_LEVELS = new Set(['hsk1', 'hsk2', 'hsk3', 'hsk4', 'hsk5', 'hsk6', 'hsk7', 'hsk8', 'hsk9']);
+function normalizeHskLevel(lv) {
+  if (lv === 'hsk79') return 'hsk7';
+  return VALID_HSK_LEVELS.has(lv) ? lv : 'hsk3';
+}
 function loadSavedHskLevel() {
   try {
     const saved = localStorage.getItem('huaspeak_hsk_level');
-    if (VALID_HSK_LEVELS.has(saved)) return saved;
+    if (saved) return normalizeHskLevel(saved);
   } catch (_) {}
   return 'hsk3';
 }
@@ -434,7 +450,9 @@ function getHskTag(level = ui.hskLevel) {
   if (level === 'hsk4') return 'HSK 4';
   if (level === 'hsk5') return 'HSK 5';
   if (level === 'hsk6') return 'HSK 6';
-  if (level === 'hsk79') return 'HSK 7–9';
+  if (level === 'hsk7') return 'HSK 7';
+  if (level === 'hsk8') return 'HSK 8';
+  if (level === 'hsk9') return 'HSK 9';
   return 'HSK 3';
 }
 function getActiveRoadmapDays() {
@@ -508,9 +526,17 @@ const HSK_LEVEL_META = {
     title: '⚖️ Đang học: HSK 6 Cao Cấp cho Vi (10 bài · 40 từ & Thành ngữ 4 chữ)',
     sub: 'Trọng tâm HSK 6: 固然...然而..., 权衡利弊, 独当一面, 求同存异, 融会贯通, 炉火纯青.',
   },
-  hsk79: {
-    title: '👑 Đang học: HSK 7–9 Tinh Thông (HSK 3.0) cho Vi (10 bài · 40 từ học thuật)',
-    sub: 'Trọng tâm HSK 7–9: 纵观全局, 运筹帷幄, 审时度势, 厚积薄发, 游刃有余, 行而不辍.',
+  hsk7: {
+    title: '🏛 Đang học: HSK 7 Chuyên Sâu (HSK 3.0) cho Vi (10 bài · 40 từ · 2 lớp 1–1 · 3 nhập vai)',
+    sub: 'Trọng tâm HSK 7: 纵观, 赋能, 迭代, 溯源, 权责分明, 条分缕析, 游刃有余.',
+  },
+  hsk8: {
+    title: '🎙 Đang học: HSK 8 Học Thuật & Điều Hành cho Vi (10 bài · 40 từ · 2 lớp 1–1 · 3 nhập vai)',
+    sub: 'Trọng tâm HSK 8: 高屋建瓴, 运筹帷幄, 审时度势, 实证, 公信力, 化危为机, 举重若轻.',
+  },
+  hsk9: {
+    title: '👑 Đang học: HSK 9 Đỉnh Cao Tinh Thông cho Vi (10 bài · 40 từ · 2 lớp 1–1 · 3 nhập vai)',
+    sub: 'Trọng tâm HSK 9: 抑或, 岂非, 弦外之音, 绵里藏针, 留白, 信达雅, 登峰造极.',
   },
 };
 
@@ -523,7 +549,9 @@ function renderHskSwitcherBar() {
     ['hsk4', '🎓 HSK 4'],
     ['hsk5', '🎯 HSK 5'],
     ['hsk6', '⚖️ HSK 6'],
-    ['hsk79', '👑 HSK 7–9'],
+    ['hsk7', '🏛 HSK 7'],
+    ['hsk8', '🎙 HSK 8'],
+    ['hsk9', '👑 HSK 9'],
   ];
   return `
     <div class="auto-drop-banner" id="zh-hsk-level-bar" style="margin-bottom:14px;">
@@ -609,7 +637,7 @@ function updateChromeStats() {
 
   const curTag = getHskTag();
   if (brandName) brandName.textContent = `HuaSpeak ${curTag}`;
-  if (mobileBrand) mobileBrand.textContent = `HuaSpeak ${curTag}`;
+  if (mobileBrand) mobileBrand.textContent = curTag;
   if (convLabel) convLabel.textContent = `Cô Linh ${curTag}`;
   if (roadmapLabel) roadmapLabel.textContent = `Lộ trình ${curTag} (${getActiveRoadmapDays().length} bài)`;
 
@@ -1833,7 +1861,7 @@ function renderActiveScenarioChat() {
 
   const curHints = sc.isFreeTalk
     ? sc.hints
-    : sc.turns[Math.max(0, ui.chatTurnIdx - 1)]?.hints || sc.turns[0]?.hints || [];
+    : sc.turns[Math.max(0, ui.chatTurnIdx - 1)]?.hints || sc.turns[0]?.hints || sc.hints || [];
 
   return `
     <section class="card chat-workspace">
@@ -1946,28 +1974,42 @@ function renderActiveScenarioChat() {
 function getActiveReflexList() {
   const all = getActiveReflexPrompts();
   if (ui.reflexPack === 'all') return all;
-  return all.filter((p) => p.pack === ui.reflexPack);
+  const filtered = all.filter((p) => {
+    if (ui.reflexPack === 'life') return p.pack === 'life' || p.pack === 'culture';
+    if (ui.reflexPack === 'exam') return p.pack === 'exam' || p.pack === 'tech';
+    return p.pack === ui.reflexPack;
+  });
+  return filtered.length ? filtered : all;
 }
 
 function renderReflexView() {
   const allPrompts = getActiveReflexPrompts();
   const list = getActiveReflexList();
-  const prompt = list[ui.reflexIdx % list.length] || allPrompts[0];
+  const safeList = list.length ? list : allPrompts;
+  const safeIdx = safeList.length ? ((ui.reflexIdx % safeList.length) + safeList.length) % safeList.length : 0;
+  const prompt = safeList[safeIdx] || allPrompts[0];
   const tag = getHskTag();
+
+  const countLife = allPrompts.filter((p) => p.pack === 'life' || p.pack === 'culture').length;
+  const countWork = allPrompts.filter((p) => p.pack === 'work').length;
+  const countExam = allPrompts.filter((p) => p.pack === 'exam' || p.pack === 'tech').length;
+  const lifeLabel = isHsk3() ? 'HSK 3 · Đời sống' : ui.hskLevel === 'hsk4' ? 'HSK 4A · Đời sống' : `${tag} · Đời sống & Văn hóa`;
+  const workLabel = isHsk3() ? 'HSK 3 · Học & Việc' : `${tag} · Công việc`;
+  const examLabel = isHsk3() ? 'HSK 3 · Ngữ pháp & HSKK' : ui.hskLevel === 'hsk4' ? 'HSK 4B & HSKK' : `${tag} · Chuyên sâu`;
 
   return `
     <div class="drill-tabs">
-      <button type="button" class="drill-pill ${ui.reflexPack === 'life' ? 'active' : ''}" data-reflex-pack="life">🎯 ${isHsk3() ? 'HSK 3 · Đời sống (5)' : 'HSK 4A · Đời sống (5)'}</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'work' ? 'active' : ''}" data-reflex-pack="work">💼 ${tag} · ${isHsk3() ? 'Học & Việc' : 'Công việc'} (5)</button>
-      <button type="button" class="drill-pill ${ui.reflexPack === 'exam' ? 'active' : ''}" data-reflex-pack="exam">📝 ${isHsk3() ? 'HSK 3 · Ngữ pháp & HSKK (5)' : 'HSK 4B & HSKK (5)'}</button>
+      ${countLife ? `<button type="button" class="drill-pill ${ui.reflexPack === 'life' ? 'active' : ''}" data-reflex-pack="life">🎯 ${lifeLabel} (${countLife})</button>` : ''}
+      ${countWork ? `<button type="button" class="drill-pill ${ui.reflexPack === 'work' ? 'active' : ''}" data-reflex-pack="work">💼 ${workLabel} (${countWork})</button>` : ''}
+      ${countExam ? `<button type="button" class="drill-pill ${ui.reflexPack === 'exam' ? 'active' : ''}" data-reflex-pack="exam">📝 ${examLabel} (${countExam})</button>` : ''}
       <button type="button" class="drill-pill ${ui.reflexPack === 'all' ? 'active' : ''}" data-reflex-pack="all">Tất cả (${allPrompts.length})</button>
     </div>
 
     <section class="card" style="display:flex; flex-direction:column; gap:18px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div style="display:flex; gap:8px; align-items:center;">
-          <span class="chip chip-coral">${esc(prompt.packLabel)}</span>
-          <span class="chip chip-navy">Thẻ ${(ui.reflexIdx % list.length) + 1} / ${list.length}</span>
+          <span class="chip chip-coral">${esc(prompt?.packLabel || tag)}</span>
+          <span class="chip chip-navy">Thẻ ${safeList.length ? safeIdx + 1 : 0} / ${safeList.length}</span>
         </div>
         <div style="display:flex; gap:8px;">
           <button type="button" class="btn btn-secondary btn-sm" id="reflex-prev-btn">← Trước</button>
@@ -2884,11 +2926,13 @@ function renderConversationView() {
                 ['hsk4', 'HSK 4'],
                 ['hsk5', 'HSK 5'],
                 ['hsk6', 'HSK 6'],
-                ['hsk79', '👑 7–9'],
+                ['hsk7', '🏛 7'],
+                ['hsk8', '🎙 8'],
+                ['hsk9', '👑 9'],
               ]
                 .map(
                   ([lv, lbl]) =>
-                    `<button type="button" class="btn ${ui.hskLevel === lv ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 8px; font-size:11.5px;" data-set-hsk-level="${lv}">${lbl}</button>`
+                    `<button type="button" class="btn ${ui.hskLevel === lv ? 'btn-coral' : 'btn-secondary'} btn-sm" style="padding:4px 7px; font-size:11px;" data-set-hsk-level="${lv}">${lbl}</button>`
                 )
                 .join('')}
             </div>
@@ -3738,9 +3782,10 @@ function openZhRoute(route) {
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening({ abort: true });
   stopZhElsaTimersAndMic();
-  if (route.hskLevel && VALID_HSK_LEVELS.has(route.hskLevel)) {
-    ui.hskLevel = route.hskLevel;
-    try { localStorage.setItem('huaspeak_hsk_level', route.hskLevel); } catch (_) {}
+  if (route.hskLevel) {
+    const normalizedLv = normalizeHskLevel(route.hskLevel);
+    ui.hskLevel = normalizedLv;
+    try { localStorage.setItem('huaspeak_hsk_level', normalizedLv); } catch (_) {}
   }
   if (route.tool) {
     ui.elsa.activeTool = route.tool;
@@ -5263,7 +5308,7 @@ document.addEventListener('click', (e) => {
 
   if (target.dataset.setHskLevel) {
     const rawLv = target.dataset.setHskLevel;
-    const nextLv = VALID_HSK_LEVELS.has(rawLv) ? rawLv : 'hsk3';
+    const nextLv = normalizeHskLevel(rawLv);
     if (nextLv !== ui.hskLevel) {
       zhSpeechEngine.stopSpeaking();
       zhSpeechEngine.stopListening();

@@ -305,10 +305,13 @@ export function maskTextForLevel(text, lang = 'en', level = 0, msgId = 'm1', rev
     .join('');
 }
 
-export function renderLiveCallHeroCardHtml(lang = 'en') {
+export function renderLiveCallHeroCardHtml(lang = 'en', preferredTopicId = null) {
   const meta = COACH_META[lang] || COACH_META.en;
   const topics = getDailyCallTopics(lang);
-  const first = topics[0] || { icon: '🎙', label: 'Hội thoại thực tế' };
+  const first =
+    (preferredTopicId && topics.find((t) => t.id === preferredTopicId)) ||
+    topics[0] || { icon: '🎙', label: 'Hội thoại thực tế', id: '' };
+  const topicAttr = preferredTopicId && first.id === preferredTopicId ? ` data-live-call-topic="${esc(first.id)}"` : '';
 
   return `
     <div class="lvc-hero-card">
@@ -322,7 +325,7 @@ export function renderLiveCallHeroCardHtml(lang = 'en') {
           <p>${esc(meta.heroSub)}</p>
           <span class="lvc-hero-today">Hôm nay: ${first.icon} ${esc(first.label)} · Gợi ý trả lời 2 bậc</span>
         </div>
-        <button type="button" class="lvc-hero-cta" data-live-call-action="open">
+        <button type="button" class="lvc-hero-cta" data-live-call-action="open"${topicAttr}>
           ${esc(meta.ctaLabel)} ›
         </button>
       </div>

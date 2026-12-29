@@ -78,6 +78,37 @@ function renderZhTopBar(title, state, { showGear = false } = {}) {
 }
 
 // ==================== 1. TAB HÔM NAY ====================
+function formatHskLevelTag(lv) {
+  const map = {
+    hsk1: 'HSK 1',
+    hsk2: 'HSK 2',
+    hsk3: 'HSK 3',
+    hsk4: 'HSK 4',
+    hsk5: 'HSK 5',
+    hsk6: 'HSK 6',
+    hsk7: 'HSK 7',
+    hsk8: 'HSK 8',
+    hsk9: 'HSK 9',
+    hsk79: 'HSK 7',
+  };
+  return map[lv] || 'HSK 3';
+}
+
+function getZhCallTopicByLevel(hskLevel) {
+  const map = {
+    hsk5: 'zh-call-office',
+    hsk6: 'zh-call-goals',
+    hsk7: 'zh-call-hsk7-biz',
+    hsk8: 'zh-call-hsk8-summit',
+    hsk9: 'zh-call-hsk9-culture',
+  };
+  let lv = hskLevel;
+  if (!lv) {
+    try { lv = localStorage.getItem('huaspeak_hsk_level'); } catch {}
+  }
+  return map[lv] || null;
+}
+
 export function renderTodayHubZhView({ state, weeklyDays, hskLevel, missionTargets = null }) {
   const journey = computeHSKJourney(state);
   const completedMissions = state.elsa?.completedMissions || [];
@@ -102,7 +133,7 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel, missionTarge
 
       ${renderImmersionHeroCardHtml('zh')}
 
-      ${renderLiveCallHeroCardHtml('zh')}
+      ${renderLiveCallHeroCardHtml('zh', getZhCallTopicByLevel(hskLevel))}
 
       ${renderProStudioDockHtml('zh')}
 
@@ -161,7 +192,7 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel, missionTarge
       <button type="button" class="elsa-card elsa-journey-card" id="open-zh-journey-modal-btn">
         <div class="elsa-journey-top">
           <div>
-            <span class="elsa-journey-kicker">Hành trình Tiếng Trung của Vi (${hskLevel === 'hsk79' ? 'HSK 7–9' : hskLevel === 'hsk6' ? 'HSK 6' : hskLevel === 'hsk5' ? 'HSK 5' : hskLevel === 'hsk4' ? 'HSK 4' : hskLevel === 'hsk2' ? 'HSK 2' : hskLevel === 'hsk1' ? 'HSK 1' : 'HSK 3'})</span>
+            <span class="elsa-journey-kicker">Hành trình Tiếng Trung của Vi (${formatHskLevelTag(hskLevel)})</span>
             <strong class="elsa-journey-lvl">${esc(journey.hsk)} · ${esc(journey.levelVi)}</strong>
           </div>
           <span class="elsa-journey-badge">${journey.hskScore}/300 điểm ›</span>
@@ -438,10 +469,12 @@ export function renderLearnChaptersZhView({ state, elsaUi, hskLevel, renderRoadm
 }
 
 function renderZhLearnSubSwitcher(active, hskLevel) {
+  const tag = formatHskLevelTag(hskLevel);
+  const countLabel = hskLevel === 'hsk4' ? '28d' : hskLevel === 'hsk3' ? '20b' : '10b';
   return `
     <div class="elsa-seg-bar">
       <button type="button" class="elsa-seg-btn ${active === 'chapters' ? 'active' : ''}" data-zh-learn-sub="chapters">📖 Chương học</button>
-      <button type="button" class="elsa-seg-btn ${active === 'roadmap' ? 'active' : ''}" data-zh-learn-sub="roadmap">🗺 ${hskLevel === 'hsk4' ? 'HSK 4 (28d)' : 'HSK 3 (20b)'}</button>
+      <button type="button" class="elsa-seg-btn ${active === 'roadmap' ? 'active' : ''}" data-zh-learn-sub="roadmap">🗺 ${tag} (${countLabel})</button>
       <button type="button" class="elsa-seg-btn ${active === 'vocab' ? 'active' : ''}" data-zh-learn-sub="vocab">📘 Từ vựng</button>
     </div>
   `;
@@ -501,7 +534,7 @@ export function renderTutorsHubZhView({ state, elsaUi }) {
       cat: 'lang',
       badge: 'SRS',
       icon: '📘',
-      title: 'Gia sư Từ vựng HSK 3 & 4',
+      title: 'Gia sư Từ vựng HSK 1–9',
       desc: 'Thẻ ghi nhớ Hán tự + Pinyin + chấm phát âm từng từ lặp lại ngắt quãng.',
       action: 'open-vocab',
     },
@@ -513,7 +546,7 @@ export function renderTutorsHubZhView({ state, elsaUi }) {
     <section class="elsa-screen">
       ${renderZhTopBar('Gia sư Tiếng Trung', state)}
 
-      ${renderLiveCallHeroCardHtml('zh')}
+      ${renderLiveCallHeroCardHtml('zh', getZhCallTopicByLevel())}
 
       <button type="button" class="elsa-tutor-hero" data-tab="pronunciation">
         <div class="elsa-ipa-float-row" aria-hidden="true">

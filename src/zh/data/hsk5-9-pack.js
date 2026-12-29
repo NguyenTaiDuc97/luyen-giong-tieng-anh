@@ -1,5 +1,6 @@
-// HuaSpeak Daily — Bộ Giáo Trình Nâng Cao HSK 5 · HSK 6 · HSK 7–9 (Chuẩn HSK 3.0 dành riêng cho Vi)
+// HuaSpeak Daily — Bộ Giáo Trình Nâng Cao HSK 5 · HSK 6 (+ tái xuất HSK 7 · HSK 8 · HSK 9 tách riêng)
 // 100% Hán tự Giản Thể + Pinyin đầy đủ dấu thanh điệu + Nghĩa Việt chuẩn học thuật & thực chiến!
+import { HSK7_PACK, HSK8_PACK, HSK9_PACK } from './hsk7-8-9-pack.js';
 
 function buildRoadmapDays(levelKey, levelLabel, rawDays) {
   return rawDays.map((d) => ({
@@ -334,162 +335,6 @@ const RAW_HSK6_DAYS = [
   },
 ];
 
-// ============================================================================
-// 3. HSK 7–9 — TINH THÔNG BẢN XỨ (CHUẨN HSK 3.0 · ĐÀM PHÁN CẤP CAO, HỌC THUẬT & PHONG THÁI LÃNH ĐẠO)
-// ============================================================================
-const RAW_HSK79_DAYS = [
-  {
-    day: 1, week: 1, category: 'hsk79-work',
-    title: 'HSK 7–9 · Bài 1: Đàm phán chiến lược & Tư duy tầm vĩ mô',
-    focus: 'Cấu trúc: 纵观全局 · 互利共赢 · 卓有成效',
-    grammarPattern: '纵观... (Nhìn bao quát toàn cục)',
-    drillPhrase: '纵观亚太市场格局，唯有深化产业链协同，才能实现真正意义上的互利共赢。',
-    drillPinyin: 'Zòngguān Yàtài shìchǎng géjú, wéiyǒu shēnhuà chǎnyèliàn xiétóng, cái néng shíxiàn zhēnzhèng yìyì shàng de hùlìgòngyíng.',
-    drillVi: 'Nhìn bao quát cục diện thị trường châu Á - Thái Bình Dương, chỉ khi gắn kết sâu chuỗi cung ứng mới đạt được đôi bên cùng thắng thực sự.',
-    words: [
-      ['纵观', 'zòngguān', 'Nhìn bao quát / Xuyên suốt', '纵观近十年科技史，每一次生态重构都孕育着弯道超车的机遇。', 'Zòngguān jìn shínián kējìshǐ, měi yī cì shēngtài chónggòu dōu yùnyù zhe wāndào chāochē de jīyù.', 'Nhìn xuyên suốt lịch sử công nghệ 10 năm qua, mỗi lần tái cấu trúc hệ sinh thái đều ươm mầm cơ hội bứt phá.'],
-      ['格局', 'géjú', 'Cục diện / Tầm nhìn', '打开格局，不要只盯着眼前的得失，而要看三到五年的复利。', 'Dǎkāi géjú, bùyào zhǐ dīngzhe yǎnqián de déshī, ér yào kàn sān dào wǔ nián de fùlì.', 'Mở rộng tầm nhìn, đừng chỉ nhìn được mất trước mắt mà hãy nhìn lãi kép 3 đến 5 năm tới.'],
-      ['卓有成效', 'zhuóyǒuchéngxiào', 'Đạt hiệu quả vượt bậc', '双方高层就区域合作展开了坦诚且卓有成效的对话。', 'Shuāngfāng gāocéng jiù qūyù hézuò zhǎnkāi le tǎnchéng qiě zhuóyǒuchéngxiào de duìhuà.', 'Lãnh đạo cấp cao hai bên đã có cuộc đối thoại thẳng thắn và đạt hiệu quả vượt bậc về hợp tác khu vực.'],
-      ['互利共赢', 'hùlìgòngyíng', 'Đôi bên cùng có lợi (Win-Win)', '我们始终秉持开放包容、互利共赢的长期合作理念。', 'Wǒmen shǐzhōng bǐngchí kāifàng bāoróng, hùlìgòngyíng de chángqī hézuò lǐniàn.', 'Chúng tôi luôn giữ vững triết lý hợp tác dài hạn cởi mở, bao dung và đôi bên cùng thắng.'],
-    ],
-  },
-  {
-    day: 2, week: 1, category: 'hsk79-work',
-    title: 'HSK 7–9 · Bài 2: Diễn thuyết trước hội nghị & Truyền cảm hứng',
-    focus: 'Cấu trúc: 掷地有声 · 薪火相传 · 破局而出',
-    grammarPattern: '诚然...但更值得深思的是...',
-    drillPhrase: '诚然，前路充满未知与变数，但更值得深思的是我们如何以笃定的步伐破局而出。',
-    drillPinyin: 'Chéngrán, qiánlù chōngmǎn wèizhī yǔ biànshù, dàn gèng zhídé shēnsī de shì wǒmen rúhé yǐ dǔdìng de bùfá pòjú’érchū.',
-    drillVi: 'Thật vậy, chặng đường phía trước đầy ẩn số và biến động, nhưng điều đáng suy ngẫm hơn là làm sao ta bứt phá bằng những bước đi vững vàng.',
-    words: [
-      ['诚然', 'chéngrán', 'Thật vậy / Quả nhiên (văn viết/diễn thuyết)', '诚然，人工智能极大提升了效率，但人类独有的共情力无可替代。', 'Chéngrán, réngōng zhìnéng jídà tíshēng le xiàolǜ, dàn rénlèi dúyǒu de gòngqínglì wúkětìdài.', 'Thật vậy, AI nâng cao hiệu suất vượt bậc, nhưng năng lực thấu cảm riêng có của con người là không thể thay thế.'],
-      ['笃定', 'dǔdìng', 'Vững tin / Kiên định điềm tĩnh', '无论外界如何喧嚣，她内心始终保持着一份从容与笃定。', 'Wúlùn wàijiè rúhé xuānxiāo, tā nèixīn shǐzhōng bǎochí zhe yī fèn cóngróng yǔ dǔdìng.', 'Dù bên ngoài ồn ào thế nào, nội tâm cô ấy luôn giữ sự ung dung và kiên định.'],
-      ['破局', 'pòjú', 'Phá vỡ thế bế tắc / Bứt phá', '在红海市场中，唯有重新定义用户价值才能真正实现破局。', 'Zài hónghǎi shìchǎng zhōng, wéiyǒu chóngxīn dìngyì yònghù jiàzhí cái néng zhēnzhèng shíxiàn pòjú.', 'Trong thị trường đại dương đỏ, chỉ có tái định nghĩa giá trị người dùng mới thực sự bứt phá.'],
-      ['掷地有声', 'zhìdìyǒushēng', 'Lời nói đanh thép có trọng lượng', '她在峰会上的总结发言逻辑缜密、掷地有声，赢得全场掌声。', 'Tā zài fēnghuì shàng de zǒngjié fāyán luójí zhěnmì, zhìdìyǒushēng, yíngdé quánchǎng zhǎngshēng.', 'Bài phát biểu tổng kết của cô ấy tại hội nghị thượng đỉnh chặt chẽ, đầy trọng lượng, nhận tràng pháo tay vang dội.'],
-    ],
-  },
-  {
-    day: 3, week: 2, category: 'hsk79-grammar',
-    title: 'HSK 7–9 · Bài 3: Tinh hoa văn ngôn & Tục ngữ trí tuệ',
-    focus: 'Cấu trúc: 厚积薄发 · 运筹帷幄 · 不谋而合',
-    grammarPattern: '厚积薄发 (Tích lũy sâu dày, bùng nổ đúng lúc)',
-    drillPhrase: '真正的蜕变从来不是一蹴而就的，而是厚积薄发后的水到渠成。',
-    drillPinyin: 'Zhēnzhèng de tuìbiàn cónglái bù shì yīcù’érjiù de, ér shì hòujībófā hòu de shuǐdàoqúchéng.',
-    drillVi: 'Sự lột xác thực sự chưa bao giờ đến trong một sớm một chiều, mà là kết quả chín muồi tự nhiên sau quá trình tích lũy sâu dày.',
-    words: [
-      ['厚积薄发', 'hòujībófā', 'Tích lũy dày dặn để bứt phá đúng lúc', '语言能力讲究厚积薄发，每天扎实的输入终会转化为流利的输出。', 'Yǔyán nénglì jiǎngjiu hòujībófā, měitiān zhāshi de shūrù zhōng huì zhuǎnhuà wéi liúlì de shūchū.', 'Năng lực ngôn ngữ đòi hỏi tích lũy bền bỉ, đầu vào vững chắc mỗi ngày sẽ hóa thành đầu ra trôi chảy.'],
-      ['水到渠成', 'shuǐdàoqúchéng', 'Nước chảy thành sông (Mọi việc tự chín muồi)', '只要把基本功打牢，考过高等级证书自然是水到渠成的事。', 'Zhǐyào bǎ jīběngōng dǎláo, kǎoguò gāo děngjí zhèngshū zìrán shì shuǐdàoqúchéng de shì.', 'Chỉ cần nền tảng vững chắc, thi đỗ chứng chỉ cao cấp tự nhiên sẽ chín muồi.'],
-      ['不谋而合', 'bùmóu’érhé', 'Không hẹn mà gặp / Trùng hợp ý tưởng', '您提出的品牌升级思路，与我们团队的规划可谓不谋而合。', 'Nín tíchū de pǐnpái shēngjí sīlù, yǔ wǒmen tuánduì de guīhuà kěwèi bùmóu’érhé.', 'Ý tưởng nâng cấp thương hiệu anh/chị nêu ra quả thực trùng khớp hoàn toàn với kế hoạch nhóm chúng tôi.'],
-      ['一蹴而就', 'yīcù’érjiù', 'Thành công ngay lập tức (thường dùng phủ định)', '建立跨文化信任绝非一蹴而就，需要长期的真诚与专业沉淀。', 'Jiànlì kuà wénhuà xìnrèn juéfēi yīcù’érjiù, xūyào chángqī de zhēnchéng yǔ zhuānyè chéndiàn.', 'Xây dựng niềm tin xuyên văn hóa tuyệt đối không thể ngày một ngày hai, mà cần sự chân thành và chuyên môn lâu dài.'],
-    ],
-  },
-  {
-    day: 4, week: 2, category: 'hsk79-exam',
-    title: 'HSK 7–9 · Bài 4: Chuyên sâu Học thuật, Công nghệ & Triết lý sống',
-    focus: 'Cấu trúc: 洞察本质 · 与时俱进 · 游刃有余',
-    grammarPattern: '游刃有余 (Xử lý nhẹ nhàng, dư sức làm chủ)',
-    drillPhrase: '当你能够洞察问题本质并与时俱进地迭代认知，面对复杂局面自然会游刃有余。',
-    drillPinyin: 'Dāng nǐ nénggòu dòngchá wèntí běnzhì bìng yǔshíjùjìn de diédài rènzhī, miànduì fùzá júmiàn zìrán huì yóurènyǒuyú.',
-    drillVi: 'Khi bạn nhìn thấu bản chất vấn đề và liên tục cập nhật tư duy theo thời đại, đối mặt tình huống phức tạp tự nhiên sẽ xử lý nhẹ nhàng dư sức.',
-    words: [
-      ['洞察', 'dòngchá', 'Nhìn thấu / Thấu hiểu sâu sắc', '精准洞察消费者的潜在需求，是打造爆款产品的核心前提。', 'Jīngzhǔn dòngchá xiāofèizhě de qiánzài xūqiú, shì dǎzào bàokuǎn chǎnpǐn de héxīn qiántí.', 'Thấu hiểu chính xác nhu cầu tiềm ẩn của khách hàng là tiền đề cốt lõi để tạo sản phẩm bùng nổ.'],
-      ['与时俱进', 'yǔshíjùjìn', 'Tiến bước cùng thời đại', '保持好奇心、与时俱进地学习新技能，是职场永不过时的护城河。', 'Bǎochí hàoqíxīn, yǔshíjùjìn de xuéxí xīn jìnéng, shì zhíchǎng yǒng bù guòshí de hùchénghé.', 'Giữ sự tò mò và học kỹ năng mới theo thời đại là hào lũy không bao giờ lỗi thời nơi công sở.'],
-      ['游刃有余', 'yóurènyǒuyú', 'Thuần thục nhẹ nhàng, dư sức làm chủ', '经过系统训练，她在中英双语商务谈判中已经做到游刃有余。', 'Jīngguò xìtǒng xùnliàn, tā zài Zhōng-Yīng shuāngyǔ shāngwù tánpàn zhōng yǐjīng zuòdào yóurènyǒuyú.', 'Sau quá trình rèn luyện bài bản, cô ấy đã làm chủ nhẹ nhàng các cuộc đàm phán song ngữ Trung–Anh.'],
-      ['沉淀', 'chéndiàn', 'Lắng đọng / Tích lũy chiều sâu', '时间是最好的筛选器，所有用心打磨的作品终会留下时间的沉淀。', 'Shíjiān shì zuì hǎo de shāixuǎnqì, suǒyǒu yòngxīn dǎmó de zuòpǐn zhōng huì liúxià shíjiān de chéndiàn.', 'Thời gian là bộ lọc tốt nhất, mọi tác phẩm được chăm chút tận tâm đều để lại chiều sâu theo năm tháng.'],
-    ],
-  },
-  {
-    day: 5, week: 2, category: 'hsk79-work',
-    title: 'HSK 7–9 · Bài 5: Quản trị khủng hoảng & Bản lĩnh lãnh đạo',
-    focus: 'Thành ngữ: 临危不乱 · 运筹帷幄 · 力挽狂澜',
-    grammarPattern: '运筹帷幄 (Hoạch định mưu lược tài tình)',
-    drillPhrase: '越是局势风云变幻，决策者越要临危不乱、运筹帷幄，在危机中锚定方向。',
-    drillPinyin: 'Yuè shì júshì fēngyúnbiànhuàn, juécèzhě yuè yào línwēibùluàn, yùnchóuwéiwò, zài wēijī zhōng máodìng fāngxiàng.',
-    drillVi: 'Tình thế càng biến động khôn lường, người ra quyết định càng phải bình tĩnh trước nguy nan, hoạch định tài tình để neo giữ hướng đi.',
-    words: [
-      ['运筹帷幄', 'yùnchóuwéiwò', 'Hoạch định mưu lược xuất sắc', '她在幕后运筹帷幄，仅用三个月便盘活了整个华东渠道。', 'Tā zài mùhòu yùnchóuwéiwò, jǐn yòng sān gè yuè biàn pánhuó le zhěnggè Huádōng qúdào.', 'Cô ấy hoạch định mưu lược phía sau, chỉ mất 3 tháng đã vực dậy toàn bộ kênh phân phối.'],
-      ['临危不乱', 'línwēibùluàn', 'Bình tĩnh không hoảng loạn trước nguy nan', '面对系统突发故障，技术负责人临危不乱，迅速启动了备用预案。', 'Miànduì xìtǒng tūfā gùzhàng, jìshù fùzérén línwēibùluàn, xùnsù qǐdòng le bèiyòng yù’àn.', 'Trước sự cố hệ thống đột ngột, trưởng kỹ thuật bình tĩnh kích hoạt ngay phương án dự phòng.'],
-      ['锚定', 'máodìng', 'Neo giữ / Định vị vững chắc', '唯有锚定长期价值，才不会被短期市场噪音干扰判断。', 'Wéiyǒu máodìng chángqī jiàzhí, cái bùhuì bèi duǎnqī shìchǎng zàoyīn gānrǎo pànduàn.', 'Chỉ khi neo giữ giá trị dài hạn mới không bị nhiễu loạn ngắn hạn làm lệch phán đoán.'],
-      ['风云变幻', 'fēngyúnbiànhuàn', 'Biến động khôn lường như mây gió', '全球供应链风云变幻，前瞻性的风险对冲机制显得尤为珍贵。', 'Quánqiú gōngyìngliàn fēngyúnbiànhuàn, qiánzhānxìng de fēngxiǎn duìchōng jīzhì xiǎnde yóuwéi zhēnguì.', 'Chuỗi cung ứng toàn cầu biến động khôn lường, cơ chế phòng ngừa rủi ro có tầm nhìn càng quý giá.'],
-    ],
-  },
-  {
-    day: 6, week: 2, category: 'hsk79-grammar',
-    title: 'HSK 7–9 · Bài 6: Giao thoa văn hóa Trung – Việt & Ngoại giao',
-    focus: 'Thành ngữ: 博大精深 · 美美与共 · 殊途同归',
-    grammarPattern: '美美与共 (Tôn vinh vẻ đẹp của nhau cùng tỏa sáng)',
-    drillPhrase: '中越文化虽各有千秋，但在家国情怀与礼仪传承上却殊途同归、美美与共。',
-    drillPinyin: 'Zhōng-Yuè wénhuà suī gèyǒuqiānqiū, dàn zài jiāguó qínghuái yǔ lǐyí chuánchéng shàng què shūtútóngguī, měiměiyǔgòng.',
-    drillVi: 'Văn hóa Trung–Việt tuy mỗi bên có nét đặc sắc riêng, nhưng ở tình cảm gia đình và lễ nghĩa truyền thống lại gặp nhau cùng tỏa sáng.',
-    words: [
-      ['博大精深', 'bódàjīngshēn', 'Rộng lớn và uyên thâm', '中华传统文化博大精深，每一个成语背后都藏着一段历史。', 'Zhōnghuá chuántǒng wénhuà bódàjīngshēn, měi yī gè chéngyǔ bèihòu dōu cángzhe yī duàn lìshǐ.', 'Văn hóa truyền thống Trung Hoa rộng lớn uyên thâm, sau mỗi thành ngữ đều ẩn chứa một trang sử.'],
-      ['美美与共', 'měiměiyǔgòng', 'Cùng tôn vinh cái đẹp của nhau', '文明交流的最高境界是各美其美、美美与共。', 'Wénmíng jiāoliú de zuìgāo jìngjiè shì gèměiqíměi, měiměiyǔgòng.', 'Cảnh giới cao nhất của giao lưu văn minh là trân trọng vẻ đẹp riêng và cùng nhau tỏa sáng.'],
-      ['殊途同归', 'shūtútóngguī', 'Khác đường nhưng chung đích đến', '两种商业路径看似迥异，最终在提升用户忠诚度上却殊途同归。', 'Liǎng zhǒng shāngyè lùjìng kànsì jiǒngyì, zuìzhōng zài tíshēng yònghù zhōngchéngdù shàng què shūtútóngguī.', 'Hai hướng kinh doanh tưởng khác hẳn nhau, cuối cùng lại cùng hội tụ ở lòng trung thành khách hàng.'],
-      ['各有千秋', 'gèyǒuqiānqiū', 'Mỗi bên đều có nét xuất sắc riêng', '两位候选人各有千秋，一个擅长战略布局，一个精于精细化运营。', 'Liǎng wèi hòuxuǎnrén gèyǒuqiānqiū, yī gè shàncháng zhànlüè bùjú, yī gè jīngyú jīngxìhuà yùnyíng.', 'Hai ứng viên mỗi người một thế mạnh, người giỏi chiến lược, người tinh thông vận hành chi tiết.'],
-    ],
-  },
-  {
-    day: 7, week: 2, category: 'hsk79-work',
-    title: 'HSK 7–9 · Bài 7: Khởi nghiệp, Đầu tư & Tài chính vĩ mô',
-    focus: 'Thành ngữ: 审时度势 · 稳中求进 · 蓝海市场',
-    grammarPattern: '审时度势 (Quan sát thời cuộc, đánh giá thế trận)',
-    drillPhrase: '资本市场瞬息万变，唯有审时度势、稳中求进，方能行稳致远。',
-    drillPinyin: 'Zīběn shìchǎng shùnxīwànbiàn, wéiyǒu shěnshíduóshì, wěnzhōngqiújìn, fāng néng xíngwěnzhìyuǎn.',
-    drillVi: 'Thị trường vốn biến chuyển từng giây, chỉ có quan sát thời cuộc, tiến bước vững chắc mới đi đường dài bền bỉ.',
-    words: [
-      ['审时度势', 'shěnshíduóshì', 'Nắm bắt thời cuộc, cân đo thế trận', '创业者必须具备审时度势的敏锐嗅觉，该果断出手时绝不犹豫。', 'Chuàngyèzhě bìxū jùbèi shěnshíduóshì de mǐnruì xiùjué, gāi guǒduàn chūshǒu shí jué bù yóuyù.', 'Nhà khởi nghiệp phải có độ nhạy bén nắm bắt thời cuộc, lúc cần quyết đoán không do dự.'],
-      ['行稳致远', 'xíngwěnzhìyuǎn', 'Đi vững để tiến xa', '合规经营与技术创新双轮驱动，是企业行稳致远的根本保障。', 'Héguī jīngyíng yǔ jìshù chuàngxīn shuānglún qūdòng, shì qǐyè xíngwěnzhìyuǎn de gēnběn bǎozhàng.', 'Kinh doanh tuân thủ kết hợp đổi mới công nghệ là bảo chứng cốt lõi giúp doanh nghiệp tiến xa.'],
-      ['瞬息万变', 'shùnxīwànbiàn', 'Biến đổi khôn lường trong chớp mắt', '在瞬息万变的科技浪潮中，组织敏捷性决定了企业的生命力。', 'Zài shùnxīwànbiàn de kējì làngcháo zhōng, zǔzhī mǐnjiéxìng juédìng le qǐyè de shēngmìnglì.', 'Giữa làn sóng công nghệ biến chuyển từng giây, sự linh hoạt tổ chức quyết định sức sống doanh nghiệp.'],
-      ['前瞻性', 'qiánzhānxìng', 'Tính tiên phong / Tầm nhìn đi trước', '这份年度白皮书对东南亚电动车生态做出了极具前瞻性的研判。', 'Zhè fèn niándù báipíshū duì Dōngnányà diàndòngchē shēngtài zuòchū le jí jù qiánzhānxìng de yánpàn.', 'Sách trắng thường niên này đưa ra nhận định cực kỳ giàu tầm nhìn về hệ sinh thái xe điện ĐNA.'],
-    ],
-  },
-  {
-    day: 8, week: 2, category: 'hsk79-grammar',
-    title: 'HSK 7–9 · Bài 8: Hùng biện học thuật & Lập luận đa chiều',
-    focus: 'Cấu trúc: 毋宁说... / 不可同日而语 / 辩证看待',
-    grammarPattern: '与其说是 A，毋宁说是 B (Thay vì nói là A, đúng hơn phải nói là B)',
-    drillPhrase: '与其说语言是一门工具，毋宁说它是一扇通往全新思维世界的窗口。',
-    drillPinyin: 'Yǔqí shuō yǔyán shì yī mén gōngjù, wúnìng shuō tā shì yī shàn tōngwǎng quánxīn sīwéi shìjiè de chuāngkǒu.',
-    drillVi: 'Thay vì nói ngôn ngữ chỉ là một công cụ, đúng hơn phải nói nó là cánh cửa mở ra một thế giới tư duy hoàn toàn mới.',
-    words: [
-      ['毋宁', 'wúnìng', 'Đúng hơn là / Chi bằng (văn học thuật cao cấp)', '与其说这是偶然的运气，毋宁说是长期专业深耕的必然回报。', 'Yǔqí shuō zhè shì ǒurán de yùnqì, wúnìng shuō shì chángqī zhuānyè shēngēng de bìrán huíbào.', 'Thay vì nói đây là may mắn ngẫu nhiên, đúng hơn là quả ngọt tất yếu của sự đào sâu bền bỉ.'],
-      ['辩证', 'biànzhèng', 'Biện chứng / Đa chiều khách quan', '看待任何新兴技术，我们都应保持辩证思维，既见其利也察其弊。', 'Kàndài rènhé xīnxīng jìshù, wǒmen dōu yīng bǎochí biànzhèng sīwéi, jì jiàn qí lì yě chá qí bì.', 'Nhìn nhận bất kỳ công nghệ mới nào cũng nên tư duy biện chứng, thấy cả mặt lợi lẫn mặt hại.'],
-      ['不可同日而语', 'bùkětóngrì’éryǔ', 'Không thể đặt ngang hàng so sánh', '如今国产新能源车的技术实力，与十年前早已不可同日而语。', 'Rújīn guóchǎn xīn néngyuánchē de jìshù shílì, yǔ shínián qián zǎoyǐ bùkětóngrì’éryǔ.', 'Thực lực công nghệ xe điện ngày nay đã khác xa một trời một vực so với 10 năm trước.'],
-      ['鞭辟入里', 'biānpìrùlǐ', 'Phân tích sâu sắc thấu đáo tận lõi', '教授对跨文化传播现象的剖析鞭辟入里，令人拍案叫绝。', 'Jiàoshòu duì kuà wénhuà chuánbō xiànxiàng de pōuxī biānpìrùlǐ, lìngrén pāi’ànjiàojué.', 'Bài phân tích của giáo sư về truyền thông xuyên văn hóa sâu sắc thấu đáo khiến ai cũng trầm trồ.'],
-    ],
-  },
-  {
-    day: 9, week: 2, category: 'hsk79-life',
-    title: 'HSK 7–9 · Bài 9: Triết lý sống, Cân bằng & Nghệ thuật ngôn từ',
-    focus: 'Thành ngữ: 宁静致远 · 淡泊明志 · 返璞归真',
-    grammarPattern: '宁静致远 (Tâm tĩnh lặng mới đi được đường xa)',
-    drillPhrase: '在快节奏的现代都市里，学会返璞归真、宁静致远，方能守住内心的丰盈。',
-    drillPinyin: 'Zài kuàijiézòu de xiàndài dūshì lǐ, xuéhuì fǎnpúguīzhēn, níngjìngzhìyuǎn, fāng néng shǒuzhù nèixīn de fēngyíng.',
-    drillVi: 'Giữa đô thị hiện đại hối hả, học cách trở về giản dị chân thật và giữ tâm tĩnh lặng mới giữ trọn sự phong phú nội tâm.',
-    words: [
-      ['宁静致远', 'níngjìngzhìyuǎn', 'Tâm tĩnh lặng mới vươn tới tầm xa', '书房里挂着“宁静致远”四个书法大字，时刻提醒自己戒骄戒躁。', 'Shūfáng lǐ guàzhe "níngjìngzhìyuǎn" sì gè shūfǎ dàzì, shíkè tíxǐng zìjǐ jièjiāojièzào.', 'Phòng sách treo bốn chữ thư pháp "Ninh tĩnh trí viễn", luôn nhắc bản thân đừng nóng vội.'],
-      ['返璞归真', 'fǎnpúguīzhēn', 'Trở về vẻ đẹp mộc mạc chân nguyên', '最高级的审美往往是化繁为简、返璞归真。', 'Zuì gāojí de shěnměi wǎngwǎng shì huàfánwéijiǎn, fǎnpúguīzhēn.', 'Đẳng cấp thẩm mỹ cao nhất thường là biến phức tạp thành giản dị chân nguyên.'],
-      ['丰盈', 'fēngyíng', 'Phong phú, tròn đầy (nội tâm)', '广泛的阅读与深度旅行，让一个人的精神世界愈发丰盈。', 'Guǎngfàn de yuèdú yǔ shēndù lǚxíng, ràng yī gè rén de jīngshén shìjiè yùfā fēngyíng.', 'Đọc sách rộng và du lịch chiều sâu khiến thế giới tinh thần ngày càng tròn đầy.'],
-      ['从善如流', 'cóngshànrúliú', 'Tiếp thu điều hay nhẹ nhàng như nước chảy', '真正的强者不仅敢于坚持己见，更懂得在面对真理时从善如流。', 'Zhēnzhèng de qiángzhě bùjǐn gǎnyú jiānchí jǐjiàn, gèng dǒngde zài miànduì zhēnlǐ shí cóngshànrúliú.', 'Người mạnh thực sự không chỉ dám giữ chính kiến mà còn biết tiếp thu điều đúng thật nhẹ nhàng.'],
-    ],
-  },
-  {
-    day: 10, week: 2, category: 'hsk79-exam',
-    title: 'HSK 7–9 · Bài 10: Đỉnh cao Tinh Thông HSK 9 cho Vi',
-    focus: 'Thành ngữ: 登峰造极 · 集大成者 · 未来可期',
-    grammarPattern: '行而不辍，未来可期 (Bước đi không ngừng, tương lai rực rỡ)',
-    drillPhrase: '从HSK 1一路走到HSK 9，行而不辍、履践致远，Vi的中文之路定然未来可期！',
-    drillPinyin: 'Cóng HSK 1 yīlù zǒudào HSK 9, xíng’érbùchuò, lǚjiànzhìyuǎn, Vi de Zhōngwén zhī lù dìngrán wèiláikěqī!',
-    drillVi: 'Đi trọn chặng đường từ HSK 1 đến HSK 9, bền bỉ không ngừng và thực hành sâu sắc, hành trình tiếng Trung của Vi chắc chắn rực rỡ!',
-    words: [
-      ['登峰造极', 'dēngfēngzàojí', 'Đạt tới đỉnh cao tuyệt mỹ', '这部古典名著在人物刻画与语言艺术上堪称登峰造极。', 'Zhè bù gǔdiǎn míngzhù zài rénwù kèhuà yǔ yǔyán yìshù shàng kānchēng dēngfēngzàojí.', 'Kiệt tác cổ điển này đạt tới đỉnh cao tuyệt mỹ về khắc họa nhân vật và nghệ thuật ngôn từ.'],
-      ['行而不辍', 'xíng’érbùchuò', 'Bước đi bền bỉ không ngừng nghỉ', '语言精进贵在行而不辍，日积月累必见飞跃。', 'Yǔyán jīngjìn guì zài xíng’érbùchuò, rìjīyuèlěi bì jiàn fēiyuè.', 'Tinh thông ngôn ngữ quý ở bước đi không ngừng, tích lũy từng ngày ắt thấy bứt phá.'],
-      ['未来可期', 'wèiláikěqī', 'Tương lai rộng mở đáng mong đợi', '只要保持这份热爱与自律，一切努力终将开花结果、未来可期！', 'Zhǐyào bǎochí zhè fèn rè’ài yǔ zìlǜ, yīqiè nǔlì zhōngjiāng kāihuājiēguǒ, wèiláikěqī!', 'Chỉ cần giữ niềm đam mê và kỷ luật này, mọi nỗ lực ắt đơm hoa kết trái, tương lai rực rỡ!'],
-      ['豁达', 'huòdá', 'Khoáng đạt, rộng lượng', '阅历越丰富的人，待人接物往往越显得宽容与豁达。', 'Yuèlì yuè fēngfù de rén, dàirénjiēwù wǎngwǎng yuè xiǎnde kuānróng yǔ huòdá.', 'Người càng nhiều trải nghiệm thì cách đối nhân xử thế càng bao dung khoáng đạt.'],
-    ],
-  },
-];
-
 // ==================== BUILD FULL PACKS MATCHING app-zh.js SCHEMA ====================
 function buildPack({ key, tag, badge, rawDays, drills, liveClasses, listening, scenarios, reflex, game }) {
   const roadmapDays = buildRoadmapDays(key, tag, rawDays);
@@ -600,6 +445,20 @@ export const HSK5_PACK = buildPack({
       intentOptions: ['Vừa luyện nghe vừa mở mang kiến thức', 'Chỉ giúp dễ ngủ hơn', 'Thay thế hoàn toàn việc nói'],
       modelReplies: ['确实如此，每天坚持一点点进步非常显著。'],
     },
+    {
+      id: 'zh-hsk5-l3',
+      pack: 'work',
+      packLabel: '📊 HSK 5 · Kinh tế',
+      speedLabel: 'Tốc độ thi HSK 5',
+      audioText: '比起盲目追求低价，如今的消费者更看重产品的性价比与售后服务体验。',
+      audioPinyin: 'Bǐqǐ mángmù zhuīqiú dījià, rújīn de xiāofèizhě gèng kànzhòng chǎnpǐn de xìngjiàbǐ yǔ shòuhòu fúwù tǐyàn.',
+      viTranscript: 'So với chạy theo giá rẻ mù quáng, người tiêu dùng ngày nay coi trọng tỷ lệ hiệu năng/giá và dịch vụ hậu mãi hơn.',
+      keywords: ['比起', '性价比', '售后服务'],
+      toneDecode: 'Nghe rõ cấu trúc đối lập 比起...更看重... để nắm đúng xu hướng tiêu dùng.',
+      intentQuestion: 'Người tiêu dùng ngày nay coi trọng điều gì nhất?',
+      intentOptions: ['Tỷ lệ hiệu năng/giá và hậu mãi', 'Chỉ chọn sản phẩm rẻ nhất', 'Không quan tâm dịch vụ'],
+      modelReplies: ['没错，现在大家购物更理性，既看品质也看售后保障。'],
+    },
   ],
   scenarios: [
     {
@@ -608,15 +467,82 @@ export const HSK5_PACK = buildPack({
       icon: '💼',
       level: 'HSK 5',
       title: 'Họp đề xuất tối ưu dự án (HSK 5)',
-      desc: 'Luyện nêu quan điểm khách quan & chốt phương án cùng đối tác Trung Quốc.',
+      desc: 'Luyện nêu quan điểm khách quan & chốt phương án cùng đối tác Trung Quốc qua 3 lượt.',
       isFreeTalk: false,
       opener: {
         hanzi: 'Vi你好！针对下季度的推广方案，你觉得我们最应该优先解决哪一块？',
         pinyin: 'Vi nǐ hǎo! Zhēnduì xià jìdù de tuīguǎng fāng’àn, nǐ juéde wǒmen zuì yīnggāi yōuxiān jiějué nǎ yī kuài?',
         vi: 'Chào Vi! Với phương án quảng bá quý tới, em thấy mình nên ưu tiên giải quyết mảng nào nhất?',
       },
-      hints: ['在我看来，我们应该先明确核心重点。', '与其分散精力，不如把体验细节做到极致。'],
-      turns: [],
+      turns: [
+        {
+          coachHanzi: '这个切入点很清晰。但预算有限，如果推广渠道和售后体验只能先保一个，你怎么选？',
+          coachPinyin: 'Zhège qiērùdiǎn hěn qīngxī. Dàn yùsuàn yǒuxiàn, rúguǒ tuīguǎng qúdào hé shòuhòu tǐyàn zhǐ néng xiān bǎo yī gè, nǐ zěnme xuǎn?',
+          coachVi: 'Góc tiếp cận này rất rõ ràng. Nhưng ngân sách có hạn, nếu chỉ giữ trước một trong hai là kênh quảng bá và hậu mãi, em chọn bên nào?',
+          hints: [
+            { hanzi: '与其盲目投广告，不如先把售后体验和性价比做扎实。', pinyin: 'Yǔqí mángmù tóu guǎnggào, bùrú xiān bǎ shòuhòu tǐyàn hé xìngjiàbǐ zuò zhāshi.', vi: 'Thà làm chắc hậu mãi và giá trị thực còn hơn đổ quảng cáo mù quáng.' },
+            { hanzi: '在我看来，先留住老客户才能让后续推广事半功倍。', pinyin: 'Zài wǒ kànlái, xiān liúzhù lǎo kèhù cái néng ràng hòuxù tuīguǎng shìbàngōngbèi.', vi: 'Theo em, giữ chân khách cũ trước sẽ giúp quảng bá sau nhân đôi hiệu quả.' },
+          ],
+        },
+        {
+          coachHanzi: '有道理！那你觉得团队应该如何分配时间，既保证进度又不至于天天加班？',
+          coachPinyin: 'Yǒu dàolǐ! Nà nǐ juéde tuánduì yīnggāi rúhé fēnpèi shíjiān, jì bǎozhèng jìndù yòu bù zhìyú tiāntiān jiābān?',
+          coachVi: 'Có lý đấy! Vậy em thấy nhóm nên phân bổ thời gian ra sao để vừa đảm bảo tiến độ vừa không phải tăng ca mỗi ngày?',
+          hints: [
+            { hanzi: '我们可以先把核心重点理清楚，按轻重缓急循序渐进。', pinyin: 'Wǒmen kěyǐ xiān bǎ héxīn zhòngdiǎn lǐ qīngchu, àn qīngzhònghuǎnjí xúnxùjiànjìn.', vi: 'Mình sắp xếp rõ trọng tâm trước, làm lần lượt theo mức độ ưu tiên.' },
+            { hanzi: '每天开十五分钟短会同步进度，既省时间又提效率，一举两得。', pinyin: 'Měitiān kāi shíwǔ fēnzhōng duǎnhuì tóngbù jìndù, jì shěng shíjiān yòu tí xiàolǜ, yījǔliǎngdé.', vi: 'Mỗi ngày họp nhanh 15 phút đồng bộ tiến độ, một công đôi việc.' },
+          ],
+        },
+        {
+          coachHanzi: '非常棒的建议！今天听你汇报受益匪浅，那我们就按这个方向推进吧。',
+          coachPinyin: 'Fēicháng bàng de jiànyì! Jīntiān tīng nǐ huìbào shòuyìfěiqiǎn, nà wǒmen jiù àn zhège fāngxiàng tuījìn ba.',
+          coachVi: 'Đề xuất xuất sắc quá! Nghe em báo cáo hôm nay học hỏi được rất nhiều, mình cứ triển khai theo hướng này nhé.',
+          hints: [
+            { hanzi: '谢谢认可！会后我马上整理行动清单发给大家确认。', pinyin: 'Xièxie rènkě! Huìhòu wǒ mǎshàng zhěnglǐ xíngdòng qīngdān fāgěi dàjiā quèrèn.', vi: 'Cảm ơn sự ghi nhận! Sau họp em lập ngay danh sách hành động gửi mọi người xác nhận.' },
+            { hanzi: '总而言之，只要团队换位思考、密切配合，目标一定能达成。', pinyin: 'Zǒng’éryánzhī, zhǐyào tuánduì huànwèisīkǎo, mìqiè pèihé, mùbiāo yīdìng néng dáchéng.', vi: 'Tóm lại, chỉ cần cả nhóm đặt mình vào vị trí nhau và phối hợp chặt là chắc chắn đạt mục tiêu.' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'hsk5-sc-2',
+      featured: false,
+      icon: '🏠',
+      level: 'HSK 5',
+      title: 'Trao đổi làm việc từ xa & Hiệu suất (HSK 5)',
+      desc: 'Luyện thuyết phục quản lý về mô hình hybrid linh hoạt bằng lập luận thuyết phục.',
+      isFreeTalk: false,
+      opener: {
+        hanzi: '最近不少同事提出希望每周在家办公一天，你站在团队管理的角度怎么看？',
+        pinyin: 'Zuìjìn bùshǎo tóngshì tíchū xīwàng měi zhōu zài jiā bàngōng yī tiān, nǐ zhàn zài tuánduì guǎnlǐ de jiǎodù zěnme kàn?',
+        vi: 'Gần đây nhiều đồng nghiệp đề xuất muốn làm ở nhà 1 ngày mỗi tuần, dưới góc độ quản lý Vi thấy sao?',
+      },
+      turns: [
+        {
+          coachHanzi: '听起来不错，但也有人担心居家办公会影响沟通效率，你怎么回应这种顾虑？',
+          coachPinyin: 'Tīng qǐlái bùcuò, dàn yě yǒurén dānxīn jūjiā bàngōng huì yǐngxiǎng gōutōng xiàolǜ, nǐ zěnme huíyìng zhè zhǒng gùlǜ?',
+          coachVi: 'Nghe hay đấy, nhưng cũng có người lo làm ở nhà ảnh hưởng hiệu quả giao tiếp, em phản hồi nỗi lo đó ra sao?',
+          hints: [
+            { hanzi: '随着协作工具不断完善，只要制定明确规则，远程沟通同样高效。', pinyin: 'Suízhe xiézuò gōngjù bùduàn wánshàn, zhǐyào zhìdìng míngquè guīzé, yuǎnchéng gōutōng tóngyàng gāoxiào.', vi: 'Cùng với công cụ cộng tác ngày càng hoàn thiện, chỉ cần quy tắc rõ thì làm từ xa vẫn hiệu quả.' },
+          ],
+        },
+        {
+          coachHanzi: '如果先试行一个月，你认为应该用什么指标来评估效果？',
+          coachPinyin: 'Rúguǒ xiān shìxíng yī gè yuè, nǐ rènwéi yīnggāi yòng shénme zhǐbiāo lái pínggū xiàoguǒ?',
+          coachVi: 'Nếu thí điểm trước 1 tháng, em nghĩ nên dùng chỉ số nào để đánh giá hiệu quả?',
+          hints: [
+            { hanzi: '比起看打卡时长，我们更应该关注项目按时完成率和员工满意度。', pinyin: 'Bǐqǐ kàn dǎkǎ shícháng, wǒmen gèng yīnggāi guānzhù xiàngmù ànshí wánchénglǜ hé yuángōng mǎnyìdù.', vi: 'So với giờ chấm công, mình nên quan tâm tỷ lệ hoàn thành đúng hạn và mức độ hài lòng nhân viên.' },
+          ],
+        },
+        {
+          coachHanzi: '思路非常成熟，试行方案就拜托你先起草吧！',
+          coachPinyin: 'Sīlù fēicháng chéngshú, shìxíng fāng’àn jiù bàituō nǐ xiān qǐcǎo ba!',
+          coachVi: 'Tư duy rất chín chắn, bản thảo thí điểm nhờ em soạn trước nhé!',
+          hints: [
+            { hanzi: '没问题，我本周五前把试行方案和评估标准发给您过目。', pinyin: 'Méi wèntí, wǒ běn zhōuwǔ qián bǎ shìxíng fāng’àn hé pínggū biāozhǔn fāgěi nín guòmù.', vi: 'Không vấn đề gì, trước thứ Sáu em gửi phương án và tiêu chí đánh giá để sếp duyệt.' },
+          ],
+        },
+      ],
     },
   ],
   reflex: [
@@ -631,6 +557,34 @@ export const HSK5_PACK = buildPack({
         {
           hanzi: '在我看来，与其盲目加班，不如先提高工作效率、抓住核心重点。',
           pinyin: 'Zài wǒ kànlái, yǔqí mángmù jiābān, bùrú xiān tígāo gōngzuò xiàolǜ, zhuāzhù héxīn zhòngdiǎn.',
+        },
+      ],
+    },
+    {
+      id: 'hsk5-rf-2',
+      pack: 'life',
+      packLabel: '🎯 HSK 5 · EQ cao',
+      coachAsk: '团队里两位同事意见不合吵起来了，你会怎么调解？',
+      coachPinyin: 'Tuánduì lǐ liǎng wèi tóngshì yìjiàn bùhé chǎo qǐlái le, nǐ huì zěnme tiáojiě?',
+      coachVi: 'Hai đồng nghiệp trong nhóm bất đồng tranh cãi nhau, Vi sẽ hòa giải thế nào?',
+      models: [
+        {
+          hanzi: '高情商的沟通源于换位思考，我会先倾听双方立场，再一起找双赢的办法。',
+          pinyin: 'Gāo qíngshāng de gōutōng yuányú huànwèisīkǎo, wǒ huì xiān qīngtīng shuāngfāng lìchǎng, zài yīqǐ zhǎo shuāngyíng de bànfǎ.',
+        },
+      ],
+    },
+    {
+      id: 'hsk5-rf-3',
+      pack: 'work',
+      packLabel: '📊 HSK 5 · Tiêu dùng',
+      coachAsk: '你买东西时最看重价格还是品质？',
+      coachPinyin: 'Nǐ mǎi dōngxi shí zuì kànzhòng jiàgé háishi pǐnzhì?',
+      coachVi: 'Khi mua sắm, Vi coi trọng giá hay chất lượng hơn?',
+      models: [
+        {
+          hanzi: '比起单纯追求低价，我更看重产品的性价比和长期使用体验。',
+          pinyin: 'Bǐqǐ dānchún zhuīqiú dījià, wǒ gèng kànzhòng chǎnpǐn de xìngjiàbǐ hé chángqī shǐyòng tǐyàn.',
         },
       ],
     },
@@ -716,6 +670,34 @@ export const HSK6_PACK = buildPack({
       intentOptions: ['Công nghệ và trải nghiệm bổ trợ nhau, cần liên tục hoàn thiện', 'Chỉ cần tập trung quảng cáo', 'Công nghệ không liên quan trải nghiệm'],
       modelReplies: ['非常赞同，产品力与口碑确实相辅相成。'],
     },
+    {
+      id: 'zh-hsk6-l2',
+      pack: 'work',
+      packLabel: '⚖️ HSK 6 · Đàm phán',
+      speedLabel: 'Tốc độ thi HSK 6',
+      audioText: '高水平的商务谈判讲究求同存异、不卑不亢，既守住核心底线，又为对方留有余地。',
+      audioPinyin: 'Gāo shuǐpíng de shāngwù tánpàn jiǎngjiu qiútóngcúnyì, bùbēibùkàng, jì shǒuzhù héxīn dǐxiàn, yòu wèi duìfāng liú yǒu yúdì.',
+      viTranscript: 'Đàm phán thương mại đẳng cấp đề cao tìm điểm chung tôn trọng khác biệt, không tự ti cũng chẳng kiêu ngạo, vừa giữ lằn ranh cốt lõi vừa để đường lui cho đối phương.',
+      keywords: ['求同存异', '不卑不亢', '留有余地'],
+      toneDecode: 'Nhấn chắc nhịp 4–4 ở 求同存异 và 不卑不亢.',
+      intentQuestion: 'Nguyên tắc vàng của đàm phán cấp cao là gì?',
+      intentOptions: ['Giữ nguyên tắc cốt lõi nhưng vẫn linh hoạt chừa khoảng thở', 'Nhượng bộ hoàn toàn để ký nhanh', 'Ép đối phương chấp nhận mọi điều khoản'],
+      modelReplies: ['确实如此，不卑不亢才能赢得长期尊重。'],
+    },
+    {
+      id: 'zh-hsk6-l3',
+      pack: 'exam',
+      packLabel: '🛡 HSK 6 · Khủng hoảng',
+      speedLabel: 'Tốc độ bản xứ HSK 6',
+      audioText: '面对突发状况，盲目推诿只会雪上加霜，唯有冷静权衡利弊、妥善处理，方能化挑战为契机。',
+      audioPinyin: 'Miànduì tūfā zhuàngkuàng, mángmù tuīwěi zhǐhuì xuěshàngjiāshuāng, wéiyǒu lěngjìng quánhéng lìbì, tuǒshàn chǔlǐ, fāng néng huà tiǎozhàn wéi qìjī.',
+      viTranscript: 'Trước tình huống bất ngờ, đổ lỗi mù quáng chỉ khiến tuyết thêm dày, chỉ có bình tĩnh cân nhắc thiệt hơn và xử lý thỏa đáng mới biến thách thức thành cơ hội.',
+      keywords: ['雪上加霜', '权衡利弊', '化挑战为契机'],
+      toneDecode: 'Nghe rõ sự chuyển sắc thái từ 盲目推诿 sang 唯有冷静.',
+      intentQuestion: 'Thái độ đúng đắn khi gặp sự cố đột xuất là gì?',
+      intentOptions: ['Bình tĩnh cân nhắc thiệt hơn và xử lý thỏa đáng', 'Đổ trách nhiệm cho bộ phận khác', 'Che giấu thông tin chờ qua chuyện'],
+      modelReplies: ['毋庸置疑，冷静应对才能妥善化解风险。'],
+    },
   ],
   scenarios: [
     {
@@ -724,15 +706,80 @@ export const HSK6_PACK = buildPack({
       icon: '⚖️',
       level: 'HSK 6',
       title: 'Phản biện chiến lược & Cân nhắc thiệt hơn (HSK 6)',
-      desc: 'Dùng thành ngữ 4 chữ và cấu trúc lập luận chặt chẽ như người bản xứ.',
+      desc: 'Dùng thành ngữ 4 chữ và cấu trúc lập luận chặt chẽ như người bản xứ qua 3 lượt.',
       isFreeTalk: false,
       opener: {
         hanzi: 'Vi，面对竞争对手的降价冲击，你认为我们应该立刻跟进，还是另辟蹊径？',
         pinyin: 'Vi, miànduì jìngzhēng duìshǒu de jiàngjià chōngjī, nǐ rènwéi wǒmen yīnggāi lìkè gēnjìn, háishi lìngpìxījìng?',
         vi: 'Vi ơi, trước cú sốc giảm giá từ đối thủ, em nghĩ mình nên giảm theo ngay hay đi hướng khác?',
       },
-      hints: ['短期降价固然有效，然而我们要权衡利弊。', '归根结底，用户体验才是护城河。'],
-      turns: [],
+      turns: [
+        {
+          coachHanzi: '你说得一针见血！但如果短时间内销量下滑，董事会肯定会有压力，你怎么稳住大局？',
+          coachPinyin: 'Nǐ shuō de yīzhēnjiànxiě! Dàn rúguǒ duǎn shíjiān nèi xiāoliàng xiàhuá, dǒngshìhuì kěndìng huì yǒu yālì, nǐ zěnme wěnzhù dàjú?',
+          coachVi: 'Em nói trúng tim đen! Nhưng nếu doanh số tụt ngắn hạn, HĐQT chắc chắn gây áp lực, em giữ ổn định cục diện thế nào?',
+          hints: [
+            { hanzi: '短期降价固然有效，然而我们要权衡利弊，用数据证明长期留存价值。', pinyin: 'Duǎnqī jiàngjià gùrán yǒuxiào, rán’ér wǒmen yào quánhéng lìbì, yòng shùjù zhèngmíng chángqī liúcún jiàzhí.', vi: 'Giảm giá ngắn hạn quả thực có tác dụng, nhưng cần cân nhắc thiệt hơn và dùng dữ liệu chứng minh giá trị dài hạn.' },
+            { hanzi: '我们可以推出增值服务包，既不伤品牌定位，又能稳住核心客户。', pinyin: 'Wǒmen kěyǐ tuīchū zēngzhí fúwùbāo, jì bù shāng pǐnpái dìngwèi, yòu néng wěnzhù héxīn kèhù.', vi: 'Mình tung gói dịch vụ gia tăng, vừa không hại định vị thương hiệu vừa giữ khách cốt lõi.' },
+          ],
+        },
+        {
+          coachHanzi: '那在接下来的合作谈判中，如果对方坚持苛刻条款，你打算如何把握分寸？',
+          coachPinyin: 'Nà zài jiē xiàlái de hézuò tánpàn zhōng, rúguǒ duìfāng jiānchí kēkè tiáokuǎn, nǐ dǎsuàn rúhé bǎwò fēncùn?',
+          coachVi: 'Vậy trong đàm phán hợp tác sắp tới, nếu đối phương khăng khăng điều khoản khắt khe, em định giữ chừng mực thế nào?',
+          hints: [
+            { hanzi: '高水平谈判讲究求同存异、不卑不亢，守住底线同时留有余地。', pinyin: 'Gāo shuǐpíng tánpàn jiǎngjiu qiútóngcúnyì, bùbēibùkàng, shǒuzhù dǐxiàn tóngshí liú yǒu yúdì.', vi: 'Đàm phán đẳng cấp cần tìm điểm chung, đĩnh đạc, giữ lằn ranh nhưng vẫn chừa đường lui.' },
+          ],
+        },
+        {
+          coachHanzi: '非常出色！你的逻辑已然融会贯通，完全可以独当一面了！',
+          coachPinyin: 'Fēicháng chūsè! Nǐ de luójí yǐrán rónghuìguàntōng, wánquán kěyǐ dúdāngyīmiàn le!',
+          coachVi: 'Xuất sắc quá! Tư duy lập luận của em đã nhuần nhuyễn, hoàn toàn có thể tự gánh vác một mảng lớn rồi!',
+          hints: [
+            { hanzi: '归根结底还是团队相辅相成的功劳，我们继续精益求精！', pinyin: 'Guīgēnjiédǐ háishi tuánduì xiāngfǔxiāngchéng de gōngláo, wǒmen jìxù jīngyìqiújīng!', vi: 'Quy cho cùng vẫn là công sức bổ trợ nhau của cả nhóm, mình tiếp tục hoàn thiện nhé!' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'hsk6-sc-2',
+      featured: false,
+      icon: '🛡',
+      level: 'HSK 6',
+      title: 'Họp báo xử lý khủng hoảng chất lượng (HSK 6)',
+      desc: 'Luyện phát ngôn bản lĩnh, minh bạch và giữ vững niềm tin công chúng trước truyền thông.',
+      isFreeTalk: false,
+      opener: {
+        hanzi: 'Vi，网上突然出现关于我们新批次产品的负面反馈，你作为负责人会先采取哪一步？',
+        pinyin: 'Vi, wǎngshàng tūrán chūxiàn guānyú wǒmen xīn pīcì chǎnpǐn de fùmiàn fǎnkuì, nǐ zuòwéi fùzérén huì xiān cǎiqǔ nǎ yī bù?',
+        vi: 'Vi ơi, trên mạng bỗng xuất hiện phản hồi tiêu cực về lô sản phẩm mới, là người phụ trách em sẽ làm bước nào trước?',
+      },
+      turns: [
+        {
+          coachHanzi: '查清原因后，如果确认确实存在局部瑕疵，公关声明应该如何措辞？',
+          coachPinyin: 'Cháqīng yuányīn hòu, rúguǒ quèrèn quèshí cúnzài júbù xiácī, gōngguān shēngmíng yīnggāi rúhé cuòcí?',
+          coachVi: 'Sau khi làm rõ nguyên nhân, nếu xác nhận đúng là có lỗi cục bộ, thông cáo PR nên dùng lời lẽ thế nào?',
+          hints: [
+            { hanzi: '坦诚致歉固然必要，然而更重要的是公布切实可行的补救方案与时间表。', pinyin: 'Tǎnchéng zhìqiàn gùrán bìyào, rán’ér gèng zhòngyào de shì gōngbù qièshí kěxíng de bǔjiù fāng’àn yǔ shíjiānbiǎo.', vi: 'Xin lỗi thẳng thắn tất nhiên cần thiết, nhưng quan trọng hơn là công bố phương án khắc phục và mốc thời gian khả thi.' },
+          ],
+        },
+        {
+          coachHanzi: '记者追问这是否意味着品控体系全面失守，你该如何不卑不亢地回应？',
+          coachPinyin: 'Jìzhě zhuīwèn zhè shìfǒu yìwèizhe pǐnkòng tǐxì quánmiàn shīshǒu, nǐ gāi rúhé bùbēibùkàng de huíyìng?',
+          coachVi: 'Phóng viên hỏi dồn liệu điều đó có nghĩa hệ thống kiểm soát chất lượng sụp đổ toàn diện không, em đáp sao cho đĩnh đạc?',
+          hints: [
+            { hanzi: '个别疏漏毋庸置疑必须整改，但绝不能以偏概全，我们已全面升级复检标准。', pinyin: 'Gèbié shūlòu wúyōngzhìyí bìxū zhěnggǎi, dàn jué bùnéng yǐpiāngàiquán, wǒmen yǐ quánmiàn shēngjí fùjiǎn biāozhǔn.', vi: 'Sơ suất cục bộ chắc chắn phải khắc phục, nhưng không thể lấy một phần đánh giá toàn bộ; chúng tôi đã nâng chuẩn kiểm tra lại toàn diện.' },
+          ],
+        },
+        {
+          coachHanzi: '回应得既坦诚又滴水不漏，完全展现出成熟管理者的担当！',
+          coachPinyin: 'Huíyìng de jì tǎnchéng yòu dīshuǐbùlòu, wánquán zhǎnxiàn chū chéngshú guǎnlǐzhě de dāndāng!',
+          coachVi: 'Phản hồi vừa chân thành vừa kín kẽ, thể hiện rõ bản lĩnh của người quản lý trưởng thành!',
+          hints: [
+            { hanzi: '感谢支持，唯有把危机妥善化解，才能化挑战为品牌升级的契机。', pinyin: 'Gǎnxiè zhīchí, wéiyǒu bǎ wēijī tuǒshàn huàjiě, cái néng huà tiǎozhàn wéi pǐnpái shēngjí de qìjī.', vi: 'Cảm ơn sự ủng hộ, chỉ khi xử lý thỏa đáng khủng hoảng mới biến thách thức thành cơ hội nâng tầm thương hiệu.' },
+          ],
+        },
+      ],
     },
   ],
   reflex: [
@@ -750,6 +797,34 @@ export const HSK6_PACK = buildPack({
         },
       ],
     },
+    {
+      id: 'hsk6-rf-2',
+      pack: 'work',
+      packLabel: '⚖️ HSK 6 · Phản biện',
+      coachAsk: '面对激烈的行业竞争，你会选择打价格战还是深耕品质？',
+      coachPinyin: 'Miànduì jīliè de hángyè jìngzhēng, nǐ huì xuǎnzé dǎ jiàgézhàn háishi shēngēng pǐnzhì?',
+      coachVi: 'Trước cạnh tranh gay gắt, Vi chọn chiến tranh giá hay đào sâu chất lượng?',
+      models: [
+        {
+          hanzi: '价格战固然见效快，然而归根结底只有精益求精打磨品质，才能筑起真正的品牌护城河。',
+          pinyin: 'Jiàgézhàn gùrán jiànxiào kuài, rán’ér guīgēnjiédǐ zhǐyǒu jīngyìqiújīng dǎmó pǐnzhì, cái néng zhùqǐ zhēnzhèng de pǐnpái hùchénghé.',
+        },
+      ],
+    },
+    {
+      id: 'hsk6-rf-3',
+      pack: 'exam',
+      packLabel: '🛡 HSK 6 · Xử lý',
+      coachAsk: '当关键决策时间紧迫、信息又不完整时，你怎么拍板？',
+      coachPinyin: 'Dāng guānjiàn juécè shíjiān jǐnpò, xìnxī yòu bù wánzhěng shí, nǐ zěnme pāibǎn?',
+      coachVi: 'Khi quyết định then chốt gấp gáp mà thông tin chưa đủ, Vi chốt thế nào?',
+      models: [
+        {
+          hanzi: '我会迅速抓取核心数据权衡利弊，先做可控范围内的小步验证，再动态调整策略。',
+          pinyin: 'Wǒ huì xùnsù zhuāqǔ héxīn shùjù quánhéng lìbì, xiān zuò kěkòng fànwéi nèi de xiǎobù yànzhèng, zài dòngtài tiáozhěng cèlüè.',
+        },
+      ],
+    },
   ],
   game: RAW_HSK6_DAYS.map((d, i) => ({
     stage: i + 1,
@@ -763,124 +838,12 @@ export const HSK6_PACK = buildPack({
   })),
 });
 
-export const HSK79_PACK = buildPack({
-  key: 'hsk79',
-  tag: 'HSK 7–9',
-  badge: 'HSK 7–9 · Tinh Thông (HSK 3.0)',
-  rawDays: RAW_HSK79_DAYS,
-  drills: [
-    {
-      id: 'hsk79-keynote',
-      symbol: 'Phong thái Diễn thuyết HSK 7–9',
-      name: 'Nhịp điệu đỉnh cao: 纵观全局 · 厚积薄发 · 游刃有余',
-      tagline: 'Chuẩn phát thanh viên & Nhà lãnh đạo song ngữ Trung–Việt',
-      tipVi: 'Ở đẳng cấp HSK 7–9, tốc độ không cần nhanh mà cần "có độ lắng": dừng nhẹ 0.4 giây sau 诚然 / 纵观 để lời nói có trọng lượng (掷地有声).',
-      phrases: RAW_HSK79_DAYS.map((d) => ({ hanzi: d.drillPhrase, pinyin: d.drillPinyin, vi: d.drillVi })),
-    },
-  ],
-  liveClasses: [
-    {
-      id: 'hsk79-cls-1',
-      number: 1,
-      badge: 'HSK 7–9 · TINH THÔNG',
-      duration: '12 phút',
-      title: 'Đàm phán cấp cao & Phát biểu hội nghị',
-      subtitle: 'Làm chủ 纵观 · 互利共赢 · 厚积薄发 · 游刃有余',
-      coachIntroZh: 'Vi太棒了！欢迎进入HSK 7–9大师级课堂，今天我们打磨真正母语级的高端表达。',
-      coachIntroPinyin: 'Vi tài bàng le! Huānyíng jìnrù HSK 7–9 dàshījí kètáng, jīntiān wǒmen dǎmó zhēnzhèng mǔyǔjí de gāoduān biǎodá.',
-      coachIntroVi: 'Vi xuất sắc quá! Chào mừng đến lớp Tinh thông HSK 7–9, hôm nay mình rèn phong thái diễn đạt đẳng cấp bản xứ nhé.',
-      warmupHintVi: 'Mẹo HSK 7–9: Kết hợp từ văn ngôn trang trọng (诚然 / 唯有 / 纵观) với thành ngữ 4 chữ đúng ngữ cảnh sẽ nâng tầm toàn bộ bài nói!',
-      lessons: [
-        {
-          formula: '纵观 [Bối cảnh lớn]，唯有 [Giải pháp cốt lõi]，才能实现 [Tầm nhìn]。',
-          pinyin: 'Zòngguān [...], wéiyǒu [...], cái néng shíxiàn [...].',
-          meaningVi: 'Nhìn bao quát..., chỉ có..., mới có thể hiện thực hóa...',
-          coachExplainVi: 'Câu mở đầu kinh điển trong phát biểu hội nghị thượng đỉnh và đàm phán chiến lược cấp cao.',
-          practiceTarget: '纵观亚太市场格局，唯有深化产业链协同，才能实现真正意义上的互利共赢。',
-          practicePinyin: 'Zòngguān Yàtài shìchǎng géjú, wéiyǒu shēnhuà chǎnyèliàn xiétóng, cái néng shíxiàn zhēnzhèng yìyì shàng de hùlìgòngyíng.',
-        },
-      ],
-      roleplay: {
-        roleDescription: 'Vi phát biểu khai mạc & trao đổi hợp tác khu vực cùng đối tác cấp cao (HSK 7–9)!',
-        turns: [
-          {
-            coachZh: 'Vi总，非常荣幸邀请您出席本次峰会。面对当前复杂的区域市场，您最核心的判断是什么？',
-            coachPinyin: 'Vi zǒng, fēicháng róngxìng yāoqǐng nín chūxí běncì fēnghuì. Miànduì dāngqián fùzá de qūyù shìchǎng, nín zuì héxīn de pànduàn shì shénme?',
-            coachVi: 'Rất vinh dự mời Vi tham dự hội nghị thượng đỉnh lần này. Trước thị trường khu vực phức tạp hiện nay, nhận định cốt lõi nhất của chị là gì?',
-            hintVi: 'Dùng 纵观... 唯有... 互利共赢 hoặc 诚然... 破局而出.',
-            fallbackUpgrade: {
-              hanzi: '诚然，市场充满变数，但纵观全局，唯有与时俱进、深化协同，才能实现互利共赢。',
-              pinyin: 'Chéngrán, shìchǎng chōngmǎn biànshù, dàn zòngguān quánjú, wéiyǒu yǔshíjùjìn, shēnhuà xiétóng, cái néng shíxiàn hùlìgòngyíng.',
-            },
-          },
-        ],
-      },
-    },
-  ],
-  listening: [
-    {
-      id: 'zh-hsk79-l1',
-      pack: 'exam',
-      packLabel: '👑 HSK 7–9 · Tinh thông',
-      speedLabel: 'Tốc độ bản xứ cao cấp',
-      audioText: '真正的蜕变从来不是一蹴而就的，而是厚积薄发后的水到渠成。',
-      audioPinyin: 'Zhēnzhèng de tuìbiàn cónglái bù shì yīcù’érjiù de, ér shì hòujībófā hòu de shuǐdàoqúchéng.',
-      viTranscript: 'Sự lột xác thực sự chưa bao giờ đến trong một sớm một chiều, mà là sự chín muồi tự nhiên sau tích lũy sâu dày.',
-      keywords: ['一蹴而就', '厚积薄发', '水到渠成'],
-      toneDecode: 'Phân biệt âm bật hơi "cù" (一蹴而就) và "qú" (水到渠成).',
-      intentQuestion: 'Câu nói nhấn mạnh điều gì về sự trưởng thành?',
-      intentOptions: ['Cần tích lũy bền bỉ rồi mới bứt phá chín muồi', 'Có thể thành công chỉ sau một đêm', 'Không cần rèn luyện nền tảng'],
-      modelReplies: ['非常赞同，持续沉淀才能做到游刃有余。'],
-    },
-  ],
-  scenarios: [
-    {
-      id: 'hsk79-sc-1',
-      featured: true,
-      icon: '👑',
-      level: 'HSK 7–9',
-      title: 'Hội nghị Thượng đỉnh & Đàm phán Chiến lược (HSK 7–9)',
-      desc: 'Giao tiếp đẳng cấp lãnh đạo với từ vựng HSK 3.0 cao cấp & thành ngữ đắt giá.',
-      isFreeTalk: false,
-      opener: {
-        hanzi: 'Vi你好，您提出的合作构想与我们的长期战略不谋而合，我们非常期待进一步落实。',
-        pinyin: 'Vi nǐ hǎo, nín tíchū de hézuò gòuxiǎng yǔ wǒmen de chángqī zhànlüè bùmóu’érhé, wǒmen fēicháng qīdài jìnyībù luòshí.',
-        vi: 'Chào Vi, ý tưởng hợp tác chị đưa ra trùng khớp hoàn toàn với chiến lược dài hạn của chúng tôi, rất mong sớm triển khai sâu hơn.',
-      },
-      hints: ['纵观全局，互利共赢是双方最稳固的基石。', '期待双方展开卓有成效的合作。'],
-      turns: [],
-    },
-  ],
-  reflex: [
-    {
-      id: 'hsk79-rf-1',
-      pack: 'work',
-      packLabel: '👑 HSK 7–9 · Chiến lược',
-      coachAsk: '在充满不确定性的时代，个人如何保持长期竞争力？',
-      coachPinyin: 'Zài chōngmǎn bù quèdìngxìng de shídài, gèrén rúhé bǎochí chángqī jìngzhēnglì?',
-      coachVi: 'Trong thời đại nhiều biến động, mỗi cá nhân làm sao giữ năng lực cạnh tranh dài hạn?',
-      models: [
-        {
-          hanzi: '唯有洞察本质、与时俱进地迭代认知，才能在复杂变化中游刃有余。',
-          pinyin: 'Wéiyǒu dòngchá běnzhì, yǔshíjùjìn de diédài rènzhī, cái néng zài fùzá biànhuà zhōng yóurènyǒuyú.',
-        },
-      ],
-    },
-  ],
-  game: RAW_HSK79_DAYS.map((d, i) => ({
-    stage: i + 1,
-    arena: 'HSK 7–9 · Tinh Thông',
-    title: d.title,
-    passThreshold: 84,
-    targetText: d.drillPhrase,
-    targetPinyin: d.drillPinyin,
-    vi: d.drillVi,
-    tipVi: `Đẳng cấp HSK 7–9: ${d.grammarPattern}. Giữ nhịp trầm lắng, tròn âm bật hơi và nhấn vào thành ngữ 4 chữ!`,
-  })),
-});
+export { HSK7_PACK, HSK8_PACK, HSK9_PACK };
 
 export const HSK_ADVANCED_PACKS = {
   hsk5: HSK5_PACK,
   hsk6: HSK6_PACK,
-  hsk79: HSK79_PACK,
+  hsk7: HSK7_PACK,
+  hsk8: HSK8_PACK,
+  hsk9: HSK9_PACK,
 };
