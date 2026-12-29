@@ -693,11 +693,14 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     host.classList.remove('hidden');
 
     let source = initialSource; // 'packs' | 'srs' | 'vault'
+    let selectedPackId = 'all';
+    let shuffled = false;
+    let shuffleOrder = [];
     let pauseSec = 3;
     let index = 0;
     let countdownText = 'Bấm ▶ để bắt đầu tắm nghe nối tiếp';
 
-    const getQueue = () => {
+    const getRawQueue = () => {
       if (source === 'vault') {
         const v = loadReflexVault(lang);
         if (v.length) return v;
@@ -706,7 +709,27 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
         const d = loadSrsDeck(lang);
         if (d.length) return d;
       }
+      if (selectedPackId !== 'all') {
+        const filtered = allPhrases.filter((p) => p.packId === selectedPackId);
+        if (filtered.length) return filtered;
+      }
       return allPhrases;
+    };
+
+    const rebuildShuffle = () => {
+      const base = getRawQueue();
+      const ids = base.map((_, i) => i);
+      for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+      shuffleOrder = ids;
+    };
+
+    const getQueue = () => {
+      const base = getRawQueue();
+      if (!shuffled || shuffleOrder.length !== base.length) return base;
+      return shuffleOrder.map((i) => base[i]).filter(Boolean);
     };
 
     const runStep = async () => {
@@ -747,11 +770,37 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
       if (stEl) stEl.textContent = countdownText;
     };
 
+    const shortTopicLabel = (p) => {
+      const t = String(p.title || '');
+      const clean = t.split(/[&·,]/)[0].trim();
+      return clean.length > 18 ? `${clean.slice(0, 17).trim()}…` : clean;
+    };
+
     const render = () => {
       const queue = getQueue();
-      const item = queue[index % queue.length] || allPhrases[0];
+      const safeIdx = queue.length ? ((index % queue.length) + queue.length) % queue.length : 0;
+      const item = queue[safeIdx] || allPhrases[0];
       const srsCount = loadSrsDeck(lang).length;
       const vaultCount = loadReflexVault(lang).length;
+      const topicStripHtml =
+        source === 'packs' && Array.isArray(packs) && packs.length > 1
+          ? `
+            <div class="pro-topic-strip" role="tablist" aria-label="Chọn chủ đề tắm nghe">
+              <button type="button" class="pro-topic-pill ${selectedPackId === 'all' ? 'active' : ''}" data-cm-pack="all">
+                🔥 Tất cả (${allPhrases.length})
+              </button>
+              ${packs
+                .map(
+                  (p) => `
+                  <button type="button" class="pro-topic-pill ${selectedPackId === p.id ? 'active' : ''}" data-cm-pack="${escHtml(p.id)}" title="${escHtml(p.title)}">
+                    ${p.icon || '📚'} ${escHtml(shortTopicLabel(p))} (${(p.phrases || []).length})
+                  </button>
+                `
+                )
+                .join('')}
+            </div>
+          `
+          : '';
 
       host.innerHTML = `
         <div class="elsa-journey-modal-host">
@@ -766,18 +815,25 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
               <button type="button" class="pro-seg-btn ${source === 'srs' ? 'active' : ''}" data-src="srs" ${srsCount ? '' : 'disabled'}>⭐ Sổ SRS (${srsCount})</button>
             </div>
 
+            ${topicStripHtml}
+
             ${renderSpeedBar()}
 
             <div class="pro-speed-bar">
               <span class="pro-speed-lbl">Nghỉ nhại theo:</span>
               ${[2, 3, 4].map((s) => `<button type="button" class="pro-speed-chip ${pauseSec === s ? 'active' : ''}" data-pause="${s}">${s} giây</button>`).join('')}
+              <button type="button" class="pro-speed-chip ${shuffled ? 'active' : ''}" id="pro-cm-shuffle" title="Trộn ngẫu nhiên thứ tự câu">🎲 ${shuffled ? 'Đang trộn' : 'Trộn'}</button>
             </div>
 
             <div class="pro-commute-stage">
-              <span class="pro-commute-counter">Câu ${(index % queue.length) + 1} / ${queue.length}</span>
+              <div class="pro-commute-meta">
+                <span class="pro-commute-counter">Câu ${safeIdx + 1} / ${queue.length}</span>
+                ${item.packTitle ? `<span class="pro-commute-topic">${item.packIcon || '📚'} ${escHtml(item.packBadge || item.packTitle)}</span>` : ''}
+              </div>
               <p class="pro-commute-main">${escHtml(item.text)}</p>
               <p class="pro-phrase-phonetic">${escHtml(item.ipa || item.pinyin || item.phonetic || '')}</p>
               <p class="pro-phrase-vi">${escHtml(item.vi)}</p>
+              ${item.vietTip ? `<p class="pro-commute-tip">💡 ${escHtml(item.vietTip)}</p>` : ''}
               <div class="pro-commute-status" id="pro-commute-status">${escHtml(countdownText)}</div>
             </div>
 
@@ -800,9 +856,35 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
           stopEverything();
           source = btn.dataset.src;
           index = 0;
+          if (shuffled) rebuildShuffle();
           countdownText = 'Bấm ▶ để bắt đầu tắm nghe nối tiếp';
           render();
         });
+      });
+
+      host.querySelectorAll('[data-cm-pack]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const wasRunning = commuteRunning;
+          stopEverything();
+          selectedPackId = btn.dataset.cmPack || 'all';
+          index = 0;
+          if (shuffled) rebuildShuffle();
+          countdownText = wasRunning ? '🔊 Chuyển chủ đề...' : 'Bấm ▶ để bắt đầu tắm nghe nối tiếp';
+          render();
+          if (wasRunning) {
+            commuteRunning = true;
+            render();
+            runStep();
+          }
+        });
+      });
+
+      host.querySelector('#pro-cm-shuffle')?.addEventListener('click', () => {
+        shuffled = !shuffled;
+        index = 0;
+        if (shuffled) rebuildShuffle();
+        else shuffleOrder = [];
+        render();
       });
 
       host.querySelectorAll('[data-pause]').forEach((btn) => {
@@ -839,6 +921,11 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
           runStep();
         }
       });
+
+      const activeTopic = host.querySelector('.pro-topic-pill.active');
+      if (activeTopic?.scrollIntoView) {
+        try { activeTopic.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch {}
+      }
     };
 
     render();
