@@ -19,6 +19,12 @@ import { HSK_ADVANCED_PACKS } from './data/hsk5-9-pack.js';
 import { HSK1_PACK, HSK2_PACK } from './data/hsk1-2-pack.js';
 import { getExpandedRoadmapDays, getExpandedAllVocab } from './data/vocab-expand/index.js';
 import {
+  getLessonYouTubeVideo,
+  getYouTubeWatchUrl,
+  getYouTubeEmbedUrl,
+  getYouTubeThumbUrl,
+} from './data/youtube-lessons-zh.js';
+import {
   ZH_DAILY_NATIVE_TOPICS,
   ZH_NATIVE_FILLERS,
   getTodayNativeTopic,
@@ -434,6 +440,7 @@ const ui = {
   modalVocabSearch: '',
   modalDrillIdx: 0,
   modalDrillScores: {},
+  modalVideoPlaying: false,
   modalListening: false,
   modalInterim: '',
   modalScore: null,
@@ -3062,7 +3069,10 @@ function renderRoadmapView() {
                         <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:auto; flex-wrap:wrap;">
                           <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600);">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
-                          <span style="font-size:11px; font-weight:700; color:var(--navy-700); background:rgba(30,41,59,0.08); padding:2px 7px; border-radius:999px;">${d.words.length} từ · ${(d.readingDrills || [d.drillPhrase]).length} câu</span>
+                          <span style="display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                            ${getLessonYouTubeVideo(ui.hskLevel, d.day) ? `<span style="font-size:10.5px; font-weight:700; color:#dc2626; background:rgba(220,38,38,0.1); padding:2px 6px; border-radius:999px;">🎬 YT</span>` : ''}
+                            <span style="font-size:11px; font-weight:700; color:var(--navy-700); background:rgba(30,41,59,0.08); padding:2px 7px; border-radius:999px;">${d.words.length} từ · ${(d.readingDrills || [d.drillPhrase]).length} câu</span>
+                          </span>
                         </div>
                       </div>
                     `
@@ -3452,6 +3462,7 @@ function openLessonModal(dayNum) {
   ui.modalVocabSearch = '';
   ui.modalDrillIdx = 0;
   ui.modalDrillScores = {};
+  ui.modalVideoPlaying = false;
   ui.modalScore = null;
   ui.modalRecordingUrl = null;
   ui.modalInterim = '';
@@ -3462,8 +3473,60 @@ function openLessonModal(dayNum) {
 function closeLessonModal() {
   zhSpeechEngine.stopSpeaking();
   zhSpeechEngine.stopListening();
+  ui.modalVideoPlaying = false;
   ui.modalDayNum = null;
   document.getElementById('lesson-modal')?.classList.add('hidden');
+}
+
+function renderLessonYouTubeCard(level, dayNum) {
+  const yt = getLessonYouTubeVideo(level, dayNum);
+  if (!yt) return '';
+
+  const watchUrl = getYouTubeWatchUrl(yt.id);
+  const thumbUrl = getYouTubeThumbUrl(yt.id);
+  const embedUrl = getYouTubeEmbedUrl(yt.id);
+
+  return `
+    <div id="modal-yt-card" class="card-subtle" style="width:100%; max-width:520px; text-align:left; padding:12px; display:flex; flex-direction:column; gap:10px; border:1px solid rgba(220,38,38,0.22); background:rgba(254,242,242,0.45);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span style="font-size:11.5px; font-weight:800; color:#b91c1c; letter-spacing:0.02em;">🎬 VIDEO BÀI GIẢNG YOUTUBE</span>
+        <span style="font-size:11px; color:var(--ink-secondary);">${esc(yt.channel)}</span>
+      </div>
+      <div style="font-size:13.5px; font-weight:700; color:var(--navy-900); line-height:1.35;">${esc(yt.title)}</div>
+      <div style="font-size:12.5px; color:var(--ink-secondary); line-height:1.4;">${esc(yt.noteVi)}</div>
+      ${
+        ui.modalVideoPlaying
+          ? `
+            <div style="position:relative; width:100%; padding-top:56.25%; border-radius:12px; overflow:hidden; background:#0f172a;">
+              <iframe
+                src="${esc(embedUrl)}"
+                title="${esc(yt.title)}"
+                style="position:absolute; inset:0; width:100%; height:100%; border:0;"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowfullscreen
+                loading="lazy"
+              ></iframe>
+            </div>
+          `
+          : `
+            <button type="button" id="modal-yt-play-btn" style="position:relative; width:100%; padding:0; border:0; border-radius:12px; overflow:hidden; cursor:pointer; background:#0f172a; aspect-ratio:16/9; display:block;" aria-label="Phát video bài giảng YouTube">
+              <img src="${esc(thumbUrl)}" alt="${esc(yt.title)}" loading="lazy" style="width:100%; height:100%; object-fit:cover; display:block; opacity:0.92;" />
+              <span style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg, rgba(15,23,42,0.1), rgba(15,23,42,0.38));">
+                <span style="width:54px; height:38px; border-radius:11px; background:#dc2626; color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; box-shadow:0 6px 20px rgba(0,0,0,0.35);">▶</span>
+              </span>
+            </button>
+          `
+      }
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        ${
+          ui.modalVideoPlaying
+            ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-yt-collapse-btn">Thu gọn video</button>`
+            : `<button type="button" class="btn btn-coral btn-sm" id="modal-yt-play-cta">▶ Xem video ngay</button>`
+        }
+        <a href="${esc(watchUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm" style="text-decoration:none;">↗ Mở trên YouTube</a>
+      </div>
+    </div>
+  `;
 }
 
 function renderSentenceStructureCard(dayObj) {
@@ -3661,6 +3724,7 @@ function renderLessonModal() {
               ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-vpage-next-btn">Xem tiếp ${(safePage + 1) * pageSize + 1}–${Math.min(filteredWords.length, (safePage + 2) * pageSize)} →</button>`
               : `<span style="font-size:12px; color:var(--ink-muted);">Đang xem ${pageWords.length} / ${allWords.length} từ</span>`
           }
+          ${getLessonYouTubeVideo(ui.hskLevel, dayObj.day) ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-jump-yt-btn">🎬 Video YouTube</button>` : ''}
           <button type="button" class="btn btn-coral" id="modal-next-btn">Sang Bước 2: Luyện đọc (${drills.length} câu) →</button>
         </div>
       </div>
@@ -3693,6 +3757,7 @@ function renderLessonModal() {
           <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(curDrill.hanzi)}">🔊 Nghe mẫu</button>
           <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(curDrill.hanzi)}">🐢 Nghe chậm</button>
           ${curDrill.isCore ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-jump-struct-btn">🧩 Cấu trúc câu</button>` : ''}
+          ${getLessonYouTubeVideo(ui.hskLevel, dayObj.day) ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-jump-yt-step2-btn">🎬 Video giảng</button>` : ''}
         </div>
 
         <button type="button" class="mic-btn-main ${ui.modalListening ? 'listening' : ''}" id="modal-mic-btn">
@@ -3701,6 +3766,8 @@ function renderLessonModal() {
         <p class="mic-hint">${ui.modalListening ? (ui.modalInterim ? `Đang nghe: "${esc(ui.modalInterim)}"` : 'Chị đọc câu trên vào Micro nhé!') : `Bấm Micro đọc câu ${curDrillIdx + 1}/${drills.length}`}</p>
 
         ${curDrill.isCore ? renderSentenceStructureCard(dayObj) : ''}
+
+        ${renderLessonYouTubeCard(ui.hskLevel, dayObj.day)}
 
         <div class="custom-practice-row" style="width:100%; max-width:460px;">
           <input type="text" id="modal-text-input" class="text-input zh-hanzi" placeholder="Hoặc gõ câu chữ Hán / Pinyin..." value="${esc(ui.modalInterim)}" />
@@ -3823,6 +3890,34 @@ function renderLessonModal() {
       card.open = true;
       card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  });
+
+  document.getElementById('modal-jump-yt-btn')?.addEventListener('click', () => {
+    ui.modalStep = 1;
+    ui.modalScore = (ui.modalDrillScores || {})[curDrillIdx] || null;
+    renderLessonModal();
+    setTimeout(() => {
+      document.getElementById('modal-yt-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  });
+
+  document.getElementById('modal-jump-yt-step2-btn')?.addEventListener('click', () => {
+    document.getElementById('modal-yt-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  const playYt = () => {
+    zhSpeechEngine.stopSpeaking();
+    ui.modalVideoPlaying = true;
+    renderLessonModal();
+    setTimeout(() => {
+      document.getElementById('modal-yt-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+  };
+  document.getElementById('modal-yt-play-btn')?.addEventListener('click', playYt);
+  document.getElementById('modal-yt-play-cta')?.addEventListener('click', playYt);
+  document.getElementById('modal-yt-collapse-btn')?.addEventListener('click', () => {
+    ui.modalVideoPlaying = false;
+    renderLessonModal();
   });
 
   document.getElementById('modal-mic-btn')?.addEventListener('click', () => {
