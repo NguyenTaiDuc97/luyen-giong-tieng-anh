@@ -17,6 +17,7 @@ import {
 } from './data/hsk3-pack.js';
 import { HSK_ADVANCED_PACKS } from './data/hsk5-9-pack.js';
 import { HSK1_PACK, HSK2_PACK } from './data/hsk1-2-pack.js';
+import { getExpandedRoadmapDays, getExpandedAllVocab } from './data/vocab-expand/index.js';
 import {
   ZH_DAILY_NATIVE_TOPICS,
   ZH_NATIVE_FILLERS,
@@ -429,6 +430,10 @@ const ui = {
   // Modal bài học ngày
   modalDayNum: null,
   modalStep: 0,
+  modalVocabPage: 0,
+  modalVocabSearch: '',
+  modalDrillIdx: 0,
+  modalDrillScores: {},
   modalListening: false,
   modalInterim: '',
   modalScore: null,
@@ -457,13 +462,17 @@ function getHskTag(level = ui.hskLevel) {
 }
 function getActiveRoadmapDays() {
   const adv = getAdvancedPack();
-  if (adv) return adv.roadmapDays;
-  return isHsk3() ? HSK3_ROADMAP_DAYS : ZH_ROADMAP_DAYS;
+  if (adv) return getExpandedRoadmapDays(ui.hskLevel, adv.roadmapDays, adv.allVocab);
+  return isHsk3()
+    ? getExpandedRoadmapDays('hsk3', HSK3_ROADMAP_DAYS, HSK3_ALL_VOCAB)
+    : getExpandedRoadmapDays('hsk4', ZH_ROADMAP_DAYS, ZH_ALL_VOCAB);
 }
 function getActiveAllVocab() {
   const adv = getAdvancedPack();
-  if (adv) return adv.allVocab;
-  return isHsk3() ? HSK3_ALL_VOCAB : ZH_ALL_VOCAB;
+  if (adv) return getExpandedAllVocab(ui.hskLevel, adv.roadmapDays, adv.allVocab);
+  return isHsk3()
+    ? getExpandedAllVocab('hsk3', HSK3_ROADMAP_DAYS, HSK3_ALL_VOCAB)
+    : getExpandedAllVocab('hsk4', ZH_ROADMAP_DAYS, ZH_ALL_VOCAB);
 }
 function getActivePhonemeDrills() {
   const daily = getTodaySpeakingDrill('zh');
@@ -503,39 +512,39 @@ function getDayDoneKey(dayNum) {
 
 const HSK_LEVEL_META = {
   hsk1: {
-    title: '🌱 Đang học: HSK 1 Nền Tảng cho Vi (10 bài · 40 từ · Tập viết bút thuận)',
-    sub: 'Trọng tâm HSK 1: 4 thanh điệu chuẩn, chào hỏi, gia đình, thời gian, mua sắm & hỏi đường.',
+    title: '🌱 Đang học: HSK 1 Nền Tảng cho Vi (10 bài · 300 từ · 30 từ/bài · 5 câu đọc/bài)',
+    sub: 'Trọng tâm HSK 1: 4 thanh điệu chuẩn, chào hỏi, gia đình, thời gian, mua sắm, hỏi đường & tập viết bút thuận.',
   },
   hsk2: {
-    title: '🌿 Đang học: HSK 2 Sơ Trung Cấp cho Vi (10 bài · 40 từ · Giao tiếp mượt)',
+    title: '🌿 Đang học: HSK 2 Sơ Trung Cấp cho Vi (10 bài · 300 từ · 30 từ/bài · 5 câu đọc/bài)',
     sub: 'Trọng tâm HSK 2: 因为...所以..., 正在...呢, 比, V+过, V+得 & 虽然...但是...',
   },
   hsk3: {
-    title: '📘 Đang học: HSK 3 Tiêu chuẩn cho Vi (20 bài · 100 từ · 5 lớp 1–1)',
+    title: '📘 Đang học: HSK 3 Tiêu chuẩn cho Vi (20 bài · 600 từ · 30 từ/bài · 5 lớp 1–1)',
     sub: 'Trọng tâm HSK 3: Bổ ngữ kết quả/xu hướng, So sánh 比, Câu chữ 把 & Bị động 被.',
   },
   hsk4: {
-    title: '🎓 Đang học: HSK 4 Trung cấp cho Vi (28 ngày · 140 từ · 5 lớp 1–1)',
+    title: '🎓 Đang học: HSK 4 Trung cấp cho Vi (28 ngày · 840 từ · 30 từ/bài · 5 lớp 1–1)',
     sub: 'Trọng tâm HSK 4: Cặp liên từ phức hợp, Câu ghép dài & HSKK Trung cấp.',
   },
   hsk5: {
-    title: '🎯 Đang học: HSK 5 Trung Cao Cấp cho Vi (10 bài · 40 từ & Thành ngữ)',
+    title: '🎯 Đang học: HSK 5 Trung Cao Cấp cho Vi (10 bài · 300 từ · 30 từ/bài & Thành ngữ)',
     sub: 'Trọng tâm HSK 5: 与其...不如..., 随着..., 换位思考, 性价比, 一举两得, 受益匪浅.',
   },
   hsk6: {
-    title: '⚖️ Đang học: HSK 6 Cao Cấp cho Vi (10 bài · 40 từ & Thành ngữ 4 chữ)',
+    title: '⚖️ Đang học: HSK 6 Cao Cấp cho Vi (10 bài · 300 từ · 30 từ/bài & Thành ngữ 4 chữ)',
     sub: 'Trọng tâm HSK 6: 固然...然而..., 权衡利弊, 独当一面, 求同存异, 融会贯通, 炉火纯青.',
   },
   hsk7: {
-    title: '🏛 Đang học: HSK 7 Chuyên Sâu (HSK 3.0) cho Vi (10 bài · 40 từ · 2 lớp 1–1 · 3 nhập vai)',
+    title: '🏛 Đang học: HSK 7 Chuyên Sâu (HSK 3.0) cho Vi (10 bài · 300 từ · 2 lớp 1–1 · 3 nhập vai)',
     sub: 'Trọng tâm HSK 7: 纵观, 赋能, 迭代, 溯源, 权责分明, 条分缕析, 游刃有余.',
   },
   hsk8: {
-    title: '🎙 Đang học: HSK 8 Học Thuật & Điều Hành cho Vi (10 bài · 40 từ · 2 lớp 1–1 · 3 nhập vai)',
+    title: '🎙 Đang học: HSK 8 Học Thuật & Điều Hành cho Vi (10 bài · 300 từ · 2 lớp 1–1 · 3 nhập vai)',
     sub: 'Trọng tâm HSK 8: 高屋建瓴, 运筹帷幄, 审时度势, 实证, 公信力, 化危为机, 举重若轻.',
   },
   hsk9: {
-    title: '👑 Đang học: HSK 9 Đỉnh Cao Tinh Thông cho Vi (10 bài · 40 từ · 2 lớp 1–1 · 3 nhập vai)',
+    title: '👑 Đang học: HSK 9 Đỉnh Cao Tinh Thông cho Vi (10 bài · 300 từ · 2 lớp 1–1 · 3 nhập vai)',
     sub: 'Trọng tâm HSK 9: 抑或, 岂非, 弦外之音, 绵里藏针, 留白, 信达雅, 登峰造极.',
   },
 };
@@ -3051,7 +3060,10 @@ function renderRoadmapView() {
                         <span class="chip chip-coral zh-hanzi" style="font-size:11px; align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis;">${esc(d.grammarPattern || getHskTag())}</span>
                         <strong style="font-size:14px; color:var(--navy-900); margin-top:2px;">${esc(d.title)}</strong>
                         <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(d.focus)}</span>
-                        <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600); margin-top:auto;">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:auto; flex-wrap:wrap;">
+                          <span class="zh-hanzi" style="font-size:13px; color:var(--coral-600);">${esc(d.words.map((x) => x.hanzi).slice(0, 3).join(' · '))}</span>
+                          <span style="font-size:11px; font-weight:700; color:var(--navy-700); background:rgba(30,41,59,0.08); padding:2px 7px; border-radius:999px;">${d.words.length} từ · ${(d.readingDrills || [d.drillPhrase]).length} câu</span>
+                        </div>
                       </div>
                     `
                   )
@@ -3202,21 +3214,38 @@ function getFilteredVocab() {
 function renderVocabView() {
   const allVocab = getActiveAllVocab();
   const list = getFilteredVocab();
-  const word = list[ui.vocabCardIdx % list.length] || allVocab[0];
+  const safeList = list.length ? list : allVocab;
+  const safeIdx = safeList.length ? ((ui.vocabCardIdx % safeList.length) + safeList.length) % safeList.length : 0;
+  const word = safeList[safeIdx] || allVocab[0];
   const dueCount = zhStorage.getDueVocabIds(allVocab).length;
   const allIds = new Set(allVocab.map((w) => w.id));
   const masteredCount = Object.entries(zhStorage.getState().vocabSRS || {}).filter(
     ([id, v]) => allIds.has(id) && v.mastered
   ).length;
-  const prefix = isHsk3() ? 'hsk3' : 'hsk4';
   const tag = getHskTag();
+
+  const catCounts = new Map();
+  for (const w of allVocab) {
+    if (w.category) catCounts.set(w.category, (catCounts.get(w.category) || 0) + 1);
+  }
+  const catLabel = (cat) => {
+    if (cat.endsWith('-life')) return `🎯 ${tag} Đời sống`;
+    if (cat.endsWith('-work')) return `💼 ${tag} Công việc`;
+    if (cat.endsWith('-grammar')) return `🔗 ${tag} Ngữ pháp`;
+    if (cat.endsWith('-exam')) return `📝 ${tag} Ôn thi`;
+    if (cat.endsWith('-tech')) return `🤖 ${tag} AI & Số`;
+    if (cat.endsWith('-law')) return `⚖️ ${tag} Pháp lý`;
+    if (cat.endsWith('-culture')) return `🍵 ${tag} Văn hóa`;
+    if (cat.endsWith('-biz')) return `📊 ${tag} Kinh tế`;
+    return `📚 ${cat}`;
+  };
 
   return `
     ${renderHskSwitcherBar()}
 
     <div class="page-header">
       <div>
-        <span class="eyebrow">Thẻ nhớ thông minh SRS · ${allVocab.length} từ cốt lõi ${tag} (Tiếng Trung Giản Thể)</span>
+        <span class="eyebrow">Thẻ nhớ thông minh SRS · ${allVocab.length} từ cốt lõi ${tag} (30 từ / bài · Tiếng Trung Giản Thể)</span>
         <h1>Học từ vựng ${tag} kèm Pinyin &amp; Phát âm chuẩn</h1>
         <p class="page-sub">Bấm lật thẻ xem nghĩa và ví dụ thực tế, bấm Micro đọc thử rồi chọn mức độ ghi nhớ để hệ thống nhắc ôn đúng lúc.</p>
       </div>
@@ -3228,16 +3257,18 @@ function renderVocabView() {
 
     <div class="drill-tabs">
       <button type="button" class="drill-pill ${ui.vocabFilter === 'due' ? 'active' : ''}" data-vocab-filter="due">🔥 Cần ôn hôm nay (${dueCount})</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-life` ? 'active' : ''}" data-vocab-filter="${prefix}-life">🎯 ${tag} Đời sống &amp; Du lịch</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-work` ? 'active' : ''}" data-vocab-filter="${prefix}-work">💼 ${tag} ${isHsk3() ? 'Học tập &amp; Công sở' : 'Công việc &amp; Đối tác'}</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-grammar` ? 'active' : ''}" data-vocab-filter="${prefix}-grammar">🔗 ${tag} ${isHsk3() ? 'Bổ ngữ &amp; 把/比' : 'Liên từ &amp; Ngữ pháp'}</button>
-      <button type="button" class="drill-pill ${ui.vocabFilter === `${prefix}-exam` ? 'active' : ''}" data-vocab-filter="${prefix}-exam">📝 ${tag} ${isHsk3() ? 'Bị động 被 &amp; Ôn thi' : 'Ôn thi &amp; Xã hội'}</button>
+      ${[...catCounts.entries()]
+        .map(
+          ([cat, cnt]) =>
+            `<button type="button" class="drill-pill ${ui.vocabFilter === cat ? 'active' : ''}" data-vocab-filter="${esc(cat)}">${catLabel(cat)} (${cnt})</button>`
+        )
+        .join('')}
       <button type="button" class="drill-pill ${ui.vocabFilter === 'all' ? 'active' : ''}" data-vocab-filter="all">Tất cả (${allVocab.length})</button>
     </div>
 
     <div class="flashcard-stage">
       <section class="card flashcard-front" style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:14px; padding:30px 24px;">
-        <span class="chip chip-navy">Thẻ ${(ui.vocabCardIdx % list.length) + 1} / ${list.length} · ${isHsk3() ? `Bài ${word.day}` : `Ngày ${word.day}`}</span>
+        <span class="chip chip-navy">Thẻ ${safeList.length ? safeIdx + 1 : 0} / ${safeList.length} · ${isHsk3() ? `Bài ${word.day}` : `Ngày ${word.day}`}</span>
         <div class="flashcard-word">${esc(word.hanzi)}</div>
         <div class="zh-pinyin" style="font-size:18px;">${esc(word.pinyin)}</div>
 
@@ -3417,6 +3448,10 @@ function renderRemindersView() {
 function openLessonModal(dayNum) {
   ui.modalDayNum = dayNum;
   ui.modalStep = 0;
+  ui.modalVocabPage = 0;
+  ui.modalVocabSearch = '';
+  ui.modalDrillIdx = 0;
+  ui.modalDrillScores = {};
   ui.modalScore = null;
   ui.modalRecordingUrl = null;
   ui.modalInterim = '';
@@ -3521,61 +3556,151 @@ function renderLessonModal() {
   const stepper = document.getElementById('lesson-stepper');
   const body = document.getElementById('lesson-modal-body');
 
+  const allWords = dayObj.words || [];
+  const drills =
+    Array.isArray(dayObj.readingDrills) && dayObj.readingDrills.length
+      ? dayObj.readingDrills
+      : [
+          {
+            hanzi: dayObj.drillPhrase,
+            pinyin: dayObj.drillPinyin,
+            vi: dayObj.drillVi,
+            tag: 'Trọng tâm ★',
+            isCore: true,
+          },
+        ];
+  const curDrillIdx = Math.max(0, Math.min(ui.modalDrillIdx || 0, drills.length - 1));
+  const curDrill = drills[curDrillIdx];
+  const scoredCount = Object.keys(ui.modalDrillScores || {}).length;
+  const activeScore = (ui.modalDrillScores || {})[curDrillIdx] || ui.modalScore;
+
   if (eyebrow) eyebrow.textContent = `${getHskTag()} · ${isHsk3() ? `Bài ${dayObj.day}` : `Ngày ${dayObj.day}`} · Tuần ${dayObj.week}`;
   if (title) title.textContent = dayObj.title;
 
-  const steps = ['1. 5 Từ vựng hôm nay', '2. Luyện đọc câu chuẩn', '3. Hoàn thành ngày'];
+  const steps = [
+    `1. ${allWords.length} Từ vựng`,
+    `2. Luyện đọc (${drills.length} câu)`,
+    '3. Hoàn thành',
+  ];
   if (stepper) {
     stepper.innerHTML = steps
-      .map((s, idx) => `<div class="step-pill ${idx === ui.modalStep ? 'active' : idx < ui.modalStep ? 'done' : ''}">${s}</div>`)
+      .map((s, idx) => `<div class="step-pill ${idx === ui.modalStep ? 'active' : idx < ui.modalStep ? 'done' : ''}" data-modal-jump-step="${idx}" style="cursor:pointer;">${s}</div>`)
       .join('');
   }
 
   if (!body) return;
   if (ui.modalStep === 0) {
+    const q = String(ui.modalVocabSearch || '').trim().toLowerCase();
+    const filteredWords = q
+      ? allWords.filter(
+          (w) =>
+            String(w.hanzi || '').includes(q) ||
+            String(w.pinyin || '').toLowerCase().includes(q) ||
+            String(w.vi || '').toLowerCase().includes(q)
+        )
+      : allWords;
+    const pageSize = 10;
+    const totalPages = Math.max(1, Math.ceil(filteredWords.length / pageSize));
+    const showAll = ui.modalVocabPage === -1 || Boolean(q);
+    const safePage = showAll ? 0 : Math.max(0, Math.min(ui.modalVocabPage || 0, totalPages - 1));
+    const pageWords = showAll ? filteredWords : filteredWords.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
     body.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:10px;">
-        ${dayObj.words
-          .map(
-            (w) => `
-          <div class="card-subtle" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
-            <div>
-              <div style="display:flex; gap:10px; align-items:baseline; flex-wrap:wrap;">
-                <strong class="zh-hanzi" style="font-size:20px; color:var(--navy-900);">${esc(w.hanzi)}</strong>
-                <span class="zh-pinyin">${esc(w.pinyin)}</span>
-                <span style="font-size:14px; font-weight:600; color:var(--ink-primary);">— ${esc(w.vi)}</span>
-              </div>
-              <div class="zh-hanzi" style="font-size:13.5px; color:var(--ink-secondary); margin-top:3px;">${esc(w.exampleHanzi)} (${esc(w.exampleVi)})</div>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" data-speak-word="${esc(w.hanzi)}">🔊 Nghe</button>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <input
+            type="text"
+            id="modal-vocab-search"
+            class="text-input"
+            placeholder="🔍 Tìm nhanh trong ${allWords.length} từ (Hán tự, Pinyin hoặc nghĩa Việt)..."
+            value="${esc(ui.modalVocabSearch || '')}"
+            style="font-size:13px; padding:8px 12px;"
+          />
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            ${Array.from({ length: totalPages }, (_, p) => {
+              const start = p * pageSize + 1;
+              const end = Math.min(filteredWords.length, (p + 1) * pageSize);
+              return `<button type="button" class="btn ${!showAll && safePage === p ? 'btn-coral' : 'btn-secondary'} btn-sm" data-modal-vpage="${p}" style="padding:4px 9px; font-size:12px;">${start}–${end}</button>`;
+            }).join('')}
+            <button type="button" class="btn ${showAll ? 'btn-coral' : 'btn-secondary'} btn-sm" data-modal-vpage="-1" style="padding:4px 9px; font-size:12px;">Tất cả (${filteredWords.length})</button>
           </div>
-        `
-          )
+        </div>
+
+        ${pageWords
+          .map((w, idx) => {
+            const absNum = allWords.indexOf(w) + 1 || idx + 1;
+            return `
+          <div class="card-subtle" style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:10px 12px;">
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; gap:8px; align-items:baseline; flex-wrap:wrap;">
+                <span style="font-size:11px; font-weight:700; color:var(--ink-muted); min-width:20px;">#${absNum}</span>
+                <strong class="zh-hanzi" style="font-size:19px; color:var(--navy-900);">${esc(w.hanzi)}</strong>
+                <span class="zh-pinyin" style="font-size:13px;">${esc(w.pinyin)}</span>
+                <span style="font-size:13.5px; font-weight:600; color:var(--ink-primary);">— ${esc(w.vi)}</span>
+              </div>
+              <div class="zh-hanzi" style="font-size:13px; color:var(--ink-secondary); margin-top:4px; line-height:1.45;">
+                ${esc(w.exampleHanzi)}
+                ${w.examplePinyin ? `<div class="zh-pinyin" style="font-size:12px; color:var(--ink-muted); margin-top:1px;">${esc(w.examplePinyin)}</div>` : ''}
+                <div style="font-size:12.5px; color:var(--ink-secondary); margin-top:1px;">${esc(w.exampleVi)}</div>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:5px; flex-shrink:0;">
+              <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:12px;" data-speak-word="${esc(w.hanzi)}">🔊</button>
+              <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:12px;" data-zh-write-hanzi="${esc(w.hanzi)}" data-zh-write-pinyin="${esc(w.pinyin)}" data-zh-write-vi="${esc(w.vi)}" title="Tập viết nét">✍</button>
+            </div>
+          </div>
+        `;
+          })
           .join('')}
-        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
-          <button type="button" class="btn btn-coral" id="modal-next-btn">Sang Bước 2: Luyện đọc câu →</button>
+
+        ${!pageWords.length ? `<p style="text-align:center; color:var(--ink-secondary); font-size:13.5px; padding:12px;">Không tìm thấy từ khớp với "${esc(ui.modalVocabSearch)}".</p>` : ''}
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px;">
+          ${
+            !showAll && safePage < totalPages - 1
+              ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-vpage-next-btn">Xem tiếp ${(safePage + 1) * pageSize + 1}–${Math.min(filteredWords.length, (safePage + 2) * pageSize)} →</button>`
+              : `<span style="font-size:12px; color:var(--ink-muted);">Đang xem ${pageWords.length} / ${allWords.length} từ</span>`
+          }
+          <button type="button" class="btn btn-coral" id="modal-next-btn">Sang Bước 2: Luyện đọc (${drills.length} câu) →</button>
         </div>
       </div>
     `;
   } else if (ui.modalStep === 1) {
     body.innerHTML = `
-      <div style="display:flex; flex-direction:column; gap:14px; align-items:center; text-align:center;">
-        <span class="chip chip-coral">${esc(dayObj.focus)}</span>
-        <div class="hanzi-chip-lg" style="font-size:24px;">"${esc(dayObj.drillPhrase)}"</div>
-        <div class="zh-pinyin" style="font-size:15px;">${esc(dayObj.drillPinyin)}</div>
-        <p style="font-size:14px; color:var(--ink-secondary);">${esc(dayObj.drillVi)}</p>
+      <div style="display:flex; flex-direction:column; gap:12px; align-items:center; text-align:center;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; width:100%;">
+          ${drills
+            .map((d, idx) => {
+              const sc = (ui.modalDrillScores || {})[idx];
+              const isActive = idx === curDrillIdx;
+              const badge = sc ? ` ✓${sc.overall}%` : '';
+              return `<button type="button" class="btn ${isActive ? 'btn-coral' : sc ? 'btn-primary' : 'btn-secondary'} btn-sm" data-modal-drill-idx="${idx}" style="padding:4px 9px; font-size:12px;">Câu ${idx + 1}${d.isCore ? ' ★' : ''}${badge}</button>`;
+            })
+            .join('')}
+        </div>
+
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:center;">
+          <span class="chip chip-coral">${esc(curDrill.tag || (curDrill.isCore ? 'Trọng tâm ★' : 'Mở rộng'))}</span>
+          <span class="chip chip-navy">Đã chấm: ${scoredCount} / ${drills.length} câu</span>
+        </div>
+
+        <div class="hanzi-chip-lg" style="font-size:21px; line-height:1.5; max-width:100%;">"${esc(curDrill.hanzi)}"</div>
+        <div class="zh-pinyin" style="font-size:14px;">${esc(curDrill.pinyin)}</div>
+        <p style="font-size:13.5px; color:var(--ink-secondary); margin:0;">${esc(curDrill.vi)}</p>
+        <div style="font-size:12px; color:var(--ink-muted);">Trọng tâm bài: ${esc(dayObj.focus)}</div>
+
         <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(dayObj.drillPhrase)}">🔊 Nghe mẫu</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(dayObj.drillPhrase)}">🐢 Nghe chậm</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="modal-jump-struct-btn">🧩 Cấu trúc câu</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-normal="${esc(curDrill.hanzi)}">🔊 Nghe mẫu</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(curDrill.hanzi)}">🐢 Nghe chậm</button>
+          ${curDrill.isCore ? `<button type="button" class="btn btn-secondary btn-sm" id="modal-jump-struct-btn">🧩 Cấu trúc câu</button>` : ''}
         </div>
 
         <button type="button" class="mic-btn-main ${ui.modalListening ? 'listening' : ''}" id="modal-mic-btn">
           ${ui.modalListening ? STOP_SVG : MIC_SVG}
         </button>
-        <p class="mic-hint">${ui.modalListening ? (ui.modalInterim ? `Đang nghe: "${esc(ui.modalInterim)}"` : 'Chị đọc câu trên vào Micro nhé!') : 'Bấm Micro đọc lại câu trọng tâm của ngày hôm nay'}</p>
+        <p class="mic-hint">${ui.modalListening ? (ui.modalInterim ? `Đang nghe: "${esc(ui.modalInterim)}"` : 'Chị đọc câu trên vào Micro nhé!') : `Bấm Micro đọc câu ${curDrillIdx + 1}/${drills.length}`}</p>
 
-        ${renderSentenceStructureCard(dayObj)}
+        ${curDrill.isCore ? renderSentenceStructureCard(dayObj) : ''}
 
         <div class="custom-practice-row" style="width:100%; max-width:460px;">
           <input type="text" id="modal-text-input" class="text-input zh-hanzi" placeholder="Hoặc gõ câu chữ Hán / Pinyin..." value="${esc(ui.modalInterim)}" />
@@ -3583,37 +3708,113 @@ function renderLessonModal() {
         </div>
 
         ${
-          ui.modalScore
+          activeScore
             ? `
               <div style="width:100%; display:flex; flex-direction:column; gap:10px; align-items:center;">
-                <div class="score-ring ${ui.modalScore.overall >= 80 ? 'good' : 'fair'}">${ui.modalScore.overall}%</div>
-                ${renderWordScoreStrip(ui.modalScore.wordResults)}
-                <button type="button" class="btn btn-coral" id="modal-finish-btn">✓ Hoàn thành Ngày ${dayObj.day} (+60 XP) →</button>
+                <div class="score-ring ${activeScore.overall >= 80 ? 'good' : 'fair'}">${activeScore.overall}%</div>
+                ${renderWordScoreStrip(activeScore.wordResults)}
               </div>
             `
-            : `<button type="button" class="btn btn-secondary btn-sm" id="modal-finish-btn">Đánh dấu hoàn thành Ngày ${dayObj.day} →</button>`
+            : ''
         }
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; width:100%; margin-top:4px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="modal-back-vocab-btn">← Xem lại ${allWords.length} từ</button>
+          ${
+            curDrillIdx < drills.length - 1
+              ? `<button type="button" class="btn btn-primary btn-sm" id="modal-next-drill-btn">Câu tiếp theo (${curDrillIdx + 2}/${drills.length}) →</button>`
+              : ''
+          }
+          <button type="button" class="btn btn-coral btn-sm" id="modal-finish-btn">✓ Hoàn thành Bài ${dayObj.day} (+80 XP) →</button>
+        </div>
       </div>
     `;
   } else {
+    const scoresArr = Object.values(ui.modalDrillScores || {}).map((s) => s.overall);
+    const avgScore = scoresArr.length ? Math.round(scoresArr.reduce((a, b) => a + b, 0) / scoresArr.length) : 86;
     body.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:14px; align-items:center; text-align:center; padding:18px 0;">
         <div style="font-size:46px;">🎉</div>
         <h3 style="font-size:21px; color:var(--navy-900);">Chúc mừng chị hoàn thành Ngày ${dayObj.day}!</h3>
-        <p style="font-size:14.5px; color:var(--ink-secondary);">+60 XP đã được cộng vào tiến độ Tiếng Trung của chị. Ngày mai mình tiếp tục giữ chuỗi nhé!</p>
+        <p style="font-size:14px; color:var(--ink-secondary);">Đã mở trọn <strong>${allWords.length} từ vựng</strong> · Luyện đạt <strong>${scoredCount}/${drills.length} câu đọc</strong>${scoresArr.length ? ` (TB ${avgScore}%)` : ''}. +80 XP đã cộng vào tiến độ!</p>
         <button type="button" class="btn btn-coral" id="modal-done-close-btn">Quay lại lộ trình →</button>
       </div>
     `;
   }
 
+  stepper?.querySelectorAll('[data-modal-jump-step]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const targetStep = Number(el.dataset.modalJumpStep);
+      if (Number.isFinite(targetStep)) {
+        ui.modalStep = targetStep;
+        renderLessonModal();
+      }
+    });
+  });
+
+  body.querySelectorAll('[data-modal-vpage]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.modalVocabPage = Number(btn.dataset.modalVpage);
+      ui.modalVocabSearch = '';
+      renderLessonModal();
+    });
+  });
+
+  document.getElementById('modal-vpage-next-btn')?.addEventListener('click', () => {
+    ui.modalVocabPage = (ui.modalVocabPage || 0) + 1;
+    renderLessonModal();
+    const modalBody = document.getElementById('lesson-modal-body');
+    if (modalBody) modalBody.scrollTop = 0;
+  });
+
+  const searchInput = document.getElementById('modal-vocab-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', (ev) => {
+      ui.modalVocabSearch = ev.target.value;
+      const pos = ev.target.selectionStart || ui.modalVocabSearch.length;
+      renderLessonModal();
+      const restored = document.getElementById('modal-vocab-search');
+      if (restored) {
+        restored.focus();
+        try { restored.setSelectionRange(pos, pos); } catch {}
+      }
+    });
+  }
+
   document.getElementById('modal-next-btn')?.addEventListener('click', () => {
     ui.modalStep = 1;
+    ui.modalScore = (ui.modalDrillScores || {})[curDrillIdx] || null;
     renderLessonModal();
     const modalBody = document.getElementById('lesson-modal-body');
     if (modalBody) modalBody.scrollTop = 0;
     const modalDialog = modalBody?.closest('.modal-card, .modal-sheet, .modal-dialog');
     if (modalDialog) modalDialog.scrollTop = 0;
-    setTimeout(() => zhSpeechEngine.speak(dayObj.drillPhrase), 200);
+    setTimeout(() => zhSpeechEngine.speak(curDrill.hanzi), 200);
+  });
+
+  document.getElementById('modal-back-vocab-btn')?.addEventListener('click', () => {
+    ui.modalStep = 0;
+    renderLessonModal();
+  });
+
+  body.querySelectorAll('[data-modal-drill-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.modalDrillIdx = Number(btn.dataset.modalDrillIdx);
+      ui.modalInterim = '';
+      ui.modalScore = (ui.modalDrillScores || {})[ui.modalDrillIdx] || null;
+      renderLessonModal();
+      const picked = drills[ui.modalDrillIdx];
+      if (picked) setTimeout(() => zhSpeechEngine.speak(picked.hanzi), 180);
+    });
+  });
+
+  document.getElementById('modal-next-drill-btn')?.addEventListener('click', () => {
+    const nextIdx = Math.min(drills.length - 1, curDrillIdx + 1);
+    ui.modalDrillIdx = nextIdx;
+    ui.modalInterim = '';
+    ui.modalScore = (ui.modalDrillScores || {})[nextIdx] || null;
+    renderLessonModal();
+    setTimeout(() => zhSpeechEngine.speak(drills[nextIdx].hanzi), 180);
   });
 
   document.getElementById('modal-jump-struct-btn')?.addEventListener('click', () => {
@@ -3639,9 +3840,11 @@ function renderLessonModal() {
       },
       onResult: (r) => {
         ui.modalListening = false;
-        ui.modalScore = scoreMandarinSpeech(dayObj.drillPhrase, r.alternatives, dayObj.drillPinyin);
+        const sc = scoreMandarinSpeech(curDrill.hanzi, r.alternatives, curDrill.pinyin);
+        ui.modalScore = sc;
+        ui.modalDrillScores = { ...(ui.modalDrillScores || {}), [curDrillIdx]: sc };
         ui.modalRecordingUrl = r.recordingUrl;
-        if (ui.modalScore.overall >= 80) playPassFanfare();
+        if (sc.overall >= 80) playPassFanfare();
         renderLessonModal();
       },
       onError: (msg) => {
@@ -3661,13 +3864,17 @@ function renderLessonModal() {
   document.getElementById('modal-text-submit')?.addEventListener('click', () => {
     const val = document.getElementById('modal-text-input')?.value?.trim();
     if (!val) return;
-    ui.modalScore = scoreMandarinSpeech(dayObj.drillPhrase, [{ transcript: val, confidence: 0.92 }], dayObj.drillPinyin);
-    if (ui.modalScore.overall >= 80) playPassFanfare();
+    const sc = scoreMandarinSpeech(curDrill.hanzi, [{ transcript: val, confidence: 0.92 }], curDrill.pinyin);
+    ui.modalScore = sc;
+    ui.modalDrillScores = { ...(ui.modalDrillScores || {}), [curDrillIdx]: sc };
+    if (sc.overall >= 80) playPassFanfare();
     renderLessonModal();
   });
 
   document.getElementById('modal-finish-btn')?.addEventListener('click', () => {
-    zhStorage.markDayComplete(getDayDoneKey(dayObj.day), ui.modalScore?.overall || 86);
+    const scoresArr = Object.values(ui.modalDrillScores || {}).map((s) => s.overall);
+    const avgScore = scoresArr.length ? Math.round(scoresArr.reduce((a, b) => a + b, 0) / scoresArr.length) : 86;
+    zhStorage.markDayComplete(getDayDoneKey(dayObj.day), avgScore);
     playPassFanfare();
     ui.modalStep = 2;
     renderLessonModal();
