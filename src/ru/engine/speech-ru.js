@@ -199,6 +199,25 @@ class RussianSpeechEngine {
     return `./assets/audio/ru/${gender}/${hash}.mp3`;
   }
 
+  async preloadAudio(texts = [], voiceGender = null) {
+    if (typeof fetch !== 'function' || !Array.isArray(texts) || !texts.length) return;
+    if (!this._preloadedUrls) this._preloadedUrls = new Set();
+    try {
+      await this._loadStudioPackManifestRu();
+    } catch {
+      return;
+    }
+    for (const raw of texts.slice(0, 4)) {
+      const url = this._getBuiltInStudioAudioUrlRuSync(raw, voiceGender);
+      if (!url || this._preloadedUrls.has(url)) continue;
+      if (this._preloadedUrls.size > 60) this._preloadedUrls.clear();
+      this._preloadedUrls.add(url);
+      try {
+        fetch(url, { cache: 'force-cache' }).catch(() => {});
+      } catch {}
+    }
+  }
+
   _primeSharedAudioForIOSRu() {
     const a = this._getSharedAudioEl();
     if (!a || this._sharedAudioPrimedRu) return;

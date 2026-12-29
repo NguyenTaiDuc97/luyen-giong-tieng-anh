@@ -207,14 +207,27 @@ export function analyzeLearningProfile(lang = 'en', appState = null) {
       ? peakLabels[peakEntry[0]]
       : '🌅 Gợi ý: 10 phút buổi sáng + 5 phút Tắm nghe tối giúp tăng gấp đôi phản xạ!';
 
+  const isRu = lang === 'ru';
   // Learning DNA Archetype
-  let dnaTitle = isZh ? '🌱 Người kiến tạo Nền tảng Chuẩn Bắc Kinh' : '🌱 Người kiến tạo Phản xạ Mỹ Chuẩn';
+  let dnaTitle = isZh
+    ? '🌱 Người kiến tạo Nền tảng Chuẩn Bắc Kinh'
+    : isRu
+      ? '🌱 Người kiến tạo Nền tảng Chuẩn Moskva'
+      : '🌱 Người kiến tạo Phản xạ Mỹ Chuẩn';
   if (strongest.key === 'reflex' && reflexScore >= 55) {
-    dnaTitle = isZh ? '🔥 Chiến binh Giao tiếp Thực chiến' : '🔥 Chiến binh Phản xạ Executive';
+    dnaTitle = isZh
+      ? '🔥 Chiến binh Giao tiếp Thực chiến'
+      : isRu
+        ? '🔥 Chiến binh Phản xạ Tiếng Nga'
+        : '🔥 Chiến binh Phản xạ Executive';
   } else if (strongest.key === 'listening' && listeningScore >= 55) {
     dnaTitle = isZh ? '🎧 Bậc thầy Thẩm âm & Tóm tắt' : '🎧 Bậc thầy Nghe hiểu Bản xứ';
   } else if (strongest.key === 'fluency' && fluencyScore >= 55) {
-    dnaTitle = isZh ? '⚡ Tay đua Trôi chảy HSK Cao cấp' : '⚡ Tay đua Trôi chảy 4-3-2';
+    dnaTitle = isZh
+      ? '⚡ Tay đua Trôi chảy HSK Cao cấp'
+      : isRu
+        ? '⚡ Tay đua Trôi chảy Tiếng Nga'
+        : '⚡ Tay đua Trôi chảy 4-3-2';
   } else if (strongest.key === 'chunks' && chunkScore >= 55) {
     dnaTitle = isZh ? '💎 Nhà sưu tầm Khẩu ngữ Bản địa' : '💎 Nhà sưu tầm Cụm từ Bản xứ';
   }
@@ -222,7 +235,24 @@ export function analyzeLearningProfile(lang = 'en', appState = null) {
   // Adaptive Voice & Speed Coach recommendation
   const avgSkill = Math.round((reflexScore + fluencyScore + listeningScore + chunkScore) / 4);
   let voiceRec;
-  if (avgSkill >= 72) {
+  if (isRu) {
+    voiceRec =
+      avgSkill >= 65
+        ? {
+            presetId: 'deep-dmitry',
+            rate: 1.0,
+            label: '👔 Nam trầm Moskva (Dmitry Studio) · 1.00x',
+            reasonVi: 'Nền nghe Tiếng Nga đang rất tốt! Chuyển giọng nam trầm chuẩn Moskva 1.00x để luyện tai thực tế.',
+            sample: 'Здравствуйте! Давайте практиковать красивый русский язык вместе.',
+          }
+        : {
+            presetId: 'clear-slow',
+            rate: 0.85,
+            label: '🐢 Chậm rõ Trọng âm (Svetlana Studio) · 0.85x',
+            reasonVi: 'Tốc độ 0.85x giúp anh nghe cực rõ trọng âm, quy tắc Аканье (о→а) và âm rung Р cho người mới bắt đầu.',
+            sample: 'Здравствуйте! Очень приятно познакомиться. Давайте учить русский язык!',
+          };
+  } else if (avgSkill >= 72) {
     voiceRec = isZh
       ? {
           presetId: 'native-chat',

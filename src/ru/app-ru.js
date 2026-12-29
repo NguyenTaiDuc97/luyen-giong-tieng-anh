@@ -17,6 +17,8 @@ import { analyzeRecordingAudio, renderAcousticReportHtml } from '../engine/acous
 import { createImmersionStudioController, renderImmersionHeroCardHtml } from '../engine/immersion-studio.js';
 import { createLiveVoiceCallController, renderLiveCallHeroCardHtml } from '../engine/live-voice-call.js';
 import { pickDailyIndex } from '../engine/daily-rotation.js';
+import { createRussianZeroController, renderZeroHeroCardHtml } from './engine/zero-starter-ui.js';
+import { dispatchFlowAction, openAiCoachModal, renderAiCoachCardHtml } from '../engine/ai-learning-coach.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
 
@@ -31,7 +33,12 @@ function esc(str) {
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.completedZeroLessons)) parsed.completedZeroLessons = [];
+      if (!Array.isArray(parsed.completedLessons)) parsed.completedLessons = [];
+      return parsed;
+    }
   } catch {}
   return {
     level: 'a1',
@@ -40,6 +47,7 @@ function loadState() {
     streak: 1,
     spokenToday: 0,
     completedLessons: [],
+    completedZeroLessons: [],
     lastStudyDate: new Date().toISOString().slice(0, 10),
   };
 }
@@ -52,7 +60,8 @@ function saveState() {
 }
 
 function addXp(amount) {
-  state.xp = (state.xp || 0) + amount;
+  const num = typeof amount === 'number' ? amount : Number(amount?.xp) || 15;
+  state.xp = (state.xp || 0) + num;
   state.spokenToday = (state.spokenToday || 0) + 1;
   saveState();
   updateChrome();
@@ -60,7 +69,7 @@ function addXp(amount) {
 
 const ui = {
   tab: 'today', // today | learn | tutors | explore | progress
-  learnSub: 'roadmap', // roadmap | alphabet | vocab
+  learnSub: (state.completedLessons || []).length === 0 ? 'zero' : 'roadmap', // zero | roadmap | alphabet | vocab
   tutorSub: 'pronunciation', // pronunciation | coach
   vocabIdx: pickDailyIndex(16, { lang: 'ru', salt: 1 }),
   vocabFlipped: false,
@@ -97,6 +106,28 @@ const proStudioRu = createProStudioController({
     renderMain();
   },
   onToast: (msg) => showToast(msg),
+});
+
+const ruZeroCtrl = createRussianZeroController({
+  speechEngine: ruSpeechEngine,
+  getCompletedIds: () => state.completedZeroLessons || [],
+  onMarkLessonDone: (lessonId, xp) => {
+    if (!Array.isArray(state.completedZeroLessons)) state.completedZeroLessons = [];
+    if (!state.completedZeroLessons.includes(lessonId)) {
+      state.completedZeroLessons.push(lessonId);
+    }
+    addXp(xp || 20);
+  },
+  onAwardXp: (xp) => addXp(xp),
+  onUpgradeToA1: () => {
+    state.level = 'a1';
+    ui.learnSub = 'roadmap';
+    saveState();
+    renderMain();
+    showToast('🎓 Chúc mừng tốt nghiệp Số 0 (A0)!', 'Chào mừng anh/chị bước lên lộ trình TRKI A1!');
+  },
+  onToast: (title, detail) => showToast(title, detail),
+  onRenderRequest: () => renderMain(),
 });
 
 ruSpeechEngine.setPreset(state.voicePreset || 'warm-svetlana');
@@ -196,6 +227,10 @@ function renderTodayTab() {
           .join('')}
       </div>
 
+      ${renderZeroHeroCardHtml(state.completedZeroLessons || [])}
+
+      ${renderAiCoachCardHtml('ru', { stats: { streak: state.streak, totalXp: state.xp }, profile: { speechRate: ruSpeechEngine.speechRate } })}
+
       ${renderImmersionHeroCardHtml('ru')}
 
       ${renderLiveCallHeroCardHtml('ru')}
@@ -227,6 +262,14 @@ function renderTodayTab() {
           <h2 class="elsa-section-heading">🇷🇺 Cửa ải Tiếng Nga quan trọng</h2>
         </div>
         <div class="elsa-mission-list">
+          <button type="button" class="elsa-mission-row" data-open-ru-zero="lessons">
+            <span class="elsa-mission-ic">🚀</span>
+            <div class="elsa-mission-copy">
+              <strong>Lộ trình Số 0 (A0) · 10 Bài 5 Phút</strong>
+              <span>Dành cho người chưa biết gì: Ghép vần, phiên âm Việt & 15 câu sinh tồn</span>
+            </div>
+            <span class="elsa-mission-pill">${(state.completedZeroLessons || []).length}/10 ›</span>
+          </button>
           <button type="button" class="elsa-mission-row" data-go-learn-sub="alphabet">
             <span class="elsa-mission-ic">🔤</span>
             <div class="elsa-mission-copy">
@@ -257,7 +300,7 @@ function renderTodayTab() {
   `;
 }
 
-// ==================== TAB 2: HỌC (LỘ TRÌNH A1-C2 · 33 CHỮ CYRILLIC · TỪ VỰNG) ====================
+// ==================== TAB 2: HỌC (SỐ 0 A0 · LỘ TRÌNH A1-C2 · 33 CHỮ CYRILLIC · TỪ VỰNG) ====================
 function renderLearnTab() {
   const meta = RU_LEVEL_META[state.level] || RU_LEVEL_META.a1;
   const lessons = RU_CURRICULUM_BY_LEVEL[state.level] || RU_CURRICULUM_BY_LEVEL.a1;
@@ -265,7 +308,9 @@ function renderLearnTab() {
   const curWord = vocab[ui.vocabIdx % vocab.length] || vocab[0];
 
   let body = '';
-  if (ui.learnSub === 'roadmap') {
+  if (ui.learnSub === 'zero') {
+    body = ruZeroCtrl.renderHtml();
+  } else if (ui.learnSub === 'roadmap') {
     body = `
       ${renderLevelPills()}
       <div class="elsa-card" style="margin-bottom:12px;">
@@ -378,10 +423,11 @@ function renderLearnTab() {
 
   return `
     <section class="elsa-screen">
-      ${renderTopBar('Học · TRKI A1 → C2')}
-      <div class="pro-segment-row three" style="margin-bottom:12px;">
-        <button type="button" class="pro-seg-btn ${ui.learnSub === 'roadmap' ? 'active' : ''}" data-learn-sub="roadmap">🗺 Lộ trình</button>
-        <button type="button" class="pro-seg-btn ${ui.learnSub === 'alphabet' ? 'active' : ''}" data-learn-sub="alphabet">🔤 33 Chữ cái</button>
+      ${renderTopBar('Học Tiếng Nga')}
+      <div class="ru-learn-sub-bar" style="margin-bottom:12px;">
+        <button type="button" class="pro-seg-btn ${ui.learnSub === 'zero' ? 'active' : ''}" data-learn-sub="zero">🚀 Số 0</button>
+        <button type="button" class="pro-seg-btn ${ui.learnSub === 'roadmap' ? 'active' : ''}" data-learn-sub="roadmap">🗺 A1–C2</button>
+        <button type="button" class="pro-seg-btn ${ui.learnSub === 'alphabet' ? 'active' : ''}" data-learn-sub="alphabet">🔤 Viết chữ</button>
         <button type="button" class="pro-seg-btn ${ui.learnSub === 'vocab' ? 'active' : ''}" data-learn-sub="vocab">📘 Từ vựng</button>
       </div>
       ${body}
@@ -668,7 +714,64 @@ const liveCallRu = createLiveVoiceCallController({
   },
 });
 
+const runFlowActionRu = (action) => {
+  if (action === 'live-call') return liveCallRu.open();
+  if (action === 'fluency-432') return proStudioRu.openFluencyStudio('432');
+  if (action === 'fluency-retell') return proStudioRu.openFluencyStudio('retell');
+  if (action === 'fluency-native') return proStudioRu.openFluencyStudio('native');
+  if (action === 'commute-vault') return proStudioRu.openCommuteMode('vault');
+  if (action === 'commute-packs') return proStudioRu.openCommuteMode('packs');
+  if (action === 'srs') return proStudioRu.openSrsDeckModal();
+  if (action === 'reflex-brain') return proStudioRu.openReflexBrainModal();
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('uspeak:flow-action', (e) => {
+    if (!e?.detail?.lang || e.detail.lang === 'ru') {
+      runFlowActionRu(e.detail?.action);
+    }
+  });
+}
+
 document.addEventListener('click', (e) => {
+  const openZeroBtn = e.target?.closest?.('[data-open-ru-zero]');
+  if (openZeroBtn) {
+    ui.tab = 'learn';
+    ui.learnSub = 'zero';
+    ruZeroCtrl.setSub(openZeroBtn.dataset.openRuZero || 'lessons');
+    renderMain();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  if (ruZeroCtrl.handleClick(e.target)) {
+    return;
+  }
+
+  const coachModalBtn = e.target?.closest?.('[data-open-ai-coach-modal]');
+  if (coachModalBtn) {
+    openAiCoachModal({
+      lang: 'ru',
+      appState: { stats: { streak: state.streak, totalXp: state.xp }, profile: { speechRate: ruSpeechEngine.speechRate } },
+      speechEngine: ruSpeechEngine,
+      onApplyVoice: ({ rate }) => {
+        const targetPreset = Number(rate) <= 0.89 ? 'clear-slow' : Number(rate) >= 1.0 ? 'deep-dmitry' : 'warm-svetlana';
+        state.voicePreset = targetPreset;
+        saveState();
+        ruSpeechEngine.setPreset(targetPreset);
+        renderMain();
+      },
+      onToast: (msg) => showToast(msg),
+    });
+    return;
+  }
+
+  const flowBtn = e.target?.closest?.('[data-ai-flow-action]');
+  if (flowBtn) {
+    dispatchFlowAction('ru', flowBtn.dataset.aiFlowAction);
+    return;
+  }
+
   const callBtn = e.target?.closest?.('[data-live-call-action]');
   if (callBtn) {
     liveCallRu.handleAction(callBtn.dataset.liveCallAction, callBtn.dataset.liveCallTopic || null);

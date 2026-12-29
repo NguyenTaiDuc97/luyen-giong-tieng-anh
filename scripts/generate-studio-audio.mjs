@@ -27,6 +27,7 @@ import { ZH_DAILY_NATIVE_TOPICS } from '../src/zh/data/daily-native-zh.js';
 import { getAllEnProPhrases } from '../src/data/pro-curriculum-pack.js';
 import { getAllZhProPhrases } from '../src/zh/data/pro-curriculum-zh-pack.js';
 import { RU_CURRICULUM_BY_LEVEL, getAllRuProPhrases } from '../src/ru/data/curriculum-ru.js';
+import { getAllRuZeroStudioSentences } from '../src/ru/data/zero-starter-ru.js';
 import { EN_SHADOWING_TOPICS, ZH_SHADOWING_TOPICS } from '../src/engine/shadowing-topics.js';
 import {
   EN_IMMERSION_EPISODES,
@@ -276,6 +277,8 @@ async function main() {
   }
   addEpisodeLines(RU_IMMERSION_EPISODES, addRu);
   for (const s of getAllLiveCallStudioSentences('ru')) addRu(s);
+  for (const s of getAllRuZeroStudioSentences()) addRu(s);
+  for (const s of getAllNaturalFluencyStudioSentences('ru')) addRu(s);
   const ruItems = [...ruMap.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
   const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 6);
   const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 6);
