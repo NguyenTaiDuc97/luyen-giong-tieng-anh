@@ -19,6 +19,7 @@ import {
   getVnDayNumber,
   getVnShortDateLabel,
 } from './daily-rotation.js';
+import { createFluencyStudioController } from './fluency-432-studio.js';
 
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14];
 const SPEED_OPTIONS = [0.75, 0.9, 1.0, 1.15];
@@ -229,6 +230,15 @@ export function renderProStudioDockHtml(lang) {
           <span class="pro-five-min-sub">1p Nghe nóng máy → 2p Nhại giọng A/B → 2p Phản xạ</span>
         </div>
         <span class="pro-five-min-go">Bắt đầu ›</span>
+      </button>
+
+      <button type="button" class="pro-fluency-hero" data-pro-action="open-fluency-432">
+        <div class="pro-five-min-left">
+          <span class="pro-fluency-pill">🔥 MỚI · GIAO TIẾP TỰ NHIÊN SÂU</span>
+          <strong class="pro-five-min-title">⏱ Studio Trôi Chảy 4-3-2 · Tóm Tắt Tin & Bản Xứ</strong>
+          <span class="pro-five-min-sub">Kể 60s→45s→30s · Nghe mù tóm tắt ý chính · Sách vở vs. Bản xứ</span>
+        </div>
+        <span class="pro-fluency-go">Luyện ›</span>
       </button>
 
       <div class="pro-quick-trio">
@@ -1571,9 +1581,32 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     render();
   }
 
+  const fluencyStudio = createFluencyStudioController({
+    lang,
+    speechEngine,
+    onSessionReward,
+    onToast,
+    onOpenCommuteVault: () => openCommuteMode('vault'),
+    onRecordSrs: (item, score) => recordSrsAttempt(lang, item, score),
+  });
+
+  if (typeof window !== 'undefined') {
+    const evtKey = `__uspeakVaultCommuteHandler_${lang}`;
+    if (window[evtKey]) {
+      try { window.removeEventListener('uspeak:open-commute-vault', window[evtKey]); } catch {}
+    }
+    window[evtKey] = (e) => {
+      if (!e?.detail?.lang || e.detail.lang === lang) {
+        openCommuteMode('vault');
+      }
+    };
+    window.addEventListener('uspeak:open-commute-vault', window[evtKey]);
+  }
+
   function handleAction(action) {
     if (action === 'open-reflex-brain') return openReflexBrainModal();
     if (action === 'open-five-min') return openFiveMinFlow();
+    if (action === 'open-fluency-432') return fluencyStudio.open('432');
     if (action === 'open-commute') return openCommuteMode();
     if (action === 'open-srs') return openSrsDeckModal();
     if (action === 'open-packs') return openProCurriculumModal();
@@ -1583,6 +1616,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
     handleAction,
     openReflexBrainModal,
     openFiveMinFlow,
+    openFluencyStudio: (tab = '432') => fluencyStudio.open(tab),
     openCommuteMode,
     openSrsDeckModal,
     openProCurriculumModal,
