@@ -1,7 +1,8 @@
-// Live AI Voice Call 2.0 — 30 Rotating Multi-Turn Conversation Topics (EN 12 · ZH 10 · RU 8)
+// Live AI Voice Call 3.0 — 41 Rotating Multi-Turn Conversation Topics (EN 16 · ZH 17 · RU 8)
 // Designed for continuous hands-free Speaking -> Listening -> Auto-Relay Topic Rotation!
 // Zero browser dependencies — safe in both Browser and Node.js.
 import { getVnDayNumber } from '../engine/daily-rotation.js';
+import { LIVE_CALL_TOPICS_EN_EXTRA, LIVE_CALL_TOPICS_ZH_EXTRA } from './live-call-topics-expansion.js';
 
 // ==================== 1. ENGLISH LIVE CALL TOPICS (12 TOPICS) ====================
 export const LIVE_CALL_TOPICS_EN = [
@@ -1788,6 +1789,9 @@ export const LIVE_CALL_TOPICS_RU = [
   },
 ];
 
+LIVE_CALL_TOPICS_EN.push(...LIVE_CALL_TOPICS_EN_EXTRA);
+LIVE_CALL_TOPICS_ZH.push(...LIVE_CALL_TOPICS_ZH_EXTRA);
+
 // ==================== 4. EXPORTED ROTATION & AUDIO PACK HELPERS ====================
 function getRawTopicsByLang(lang = 'en') {
   if (lang === 'zh') return LIVE_CALL_TOPICS_ZH;
@@ -1810,6 +1814,9 @@ export function getAllLiveCallStudioSentences(lang = 'en') {
     if (t.bridge?.text) out.push(t.bridge.text);
     for (const turn of t.turns || []) {
       if (turn?.text) out.push(turn.text);
+      for (const h of turn?.hints || []) {
+        if (h?.text) out.push(h.text);
+      }
     }
   }
   return out;

@@ -1,4 +1,5 @@
-// HuaSpeak Daily — Gói Tài liệu Thực chiến Đời sống & Công sở HSK 1–3 (Cụm phản xạ + Mẹo sửa lỗi người Việt)
+// HuaSpeak Daily — Gói Tài liệu Thực chiến Đời sống, Công sở & HSK 1–9 (18 Chủ đề · 96 câu chuẩn bản xứ)
+import { ZH_PRO_REALWORLD_PACKS_EXTRA } from './pro-curriculum-zh-expansion.js';
 
 export const ZH_PRO_REALWORLD_PACKS = [
   {
@@ -784,6 +785,7 @@ export const ZH_PRO_REALWORLD_PACKS = [
       },
     ],
   },
+  ...ZH_PRO_REALWORLD_PACKS_EXTRA.map((p) => ({ ...p, subtitle: p.subtitle || p.desc || '' })),
 ];
 
 export function getAllZhProPhrases() {

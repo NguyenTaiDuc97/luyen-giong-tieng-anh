@@ -1,4 +1,5 @@
-// USpeak Daily — Gói Tài liệu Thực chiến Cấp Quản lý, Xe Điện & Đời sống Quốc tế (12 Chủ đề · 72 câu chuẩn Mỹ)
+// USpeak Daily — Gói Tài liệu Thực chiến Cấp Quản lý, Xe Điện & Đời sống Quốc tế (18 Chủ đề · 108 câu chuẩn Mỹ)
+import { PRO_EXECUTIVE_PACKS_EXTRA } from './pro-curriculum-expansion.js';
 
 export const PRO_EXECUTIVE_PACKS = [
   {
@@ -883,6 +884,7 @@ export const PRO_EXECUTIVE_PACKS = [
       },
     ],
   },
+  ...PRO_EXECUTIVE_PACKS_EXTRA.map((p) => ({ ...p, subtitle: p.subtitle || p.desc || '' })),
 ];
 
 export function getAllEnProPhrases() {

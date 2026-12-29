@@ -693,6 +693,28 @@ class ChineseSpeechEngine {
     return this._getBuiltInStudioAudioUrlZhSync(rawText, voiceGender);
   }
 
+  /**
+   * Studio Voice 2.5 Lookahead Preloader (zh-CN): warms upcoming Xiaoxiao/Yunxi Studio MP3s in background.
+   */
+  async preloadAudio(texts = [], voiceGender = null) {
+    if (typeof fetch !== 'function' || !Array.isArray(texts) || !texts.length) return;
+    if (!this._preloadedUrls) this._preloadedUrls = new Set();
+    try {
+      await this._loadStudioPackManifestZh();
+    } catch {
+      return;
+    }
+    for (const raw of texts.slice(0, 4)) {
+      const url = this._getBuiltInStudioAudioUrlZhSync(raw, voiceGender);
+      if (!url || this._preloadedUrls.has(url)) continue;
+      if (this._preloadedUrls.size > 60) this._preloadedUrls.clear();
+      this._preloadedUrls.add(url);
+      try {
+        fetch(url, { cache: 'force-cache' }).catch(() => {});
+      } catch {}
+    }
+  }
+
   async playRecordingUrl(recordingUrl) {
     if (!recordingUrl) return false;
     this.stopSpeaking();

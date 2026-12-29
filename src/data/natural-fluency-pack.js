@@ -1,9 +1,15 @@
-// Deep Natural Communication Suite (v64)
+// Deep Natural Communication Suite (v64 + v65 Deep Expansion)
 // 1. Conversational Fillers & A-R-E (Answer -> Reason -> Example/Follow-up) Scaffolds (EN, ZH, RU)
 // 2. 3-Second Real-World Curveball Challenges (1.15x pressure drills + polite buying-time lifelines)
 // 3. 4-3-2 Fluency Storytelling Prompts (60s -> 45s -> 30s) with Power Chunks
 // 4. Blind News Retell Briefings (EN Executive/Tech + ZH HSK 6-9)
 // 5. Textbook vs. Real Native Contrasts (EN Connected Speech & Phrasal Verbs + ZH 地道口语)
+import {
+  CURVEBALL_PROMPTS_EXTRA,
+  FLUENCY_432_PROMPTS_EXTRA,
+  NEWS_RETELL_BRIEFS_EXTRA,
+  TEXTBOOK_VS_NATIVE_EXTRA,
+} from './natural-fluency-expansion.js';
 
 export const CONVERSATIONAL_FILLERS = {
   en: {
@@ -759,4 +765,42 @@ export function evaluateFluencyReply(text, lang = 'en') {
     return { level: 'good', badge: '👍 Mạch lạc lắm! Lượt sau thử hỏi ngược ("How about on your end?") nhé.' };
   }
   return { level: 'ok', badge: '✨ Tự nhiên! Thêm 1 từ đệm ("Honestly…") + lý do là cực mượt.' };
+}
+
+for (const code of ['en', 'zh', 'ru']) {
+  if (CURVEBALL_PROMPTS_EXTRA[code]?.length) CURVEBALL_PROMPTS[code].push(...CURVEBALL_PROMPTS_EXTRA[code]);
+  if (FLUENCY_432_PROMPTS_EXTRA[code]?.length) FLUENCY_432_PROMPTS[code].push(...FLUENCY_432_PROMPTS_EXTRA[code]);
+  if (NEWS_RETELL_BRIEFS_EXTRA[code]?.length) NEWS_RETELL_BRIEFS[code].push(...NEWS_RETELL_BRIEFS_EXTRA[code]);
+  if (TEXTBOOK_VS_NATIVE_EXTRA[code]?.length) TEXTBOOK_VS_NATIVE[code].push(...TEXTBOOK_VS_NATIVE_EXTRA[code]);
+}
+
+export function getAllNaturalFluencyStudioSentences(lang = 'en') {
+  const out = [];
+  const add = (t) => {
+    const s = String(t || '').trim();
+    if (s) out.push(s);
+  };
+  const fillers = CONVERSATIONAL_FILLERS[lang];
+  if (fillers) {
+    for (const grp of fillers.groups || []) {
+      for (const it of grp.items || []) add(it.text);
+    }
+    for (const lf of fillers.lifelines || []) add(lf.text);
+  }
+  for (const cb of CURVEBALL_PROMPTS[lang] || []) {
+    add(cb.text);
+    for (const h of cb.hints || []) add(h.text);
+  }
+  for (const p of FLUENCY_432_PROMPTS[lang] || []) {
+    add(p.sampleNative);
+    for (const ch of p.chunks || []) add(ch);
+  }
+  for (const b of NEWS_RETELL_BRIEFS[lang] || []) {
+    add(b.audioText);
+    add(b.modelRetell);
+  }
+  for (const tvn of TEXTBOOK_VS_NATIVE[lang] || []) {
+    add(tvn.native);
+  }
+  return out;
 }

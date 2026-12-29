@@ -20,6 +20,7 @@ import {
   getVnShortDateLabel,
 } from './daily-rotation.js';
 import { createFluencyStudioController } from './fluency-432-studio.js';
+import { recordLearningActivity } from './ai-learning-coach.js';
 
 const SRS_INTERVAL_DAYS = [0, 1, 3, 7, 14];
 const SPEED_OPTIONS = [0.75, 0.9, 1.0, 1.15];
@@ -747,6 +748,15 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
       const queue = getQueue();
       if (!queue.length) return;
       const item = queue[index % queue.length];
+      try {
+        speechEngine?.preloadAudio?.([
+          queue[(index + 1) % queue.length]?.text,
+          queue[(index + 2) % queue.length]?.text,
+        ].filter(Boolean));
+      } catch {}
+      if (index === 0) {
+        recordLearningActivity(lang, { type: 'commute', label: `Tắm Nghe (${queue.length} câu)` });
+      }
       countdownText = '🔊 Đang đọc giọng mẫu Studio...';
       updateLiveCard();
 

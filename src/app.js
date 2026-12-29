@@ -62,6 +62,7 @@ import {
   restoreItem,
   renderArchiveDrawer,
 } from './engine/archive-store.js';
+import { openAiCoachModal, dispatchFlowAction } from './engine/ai-learning-coach.js';
 import {
   CHAPTER_ROADMAP,
   EXPLORE_TOPICS,
@@ -209,7 +210,53 @@ const liveCallEn = createLiveVoiceCallController({
 });
 
 if (typeof document !== 'undefined') {
+  const runFlowActionEn = (action) => {
+    if (action === 'live-call') return liveCallEn.open();
+    if (action === 'fluency-432') return proStudioEn.openFluencyStudio('432');
+    if (action === 'fluency-retell') return proStudioEn.openFluencyStudio('retell');
+    if (action === 'fluency-native') return proStudioEn.openFluencyStudio('native');
+    if (action === 'commute-vault') return proStudioEn.openCommuteMode('vault');
+    if (action === 'commute-packs') return proStudioEn.openCommuteMode('packs');
+    if (action === 'srs') return proStudioEn.openSrsDeckModal();
+    if (action === 'reflex-brain') return proStudioEn.openReflexBrainModal();
+  };
+
+  window.addEventListener('uspeak:flow-action', (e) => {
+    if (!e?.detail?.lang || e.detail.lang === 'en') {
+      runFlowActionEn(e.detail?.action);
+    }
+  });
+
   document.addEventListener('click', (e) => {
+    const coachModalBtn = e.target?.closest?.('[data-open-ai-coach-modal]');
+    if (coachModalBtn) {
+      openAiCoachModal({
+        lang: 'en',
+        appState: storage.getState(),
+        speechEngine,
+        onApplyVoice: ({ presetId, rate }) => {
+          const preset = speechEngine.applyVoicePreset(presetId, { autoPickBestVoice: true });
+          const bestVoice = speechEngine.getActiveVoice();
+          storage.updateProfile({
+            voicePreset: preset.id,
+            speechRate: Number(rate) || preset.rate,
+            speechPitch: preset.pitch,
+            preferredVoice: bestVoice ? bestVoice.name : '',
+            geminiTtsVoice: preset.geminiVoice,
+            aiTtsVoice: preset.openaiVoice,
+          });
+          try { syncSpeechEngineFromStorage?.(); } catch {}
+          try { renderMain?.(); } catch {}
+        },
+        onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      });
+      return;
+    }
+    const flowBtn = e.target?.closest?.('[data-ai-flow-action]');
+    if (flowBtn) {
+      dispatchFlowAction('en', flowBtn.dataset.aiFlowAction);
+      return;
+    }
     const callBtn = e.target?.closest?.('[data-live-call-action]');
     if (callBtn) {
       liveCallEn.handleAction(callBtn.dataset.liveCallAction, callBtn.dataset.liveCallTopic || null);

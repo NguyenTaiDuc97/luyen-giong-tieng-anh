@@ -1,6 +1,6 @@
 // USpeak Daily — Lightweight Service Worker for Offline Caching & PWA Support
 
-const CACHE_NAME = 'uspeak-daily-v64';
+const CACHE_NAME = 'uspeak-daily-v65';
 const ASSETS = [
   './',
   './index.html',
@@ -31,16 +31,22 @@ const ASSETS = [
   './src/data/listening-drills-30day.js',
   './src/data/daily-upgrades-state.js',
   './src/data/elsa-suite-data.js',
+  './src/data/elsa-suite-expansion.js',
   './src/data/immersion-episodes.js',
   './src/data/daily-content-drops.js',
   './src/data/live-call-topics.js',
+  './src/data/live-call-topics-expansion.js',
   './src/data/natural-fluency-pack.js',
+  './src/data/natural-fluency-expansion.js',
+  './src/data/pro-curriculum-pack.js',
+  './src/data/pro-curriculum-expansion.js',
   './src/engine/speech.js',
   './src/engine/scorer.js',
   './src/engine/storage.js',
   './src/engine/reminders.js',
   './src/engine/sfx.js',
   './src/engine/ai-teacher.js',
+  './src/engine/ai-learning-coach.js',
   './src/engine/ambience.js',
   './src/engine/audio-compare.js',
   './src/engine/meeting-prep.js',
@@ -67,6 +73,9 @@ const ASSETS = [
   './src/zh/data/daily-native-zh.js',
   './src/zh/data/sentence-structure-zh.js',
   './src/zh/data/elsa-suite-zh-data.js',
+  './src/zh/data/elsa-suite-zh-expansion.js',
+  './src/zh/data/pro-curriculum-zh-pack.js',
+  './src/zh/data/pro-curriculum-zh-expansion.js',
   './src/zh/engine/speech-zh.js',
   './src/zh/engine/scorer-zh.js',
   './src/zh/engine/storage-zh.js',

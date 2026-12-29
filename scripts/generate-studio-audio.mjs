@@ -37,6 +37,7 @@ import { PHONEME_DRILLS } from '../src/data/curriculum.js';
 import { ZH_PHONEME_DRILLS } from '../src/zh/data/curriculum-zh.js';
 import { getAllDailySpeakingSentences } from '../src/data/daily-content-drops.js';
 import { getAllLiveCallStudioSentences } from '../src/data/live-call-topics.js';
+import { getAllNaturalFluencyStudioSentences } from '../src/data/natural-fluency-pack.js';
 import { HSK5_PACK, HSK6_PACK } from '../src/zh/data/hsk5-9-pack.js';
 import { HSK7_PACK, HSK8_PACK, HSK9_PACK } from '../src/zh/data/hsk7-8-9-pack.js';
 
@@ -81,7 +82,7 @@ function collectEnSentences() {
   const add = (t) => {
     const raw = String(t || '').trim();
     const key = normEn(raw);
-    if (!key || key.length < 3 || key.length > 260) return;
+    if (!key || key.length < 3 || key.length > 650) return;
     if (!map.has(key)) map.set(key, raw);
   };
 
@@ -98,6 +99,7 @@ function collectEnSentences() {
   }
   for (const s of getAllDailySpeakingSentences('en')) add(s);
   for (const s of getAllLiveCallStudioSentences('en')) add(s);
+  for (const s of getAllNaturalFluencyStudioSentences('en')) add(s);
   for (const s of SHADOWING_PACKS || []) add(s.text);
   for (const topic of EN_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -133,7 +135,7 @@ function collectZhSentences() {
   const add = (t) => {
     const raw = String(t || '').trim();
     const key = normZh(raw);
-    if (!key || key.length < 2 || key.length > 180) return;
+    if (!key || key.length < 2 || key.length > 360) return;
     if (!map.has(key)) map.set(key, raw);
   };
 
@@ -149,6 +151,7 @@ function collectZhSentences() {
   }
   for (const s of getAllDailySpeakingSentences('zh')) add(s);
   for (const s of getAllLiveCallStudioSentences('zh')) add(s);
+  for (const s of getAllNaturalFluencyStudioSentences('zh')) add(s);
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
   for (const topic of ZH_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);

@@ -10,6 +10,7 @@ import {
 } from '../data/natural-fluency-pack.js';
 import { saveToReflexVault } from './reflex-brain.js';
 import { recordSrsAttempt } from './pro-studio-ui.js';
+import { dispatchFlowAction, recordLearningActivity } from './ai-learning-coach.js';
 import { playPassFanfare, playUnlockClick } from './sfx.js';
 
 export const CLOZE_LEVELS = [
@@ -930,6 +931,10 @@ export function createLiveVoiceCallController({
     acquireWakeLock();
     el.classList.remove('hidden');
     try { playUnlockClick(); } catch {}
+    try {
+      const preloadList = (topic.turns || []).slice(0, 3).map((t) => t?.text).filter(Boolean);
+      speechEngine?.preloadAudio?.(preloadList);
+    } catch {}
     speakAndLoop(topic.opener.text, state.sessionToken, { scrollBottom: true });
   }
 
@@ -942,6 +947,12 @@ export function createLiveVoiceCallController({
     if (showSummary && state.totalTurns > 0 && state.phase !== 'summary') {
       const prev = curTopic();
       if (prev && state.topicTurns > 0) state.visitedIds.add(prev.id);
+      recordLearningActivity(lang, {
+        type: 'live_call',
+        turns: state.totalTurns,
+        curveballs: state.challengeHits,
+        label: `Gọi AI (${state.totalTurns} lượt${state.challengeHits ? ` · ${state.challengeHits} Xoáy 3s` : ''})`,
+      });
       state.phase = 'summary';
       render({ scrollBottom: false });
       return;
@@ -1033,6 +1044,7 @@ export function createLiveVoiceCallController({
                         ? `<button type="button" class="lvc-summary-commute-btn" id="lvc-open-vault-commute-btn">🎧 Mở Tắm Nghe Kho VIP ngay →</button>`
                         : ''
                     }
+                    <button type="button" class="lvc-summary-next-btn" id="lvc-next-flow-432-btn">⚡ Tiếp mạch giữ Combo: ⏱ Studio Trôi Chảy 4-3-2 →</button>
                   </div>
                 `
                 : ''
@@ -1454,6 +1466,11 @@ export function createLiveVoiceCallController({
       try {
         window.dispatchEvent(new CustomEvent('uspeak:open-commute-vault', { detail: { lang } }));
       } catch {}
+    });
+
+    overlayEl?.querySelector('#lvc-next-flow-432-btn')?.addEventListener('click', () => {
+      endCall(false);
+      dispatchFlowAction(lang, 'fluency-432');
     });
   }
 

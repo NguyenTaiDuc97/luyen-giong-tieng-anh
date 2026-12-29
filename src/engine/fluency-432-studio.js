@@ -7,6 +7,7 @@ import {
   evaluateFluencyReply,
 } from '../data/natural-fluency-pack.js';
 import { saveToReflexVault } from './reflex-brain.js';
+import { dispatchFlowAction, recordLearningActivity } from './ai-learning-coach.js';
 
 const ROUNDS_432 = [
   { idx: 0, label: 'Vòng 1 · 60s', sec: 60, tip: 'Nói đủ 3 ý A-R-E, chưa cần vội.' },
@@ -221,8 +222,13 @@ export function createFluencyStudioController({
     const key = `${state.topicIdx}:${state.roundIdx}`;
     state.roundResults[key] = analysis;
 
+    recordLearningActivity(lang, {
+      type: 'fluency_432',
+      speed: analysis.speed,
+      label: `4-3-2 ${round.label} (${analysis.speed} ${analysis.speedUnit})`,
+    });
     try {
-      onSessionReward?.({ xp: 20, label: `4-3-2 ${round.label}` });
+      onSessionReward?.(20);
     } catch {}
     render();
   }
@@ -555,6 +561,7 @@ export function createFluencyStudioController({
                     <button type="button" class="f432-save-btn ${modelSaved ? 'saved' : ''}" id="f432-save-retell-btn">${modelSaved ? '✓ Đã lưu Tắm Nghe' : '⭐ Lưu vào Tắm Nghe'}</button>
                   </div>
                 </div>
+                <button type="button" class="f432-btn-next-round" data-f432-next-flow="live-call" style="margin-top:6px;">⚡ Tiếp mạch giữ Combo: 🔥 Gọi AI Phản Xạ ngay →</button>
               </div>
             `
             : ''
@@ -770,7 +777,12 @@ export function createFluencyStudioController({
       }
       const brief = retellBriefs[state.briefIdx] || retellBriefs[0];
       state.retellResult = evaluateRetellCoverage(val, brief, lang);
-      try { onSessionReward?.({ xp: 20, label: 'Nghe & Tóm tắt bản tin' }); } catch {}
+      recordLearningActivity(lang, {
+        type: 'news_retell',
+        coverage: state.retellResult.pct,
+        label: `Tóm tắt bản tin (${state.retellResult.pct}%)`,
+      });
+      try { onSessionReward?.(20); } catch {}
       render();
     });
     overlayEl.querySelector('#f432-save-retell-btn')?.addEventListener('click', () => {
@@ -797,9 +809,32 @@ export function createFluencyStudioController({
           vietTip: item.noteVi || '',
           tierLabel: `🗣 ${item.tag || 'Bản xứ nói thật'}`,
         });
+        recordLearningActivity(lang, { type: 'native_contrast', label: `Lưu cụm bản xứ: ${item.tag || ''}` });
         render();
       });
     });
+
+    overlayEl.querySelectorAll('[data-f432-next-flow]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.f432NextFlow;
+        close();
+        if (act) dispatchFlowAction(lang, act);
+      });
+    });
+  }
+
+  function preloadActiveTabAudio() {
+    try {
+      if (state.tab === '432') {
+        const p = prompts432[state.topicIdx] || prompts432[0];
+        if (p) speechEngine?.preloadAudio?.([p.sampleNative, ...(p.chunks || []).slice(0, 2)]);
+      } else if (state.tab === 'retell') {
+        const b = retellBriefs[state.briefIdx] || retellBriefs[0];
+        if (b) speechEngine?.preloadAudio?.([b.audioText, b.modelRetell]);
+      } else if (state.tab === 'native') {
+        speechEngine?.preloadAudio?.(contrasts.slice(0, 3).map((x) => x.native));
+      }
+    } catch {}
   }
 
   function open(initialTab = '432') {
@@ -810,6 +845,7 @@ export function createFluencyStudioController({
     state.tab = ['432', 'retell', 'native'].includes(initialTab) ? initialTab : '432';
     state.remainSec = ROUNDS_432[state.roundIdx]?.sec || 60;
     el.classList.remove('hidden');
+    preloadActiveTabAudio();
     render();
   }
 

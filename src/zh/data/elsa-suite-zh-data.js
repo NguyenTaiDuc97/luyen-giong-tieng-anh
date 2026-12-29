@@ -1,4 +1,9 @@
-// HuaSpeak Daily — Dữ liệu & Động cơ Phân tích Bộ tính năng kiểu ELSA cho Tiếng Trung Giản Thể (100% Hán tự + Pinyin + HSK 3–4)
+// HuaSpeak Daily — Dữ liệu & Động cơ Phân tích Bộ tính năng kiểu ELSA cho Tiếng Trung Giản Thể (100% Hán tự + Pinyin + HSK 1–9)
+import {
+  ZH_SHORT_VIDEO_CLIPS_EXTRA,
+  ZH_GRAMMAR_TUTOR_LESSONS_EXTRA,
+  ZH_STUDY_SETS_EXTRA,
+} from './elsa-suite-zh-expansion.js';
 
 // ==================== 1. NHIỆM VỤ HÔM NAY ====================
 export const ZH_DAILY_MISSIONS = [
@@ -983,3 +988,7 @@ export function lookupChineseDictionaryTerm(rawQuery, allVocabList = []) {
     source: 'custom',
   };
 }
+
+ZH_SHORT_VIDEO_CLIPS.push(...ZH_SHORT_VIDEO_CLIPS_EXTRA);
+ZH_GRAMMAR_TUTOR_LESSONS.push(...ZH_GRAMMAR_TUTOR_LESSONS_EXTRA);
+ZH_STUDY_SETS.push(...ZH_STUDY_SETS_EXTRA);

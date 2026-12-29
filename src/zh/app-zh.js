@@ -67,6 +67,7 @@ import {
   selectShadowingTopic,
 } from '../engine/shadowing-topics.js';
 import { getTodaySpeakingDrill } from '../data/daily-content-drops.js';
+import { openAiCoachModal, dispatchFlowAction } from '../engine/ai-learning-coach.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -166,20 +167,68 @@ const liveCallZh = createLiveVoiceCallController({
 });
 
 if (typeof document !== 'undefined') {
+  const getZhHskCallTopic = () => {
+    const HSK_CALL_TOPIC = {
+      hsk5: 'zh-call-office',
+      hsk6: 'zh-call-hsk6-upward',
+      hsk7: 'zh-call-hsk7-biz',
+      hsk8: 'zh-call-hsk8-summit',
+      hsk9: 'zh-call-hsk9-culture',
+    };
+    return HSK_CALL_TOPIC[ui.hskLevel] || null;
+  };
+
+  const runFlowActionZh = (action) => {
+    if (action === 'live-call') return liveCallZh.open(getZhHskCallTopic());
+    if (action === 'fluency-432') return proStudioZh.openFluencyStudio('432');
+    if (action === 'fluency-retell') return proStudioZh.openFluencyStudio('retell');
+    if (action === 'fluency-native') return proStudioZh.openFluencyStudio('native');
+    if (action === 'commute-vault') return proStudioZh.openCommuteMode('vault');
+    if (action === 'commute-packs') return proStudioZh.openCommuteMode('packs');
+    if (action === 'srs') return proStudioZh.openSrsDeckModal();
+    if (action === 'reflex-brain') return proStudioZh.openReflexBrainModal();
+  };
+
+  window.addEventListener('uspeak:flow-action', (e) => {
+    if (!e?.detail?.lang || e.detail.lang === 'zh') {
+      runFlowActionZh(e.detail?.action);
+    }
+  });
+
   document.addEventListener('click', (e) => {
+    const coachModalBtn = e.target?.closest?.('[data-open-ai-coach-modal]');
+    if (coachModalBtn) {
+      openAiCoachModal({
+        lang: 'zh',
+        appState: zhStorage.getState(),
+        speechEngine: zhSpeechEngine,
+        onApplyVoice: ({ presetId, rate }) => {
+          const preset = zhSpeechEngine.applyVoicePreset(presetId);
+          zhStorage.updateProfile({
+            voicePreset: preset.id,
+            speechRate: Number(rate) || preset.rate,
+            speechPitch: preset.pitch,
+            openaiVoice: preset.openaiVoice,
+            geminiTtsVoice: preset.geminiVoice,
+          });
+          try { syncSpeechConfig?.(); } catch {}
+          try { renderMain?.(); } catch {}
+        },
+        onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      });
+      return;
+    }
+    const flowBtn = e.target?.closest?.('[data-ai-flow-action]');
+    if (flowBtn) {
+      dispatchFlowAction('zh', flowBtn.dataset.aiFlowAction);
+      return;
+    }
     const callBtn = e.target?.closest?.('[data-live-call-action]');
     if (callBtn) {
       const action = callBtn.dataset.liveCallAction;
       let topicId = callBtn.dataset.liveCallTopic || null;
       if (action === 'open' && !topicId) {
-        const HSK_CALL_TOPIC = {
-          hsk5: 'zh-call-office',
-          hsk6: 'zh-call-goals',
-          hsk7: 'zh-call-hsk7-biz',
-          hsk8: 'zh-call-hsk8-summit',
-          hsk9: 'zh-call-hsk9-culture',
-        };
-        topicId = HSK_CALL_TOPIC[ui.hskLevel] || null;
+        topicId = getZhHskCallTopic();
       }
       liveCallZh.handleAction(action, topicId);
       return;

@@ -960,6 +960,29 @@ class SpeechEngine {
   }
 
   /**
+   * Studio Voice 2.5 Lookahead Preloader: warms upcoming Studio Neural MP3 files in background
+   * so Audio Shower, Live AI Call, and News Retell switch sentences with 0ms stutter.
+   */
+  async preloadAudio(texts = [], voiceGender = null) {
+    if (typeof fetch !== 'function' || !Array.isArray(texts) || !texts.length) return;
+    if (!this._preloadedUrls) this._preloadedUrls = new Set();
+    try {
+      await this._loadStudioPackManifest();
+    } catch {
+      return;
+    }
+    for (const raw of texts.slice(0, 4)) {
+      const hit = this._getBuiltInStudioAudioUrlSync(raw, voiceGender);
+      if (!hit?.url || this._preloadedUrls.has(hit.url)) continue;
+      if (this._preloadedUrls.size > 60) this._preloadedUrls.clear();
+      this._preloadedUrls.add(hit.url);
+      try {
+        fetch(hit.url, { cache: 'force-cache' }).catch(() => {});
+      } catch {}
+    }
+  }
+
+  /**
    * Phát lại bản ghi âm của người dùng trên cùng HTMLAudioElement (hoạt động cả khi iPhone gạt im lặng).
    */
   async playRecordingUrl(recordingUrl, { onStart, onEnd } = {}) {
@@ -1179,10 +1202,14 @@ class SpeechEngine {
       const chunk = chunks[index];
       const utter = new SpeechSynthesisUtterance(chunk);
       utter.lang = 'en-US';
-      utter.rate = Math.min(1.18, Math.max(0.72, effectiveRate));
-      // Warm velvety pitch (never spikes into harsh metallic register!)
       const isQuestion = chunk.endsWith('?');
-      utter.pitch = Math.min(1.04, Math.max(0.78, effectivePitch + (isQuestion ? 0.02 : 0)));
+      const isExclaim = chunk.endsWith('!');
+      const isWarmEmpathy = /\b(honestly|fair point|i hear you|no worries|take a breath|appreciate)\b/i.test(chunk);
+      const rateDelta = isWarmEmpathy ? 0.96 : isExclaim ? 1.03 : 1.0;
+      const pitchDelta = isQuestion ? 0.04 : isExclaim ? 0.03 : isWarmEmpathy ? -0.025 : 0;
+      utter.rate = Math.min(1.18, Math.max(0.72, Number((effectiveRate * rateDelta).toFixed(2))));
+      // Expressive velvety American prosody (never spikes into harsh metallic register)
+      utter.pitch = Math.min(1.06, Math.max(0.78, Number((effectivePitch + pitchDelta).toFixed(2))));
       if (voice) utter.voice = voice;
 
       utter.onstart = () => {
@@ -1202,7 +1229,7 @@ class SpeechEngine {
       utter.onend = () => {
         if (sessionId !== this.speakSessionId) return;
         if (index + 1 < chunks.length) {
-          setTimeout(() => speakChunk(index + 1), 65);
+          setTimeout(() => speakChunk(index + 1), 105);
         } else {
           this._stopPulse();
           this._notifySpeaking(false, '', false);

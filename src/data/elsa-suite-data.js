@@ -2,6 +2,11 @@
 // Covers: Chapter Roadmap, Spoken Grammar Tutor, Short Video Clips, Shadowing,
 // Speech Analyzer (5-axis), Speaking Dictionary, Meeting Recorder, Study Sets,
 // Explore Courses, Achievements, Leaderboard, and CEFR/IELTS/GSE Journey Calculator.
+import {
+  SHORT_VIDEO_CLIPS_EXTRA,
+  GRAMMAR_TUTOR_LESSONS_EXTRA,
+  STUDY_SETS_EXTRA,
+} from './elsa-suite-expansion.js';
 
 // ==================== 1. DAILY MISSIONS ====================
 export const DAILY_MISSIONS = [
@@ -936,3 +941,7 @@ export async function lookupDictionaryTerm(rawQuery, localVocabList = []) {
     source: 'custom',
   };
 }
+
+SHORT_VIDEO_CLIPS.push(...SHORT_VIDEO_CLIPS_EXTRA);
+GRAMMAR_TUTOR_LESSONS.push(...GRAMMAR_TUTOR_LESSONS_EXTRA);
+STUDY_SETS.push(...STUDY_SETS_EXTRA);
