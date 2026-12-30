@@ -2,6 +2,10 @@
 // Keeps topics changing continuously: finishing a topic automatically unlocks the next topic
 // or generates a brand-new 6-sentence topic (via Cloud AI if configured, or instant rich offline pool).
 import { getVnDateKey, getVnDayNumber } from './daily-rotation.js';
+import {
+  EN_SHADOWING_TOPICS_EXTRA,
+  ZH_SHADOWING_TOPICS_EXTRA,
+} from '../data/shadowing-topics-expansion.js';
 
 const STORAGE_KEYS = {
   en: 'uspeak_shadow_topics_state_v1',
@@ -630,6 +634,7 @@ export const EN_SHADOWING_TOPICS = [
       },
     ],
   },
+  ...EN_SHADOWING_TOPICS_EXTRA,
 ];
 
 // ==================== 2. CHINESE SHADOWING TOPICS (8 TOPICS × 6 = 48 SENTENCES) ====================
@@ -822,6 +827,7 @@ export const ZH_SHADOWING_TOPICS = [
       { id: 'zem-6', level: 'HSK 5', tag: 'Giữ kết nối', text: '无论多忙，有空的时候一定要保持联系呀！', pinyin: 'Wúlùn duō máng, yǒukòng de shíhou yīdìng yào bǎochí liánxì ya!', vi: 'Dù bận đến đâu, lúc rảnh nhất định phải giữ liên lạc nhé!', focus: 'Tiểu từ 呀 (ya) cuối câu giúp giọng thân thiện' },
     ],
   },
+  ...ZH_SHADOWING_TOPICS_EXTRA,
 ];
 
 // ==================== 3. INFINITE ROTATING THEME POOLS ====================

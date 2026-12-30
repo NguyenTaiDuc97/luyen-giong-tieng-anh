@@ -11433,4 +11433,263 @@ body.is-studio-recording .elsa-live-transcript:not(.hidden)::after {
   }
 }
 
+/* ==================== v67 SMART UX QUICK BAR, UNIVERSAL FINDER & COMFORT FONT SCALE ==================== */
+.ux-quick-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ux-search-trigger-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ux-search-pill-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(99, 102, 241, 0.34);
+  background: linear-gradient(135deg, rgba(22, 30, 62, 0.92), rgba(15, 21, 44, 0.96));
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.28);
+}
+.ux-search-pill-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ux-search-pill-btn:hover,
+.ux-search-pill-btn:focus-visible {
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #f8fafc;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+.ux-font-toggle-btn {
+  flex: 0 0 auto;
+  min-width: 46px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: rgba(15, 23, 42, 0.9);
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.ux-font-toggle-btn.active {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(14, 165, 233, 0.2);
+  color: #7dd3fc;
+}
+.ux-mood-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.ux-mood-strip::-webkit-scrollbar {
+  display: none;
+}
+.ux-mood-chip {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  background: rgba(30, 41, 74, 0.72);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+.ux-mood-chip:hover {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #f8fafc;
+}
+.ux-mood-chip:active {
+  transform: scale(0.97);
+}
+
+/* Universal Instant Finder Modal */
+.ux-search-modal {
+  max-height: 90vh;
+}
+.ux-search-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.6);
+}
+.ux-search-input {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(11, 16, 33, 0.92);
+  color: #f8fafc;
+  font-size: 14px;
+}
+.ux-quick-tags,
+.ux-cat-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.ux-quick-tags::-webkit-scrollbar,
+.ux-cat-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ux-qtag-chip {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(129, 140, 248, 0.34);
+  background: rgba(79, 70, 229, 0.16);
+  color: #c7d2fe;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ux-cat-tab {
+  flex: 0 0 auto;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(30, 41, 59, 0.72);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ux-cat-tab.active {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(14, 165, 233, 0.22);
+  color: #e0f2fe;
+}
+.ux-search-count {
+  font-size: 11.5px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+.ux-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ux-search-card {
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(18, 26, 52, 0.84);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ux-search-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ux-search-acts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.ux-go-action-btn {
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  background: rgba(14, 165, 233, 0.22);
+  color: #7dd3fc;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.ux-search-main {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.4;
+}
+.ux-search-vi {
+  font-size: 12.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
+}
+.ux-search-tip {
+  font-size: 11.5px;
+  color: #a5b4fc;
+  line-height: 1.38;
+}
+.ux-search-empty {
+  text-align: center;
+  padding: 24px 14px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+/* Reading Comfort Font Scale (A -> A+ -> A++) — boosts study text legibility without breaking mobile grids */
+body.ux-font-lg {
+  font-size: 16.5px;
+}
+body.ux-font-lg .ux-search-main,
+body.ux-font-lg .elsa-mission-title,
+body.ux-font-lg .ai-coach-dna,
+body.ux-font-lg .f432-question,
+body.ux-font-lg .f432-sample-text {
+  font-size: 1.08em;
+  line-height: 1.48;
+}
+body.ux-font-lg .ai-coach-diag,
+body.ux-font-lg .ux-search-vi,
+body.ux-font-lg .imm-line-text,
+body.ux-font-lg .shadow-sentence-text {
+  font-size: 1.07em;
+  line-height: 1.5;
+}
+
+body.ux-font-xl {
+  font-size: 18px;
+}
+body.ux-font-xl .ux-search-main,
+body.ux-font-xl .elsa-mission-title,
+body.ux-font-xl .ai-coach-dna,
+body.ux-font-xl .f432-question,
+body.ux-font-xl .f432-sample-text {
+  font-size: 1.15em;
+  line-height: 1.52;
+}
+body.ux-font-xl .ai-coach-diag,
+body.ux-font-xl .ux-search-vi,
+body.ux-font-xl .imm-line-text,
+body.ux-font-xl .shadow-sentence-text {
+  font-size: 1.14em;
+  line-height: 1.55;
+}
+
+
 

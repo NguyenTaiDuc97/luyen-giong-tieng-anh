@@ -19,6 +19,7 @@ import { createLiveVoiceCallController, renderLiveCallHeroCardHtml } from '../en
 import { pickDailyIndex } from '../engine/daily-rotation.js';
 import { createRussianZeroController, renderZeroHeroCardHtml } from './engine/zero-starter-ui.js';
 import { dispatchFlowAction, openAiCoachModal, renderAiCoachCardHtml } from '../engine/ai-learning-coach.js';
+import { applySavedFontScale, cycleFontScale, openUniversalSearchModal, renderSmartUxBarHtml } from '../engine/smart-ux-hub.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
 
@@ -226,6 +227,8 @@ function renderTodayTab() {
           )
           .join('')}
       </div>
+
+      ${renderSmartUxBarHtml('ru')}
 
       ${renderZeroHeroCardHtml(state.completedZeroLessons || [])}
 
@@ -726,6 +729,7 @@ const runFlowActionRu = (action) => {
 };
 
 if (typeof window !== 'undefined') {
+  applySavedFontScale();
   window.addEventListener('uspeak:flow-action', (e) => {
     if (!e?.detail?.lang || e.detail.lang === 'ru') {
       runFlowActionRu(e.detail?.action);
@@ -734,6 +738,25 @@ if (typeof window !== 'undefined') {
 }
 
 document.addEventListener('click', (e) => {
+  const uxSearchBtn = e.target?.closest?.('[data-open-ux-search]');
+  if (uxSearchBtn) {
+    openUniversalSearchModal({
+      lang: 'ru',
+      speechEngine: ruSpeechEngine,
+      onToast: (msg) => showToast(msg),
+    });
+    return;
+  }
+
+  const fontBtn = e.target?.closest?.('[data-ux-cycle-font]');
+  if (fontBtn) {
+    const next = cycleFontScale();
+    const lbl = next === 'xl' ? 'Rất to (A++)' : next === 'lg' ? 'To dễ đọc (A+)' : 'Chuẩn (A)';
+    showToast(`🔤 Đã đổi cỡ chữ: ${lbl}`);
+    renderMain();
+    return;
+  }
+
   const openZeroBtn = e.target?.closest?.('[data-open-ru-zero]');
   if (openZeroBtn) {
     ui.tab = 'learn';

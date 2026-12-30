@@ -68,6 +68,7 @@ import {
 } from '../engine/shadowing-topics.js';
 import { getTodaySpeakingDrill } from '../data/daily-content-drops.js';
 import { openAiCoachModal, dispatchFlowAction } from '../engine/ai-learning-coach.js';
+import { applySavedFontScale, cycleFontScale, openUniversalSearchModal } from '../engine/smart-ux-hub.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -167,6 +168,8 @@ const liveCallZh = createLiveVoiceCallController({
 });
 
 if (typeof document !== 'undefined') {
+  applySavedFontScale();
+
   const getZhHskCallTopic = () => {
     const HSK_CALL_TOPIC = {
       hsk5: 'zh-call-office',
@@ -196,6 +199,23 @@ if (typeof document !== 'undefined') {
   });
 
   document.addEventListener('click', (e) => {
+    const uxSearchBtn = e.target?.closest?.('[data-open-ux-search]');
+    if (uxSearchBtn) {
+      openUniversalSearchModal({
+        lang: 'zh',
+        speechEngine: zhSpeechEngine,
+        onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      });
+      return;
+    }
+    const fontBtn = e.target?.closest?.('[data-ux-cycle-font]');
+    if (fontBtn) {
+      const next = cycleFontScale();
+      const lbl = next === 'xl' ? 'Rất to (A++)' : next === 'lg' ? 'To dễ đọc (A+)' : 'Chuẩn (A)';
+      try { showToast?.(`🔤 Đã đổi cỡ chữ: ${lbl}`); } catch {}
+      try { renderMain?.(); } catch {}
+      return;
+    }
     const coachModalBtn = e.target?.closest?.('[data-open-ai-coach-modal]');
     if (coachModalBtn) {
       openAiCoachModal({

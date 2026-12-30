@@ -63,6 +63,7 @@ import {
   renderArchiveDrawer,
 } from './engine/archive-store.js';
 import { openAiCoachModal, dispatchFlowAction } from './engine/ai-learning-coach.js';
+import { applySavedFontScale, cycleFontScale, openUniversalSearchModal } from './engine/smart-ux-hub.js';
 import {
   CHAPTER_ROADMAP,
   EXPLORE_TOPICS,
@@ -210,6 +211,8 @@ const liveCallEn = createLiveVoiceCallController({
 });
 
 if (typeof document !== 'undefined') {
+  applySavedFontScale();
+
   const runFlowActionEn = (action) => {
     if (action === 'live-call') return liveCallEn.open();
     if (action === 'fluency-432') return proStudioEn.openFluencyStudio('432');
@@ -228,6 +231,23 @@ if (typeof document !== 'undefined') {
   });
 
   document.addEventListener('click', (e) => {
+    const uxSearchBtn = e.target?.closest?.('[data-open-ux-search]');
+    if (uxSearchBtn) {
+      openUniversalSearchModal({
+        lang: 'en',
+        speechEngine,
+        onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      });
+      return;
+    }
+    const fontBtn = e.target?.closest?.('[data-ux-cycle-font]');
+    if (fontBtn) {
+      const next = cycleFontScale();
+      const lbl = next === 'xl' ? 'Rất to (A++)' : next === 'lg' ? 'To dễ đọc (A+)' : 'Chuẩn (A)';
+      try { showToast?.(`🔤 Đã đổi cỡ chữ: ${lbl}`); } catch {}
+      try { renderMain?.(); } catch {}
+      return;
+    }
     const coachModalBtn = e.target?.closest?.('[data-open-ai-coach-modal]');
     if (coachModalBtn) {
       openAiCoachModal({

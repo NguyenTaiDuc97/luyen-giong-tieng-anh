@@ -11,6 +11,10 @@ import {
   EXTRA_ZH_EPISODES,
   EXTRA_RU_EPISODES,
 } from './daily-content-drops.js';
+import {
+  IMMERSION_EN_V67_EXTRA,
+  IMMERSION_ZH_V67_EXTRA,
+} from './immersion-episodes-expansion.js';
 
 const STORAGE_KEYS = {
   en: 'uspeak_immersion_ep_v1',
@@ -604,6 +608,7 @@ export const EN_IMMERSION_EPISODES = [
     },
   },
   ...EXTRA_EN_EPISODES,
+  ...IMMERSION_EN_V67_EXTRA,
 ];
 
 // ==================== 2. CHINESE IMMERSION EPISODES (6 EPISODES FOR VI) ====================
@@ -1035,6 +1040,7 @@ export const ZH_IMMERSION_EPISODES = [
     },
   },
   ...EXTRA_ZH_EPISODES,
+  ...IMMERSION_ZH_V67_EXTRA,
 ];
 
 // ==================== 3. RUSSIAN IMMERSION EPISODES (5 EPISODES) ====================
