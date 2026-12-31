@@ -491,6 +491,8 @@ const ui = {
   studioRecordingUrl: null,
   studioListening: false,
   studioInterim: '',
+  studioTipOpen: false,
+  studioKbdOpen: false,
   // Conversation & Speaking Reflex state
   convSubMode: 'classroom', // classroom | listening | scenarios | reflex | game
   activeScenarioId: null,
@@ -1696,112 +1698,180 @@ function renderPronunciationView() {
       }
     : drill.phrases[ui.activePhraseIdx % drill.phrases.length];
 
+  const totalPhrases = drills.reduce((acc, d) => acc + (d.phrases?.length || 0), 0);
+  const passedPhrases = drills.reduce(
+    (acc, d) => acc + (d.phrases || []).filter((_, i) => isPhonemePassed('en', d.id, i)).length,
+    0
+  );
+
   return `
-    <div class="page-header compact-header">
-      <div>
-        <span class="eyebrow">Phòng luyện phát âm Mỹ · ${drills.length} nhóm âm</span>
-        <h1>Chấm điểm từng âm chuẩn Mỹ</h1>
-      </div>
-    </div>
-
-    <div class="drill-tabs h-scroll-strip" id="studio-drill-tabs" role="tablist">
-      ${drills.map(
-        (d) => `
-        <button type="button" class="drill-pill ${ui.activeDrillId === d.id ? 'active' : ''}" data-select-drill="${d.id}">
-          <span class="drill-symbol">${esc(d.symbol)}</span>
-          <span>${esc(d.title)}${isDrillFullyPassed('en', d) ? ' ✓' : ''}</span>
-        </button>
-      `
-      ).join('')}
-      <button type="button" class="drill-pill ${isCustom ? 'active' : ''}" data-select-drill="custom">
-        <span class="drill-symbol">✎</span>
-        <span>Tự nhập câu</span>
-      </button>
-    </div>
-
-    <section class="card studio-card">
-      ${
-        isCustom
-          ? `
-            <div class="custom-practice-row">
-              <input
-                type="text"
-                id="custom-sentence-input"
-                class="text-input"
-                placeholder="Nhập câu tiếng Anh anh muốn luyện (VD: Could we reschedule our meeting to Thursday?)"
-                value="${esc(ui.customSentence)}"
-              />
-              <button type="button" class="btn btn-primary" id="apply-custom-sentence-btn">Luyện câu này</button>
-            </div>
+    <section class="card studio-v2-shell">
+      <!-- Compact Studio Header: Drill Selector + Phrase Chips -->
+      <div class="studio-v2-header">
+        <div class="studio-v2-drills" id="studio-drill-tabs" role="tablist">
+          ${drills
+            .map(
+              (d) => `
+            <button type="button" class="drill-pill ${ui.activeDrillId === d.id ? 'active' : ''}" data-select-drill="${d.id}">
+              <span class="drill-symbol">${esc(d.symbol)}</span>
+              <span>${esc(d.title)}${isDrillFullyPassed('en', d) ? ' ✓' : ''}</span>
+            </button>
           `
-          : `
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-              <div>
-                <h2 style="font-size:20px; color:var(--navy-900);">${esc(drill.title)} <span style="font-family:var(--font-mono); color:var(--coral-600); font-size:15px;">${esc(drill.symbol)}</span></h2>
-                <p style="font-size:13.5px; color:var(--ink-secondary); margin-top:3px;">${esc(drill.subtitle)}</p>
-              </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                ${drill.phrases
-                  .map(
-                    (_, i) => `
-                  <button type="button" class="btn btn-sm ${ui.activePhraseIdx === i ? 'btn-primary' : 'btn-secondary'}" data-select-phrase="${i}">Câu ${i + 1}${isPhonemePassed('en', drill.id, i) ? ' ✓' : ''}</button>
-                `
-                  )
-                  .join('')}
-              </div>
-            </div>
-
-            <div class="coach-tip-box">
-              <strong>Mẹo khẩu hình giọng Mỹ:</strong> ${esc(drill.tip)}
-            </div>
-          `
-      }
-
-      <div class="target-sentence-box">
-        <div class="clickable-sentence" id="studio-sentence-words">
-          ${renderClickableWords(phraseObj.text, ui.studioScore, phraseObj.focus)}
-        </div>
-        <div class="ipa-line">${esc(phraseObj.ipa)}</div>
-        <div class="vi-translation">${esc(phraseObj.vi)}</div>
-
-        <div class="audio-controls-row" style="margin-top:8px;">
-          <button type="button" class="btn btn-primary btn-sm" data-speak-normal="${esc(phraseObj.text)}" id="studio-play-normal">
-            🔊 Nghe giọng Mỹ chuẩn
+            )
+            .join('')}
+          <button type="button" class="drill-pill ${isCustom ? 'active' : ''}" data-select-drill="custom">
+            <span class="drill-symbol">✎</span>
+            <span>Tự nhập câu</span>
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" data-speak-slow="${esc(phraseObj.text)}" id="studio-play-slow">
-            🐢 Nghe chậm từng âm (0.7x)
-          </button>
-          ${!isCustom ? `<button type="button" class="btn btn-secondary btn-sm" id="studio-next-unpassed-btn">✨ Câu mới tiếp ›</button>` : ''}
         </div>
+
+        ${
+          isCustom
+            ? `
+              <div class="chat-kbd-row">
+                <input
+                  type="text"
+                  id="custom-sentence-input"
+                  class="text-input"
+                  placeholder="Nhập câu tiếng Anh anh muốn luyện..."
+                  value="${esc(ui.customSentence)}"
+                />
+                <button type="button" class="btn btn-primary btn-sm" id="apply-custom-sentence-btn">Luyện →</button>
+              </div>
+            `
+            : `
+              <div class="studio-v2-subbar">
+                <div class="studio-v2-phrases">
+                  ${drill.phrases
+                    .map((_, i) => {
+                      const passed = isPhonemePassed('en', drill.id, i);
+                      return `
+                        <button type="button" class="studio-v2-phrase-chip ${ui.activePhraseIdx === i ? 'active' : ''} ${passed ? 'passed' : ''}" data-select-phrase="${i}">
+                          Câu ${i + 1}${passed ? ' ✓' : ''}
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+                <span style="font-size:11px; font-weight:800; color:#94a3b8; white-space:nowrap;">🎯 ${passedPhrases}/${totalPhrases}</span>
+              </div>
+            `
+        }
       </div>
 
-      ${renderElsaSpeakDock({
-        dockKey: 'studio',
-        micBtnId: 'studio-mic-btn',
-        waveformId: 'studio-waveform',
-        statusId: 'studio-mic-status',
-        listening: ui.studioListening,
-        interim: ui.studioInterim,
-        idleLabel: 'Chạm để nói & chấm giọng Mỹ',
-        listeningLabel: 'Đang thu giọng thật của anh... Chạm để chấm',
-        hintHtml: `<strong>💡 Mẹo khẩu hình:</strong> ${esc(drill.tip || 'Đọc chậm rõ âm cuối và nhấn mạnh từ khóa chính!')}`,
-        inputId: 'studio-fallback-input',
-        submitId: 'studio-fallback-check',
-        inputPlaceholder: 'Hoặc gõ lại câu anh đọc để chấm nhanh...',
-        submitLabel: 'Chấm →',
-        compact: true,
-      })}
+      <!-- Flex Scrollable Center Stage: FULL sentence + IPA + Vietnamese + 1-row Audio + Score -->
+      <div class="studio-v2-stage" id="studio-v2-stage">
+        <div class="studio-v2-card">
+          ${
+            !isCustom
+              ? `<div class="studio-v2-drill-meta"><span>${esc(drill.title)}</span><span>·</span><span style="font-family:var(--font-mono); color:#fbbf24;">${esc(drill.symbol)}</span></div>`
+              : `<div class="studio-v2-drill-meta"><span>✎ Câu luyện tự nhập</span></div>`
+          }
+          <div class="studio-v2-sentence clickable-sentence" id="studio-sentence-words">
+            ${renderClickableWords(phraseObj.text, ui.studioScore, phraseObj.focus)}
+          </div>
+          <div class="studio-v2-ipa">${esc(phraseObj.ipa)}</div>
+          <div class="studio-v2-vi">🇻🇳 ${esc(phraseObj.vi)}</div>
 
-      ${renderScorePanel(ui.studioScore, ui.studioRecordingUrl, phraseObj.text)}
-      ${renderABComparePanel({
-        canvasId: 'studio-ab-canvas',
-        targetText: phraseObj.text,
-        recordingUrl: ui.studioRecordingUrl,
-        scoreObj: ui.studioScore,
-        aiAudio: ui.studioAiAudio,
-        aiLoading: ui.studioAiLoading,
-        btnId: 'studio-ab-play-btn',
-      })}
+          <div class="studio-v2-audio-row">
+            <button type="button" class="studio-v2-audio-btn primary" data-speak-normal="${esc(phraseObj.text)}" id="studio-play-normal">
+              🔊 Nghe chuẩn
+            </button>
+            <button type="button" class="studio-v2-audio-btn" data-speak-slow="${esc(phraseObj.text)}" id="studio-play-slow">
+              🐢 Chậm 0.7x
+            </button>
+            ${
+              !isCustom
+                ? `<button type="button" class="studio-v2-audio-btn accent" id="studio-next-unpassed-btn">✨ Câu mới ›</button>`
+                : `<span></span>`
+            }
+          </div>
+        </div>
+
+        ${renderScorePanel(ui.studioScore, ui.studioRecordingUrl, phraseObj.text)}
+        ${renderABComparePanel({
+          canvasId: 'studio-ab-canvas',
+          targetText: phraseObj.text,
+          recordingUrl: ui.studioRecordingUrl,
+          scoreObj: ui.studioScore,
+          aiAudio: ui.studioAiAudio,
+          aiLoading: ui.studioAiLoading,
+          btnId: 'studio-ab-play-btn',
+        })}
+      </div>
+
+      <!-- PINNED BOTTOM VOICE & NON-BLOCKING TIP DOCK (ZERO SCROLLING NEEDED!) -->
+      <div class="chat-studio-dock">
+        <canvas id="studio-waveform" class="studio-v2-waveform ${ui.studioListening ? '' : 'hidden'}"></canvas>
+
+        <!-- LIVE SPOKEN TRANSCRIPT STRIP: ALWAYS ABOVE TIP TRAY so tips NEVER cover words being spoken! -->
+        ${
+          ui.studioListening || ui.studioInterim
+            ? `
+              <div class="chat-live-transcript" id="studio-live-transcript">
+                <strong>${ui.studioListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
+                <span id="studio-mic-status">${esc(ui.studioInterim || 'Đang lắng nghe giọng anh...')}</span>
+              </div>
+            `
+            : ''
+        }
+
+        <!-- COMPACT COLLAPSIBLE TIP TRAY -->
+        ${
+          ui.studioTipOpen
+            ? `
+              <div class="chat-hint-tray" id="studio-tip-tray">
+                <div class="chat-hint-tabs-row">
+                  <strong style="font-size:12px; color:#7dd3fc;">💡 Mẹo khẩu hình giọng Mỹ (${esc(drill.symbol || 'US')})</strong>
+                  <button type="button" class="chat-hint-close" id="studio-close-tip-btn" aria-label="Đóng mẹo">✕</button>
+                </div>
+                <div class="chat-hint-copy" style="font-weight:600; font-size:12.5px; color:#e2e8f0;">
+                  ${esc(drill.tip || 'Đọc chậm rõ âm cuối và nhấn mạnh từ khóa chính! Bấm vào từng từ phía trên để nghe riêng từ đó.')}
+                </div>
+              </div>
+            `
+            : ''
+        }
+
+        <!-- OPTIONAL INLINE KEYBOARD ROW -->
+        ${
+          ui.studioKbdOpen
+            ? `
+              <div class="chat-kbd-row">
+                <input type="text" id="studio-fallback-input" class="text-input" placeholder="Gõ lại câu anh đọc để chấm nhanh..." />
+                <button type="button" class="btn btn-coral btn-sm" id="studio-fallback-check">Chấm →</button>
+              </div>
+            `
+            : ''
+        }
+
+        <!-- ALWAYS-VISIBLE PINNED BOTTOM MIC BAR -->
+        <div class="chat-dock-bar">
+          <button
+            type="button"
+            class="chat-dock-side-btn ${ui.studioTipOpen ? 'active' : ''}"
+            id="studio-toggle-tip-btn"
+            title="Xem mẹo khẩu hình (không che lời đang nói)"
+          >💡 Mẹo</button>
+
+          <button
+            type="button"
+            class="chat-mic-pill-btn ${ui.studioListening ? 'listening' : ''}"
+            id="studio-mic-btn"
+            aria-label="${ui.studioListening ? 'Dừng và chấm điểm' : 'Bấm đọc & chấm giọng Mỹ'}"
+          >
+            ${ui.studioListening ? STOP_SVG : MIC_SVG}
+            <span>${ui.studioListening ? 'Đang nghe · Chạm chấm' : 'Bấm nói chấm điểm'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="chat-dock-side-btn ${ui.studioKbdOpen ? 'active' : ''}"
+            id="studio-toggle-kbd-btn"
+            title="Gõ bàn phím"
+          >⌨️</button>
+        </div>
+      </div>
     </section>
   `;
 }
@@ -7115,10 +7185,30 @@ function bindViewSpecificHandlers() {
     });
   });
 
+  document.getElementById('studio-toggle-tip-btn')?.addEventListener('click', () => {
+    ui.studioTipOpen = !ui.studioTipOpen;
+    renderMain();
+  });
+  document.getElementById('studio-close-tip-btn')?.addEventListener('click', () => {
+    ui.studioTipOpen = false;
+    renderMain();
+  });
+  document.getElementById('studio-toggle-kbd-btn')?.addEventListener('click', () => {
+    ui.studioKbdOpen = !ui.studioKbdOpen;
+    renderMain();
+    if (ui.studioKbdOpen) setTimeout(() => document.getElementById('studio-fallback-input')?.focus(), 40);
+  });
+
   document.getElementById('studio-fallback-check')?.addEventListener('click', () => {
     const val = document.getElementById('studio-fallback-input')?.value.trim();
     if (!val) return;
     runStudioEvaluation(getStudioTargetText(), val, [], null);
+  });
+  document.getElementById('studio-fallback-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const val = e.currentTarget.value.trim();
+      if (val) runStudioEvaluation(getStudioTargetText(), val, [], null);
+    }
   });
 
   // Gói 3: Instant 3-Min Executive Meeting Prep handlers

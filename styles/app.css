@@ -13404,8 +13404,9 @@ body.ux-font-xl .shadow-sentence-text {
   border: none;
   background: linear-gradient(135deg, #0ea5e9, #6366f1);
   color: #ffffff;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 900;
+  white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -13423,10 +13424,190 @@ body.ux-font-xl .shadow-sentence-text {
   flex-shrink: 0;
 }
 
+/* ==================== v75 ZERO-SCROLL PRONUNCIATION STUDIO v2 (EN & ZH) ==================== */
+.studio-v2-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  height: calc(100dvh - 138px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - 138px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  min-height: 450px;
+  border-radius: 18px;
+}
+@media (min-width: 900px) {
+  .studio-v2-shell {
+    height: calc(100vh - 56px);
+    max-height: calc(100vh - 56px);
+  }
+}
 
+.studio-v2-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 21, 46, 0.95);
+}
+.studio-v2-drills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+.studio-v2-drills::-webkit-scrollbar {
+  display: none;
+}
+.studio-v2-drills .drill-pill {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  border-radius: 999px;
+}
+.studio-v2-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.studio-v2-phrases {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1;
+  min-width: 0;
+}
+.studio-v2-phrases::-webkit-scrollbar {
+  display: none;
+}
+.studio-v2-phrase-chip {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.studio-v2-phrase-chip.active {
+  border-color: rgba(56, 189, 248, 0.85);
+  background: rgba(14, 165, 233, 0.24);
+  color: #e0f2fe;
+}
+.studio-v2-phrase-chip.passed {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+}
 
-
-
-
-
-
+.studio-v2-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  -webkit-overflow-scrolling: touch;
+}
+.studio-v2-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 14px 12px 12px;
+  border-radius: 16px;
+  background: rgba(20, 27, 58, 0.84);
+  border: 1px solid rgba(148, 173, 255, 0.2);
+}
+.studio-v2-drill-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+.studio-v2-sentence {
+  font-size: clamp(19px, 5vw, 23px);
+  font-weight: 800;
+  line-height: 1.38;
+  color: #f8fafc;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 6px;
+}
+.studio-v2-sentence .word-token {
+  font-size: inherit;
+  padding: 2px 5px;
+}
+.studio-v2-ipa {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  padding: 6px 11px;
+  line-height: 1.45;
+  max-width: 100%;
+  word-break: break-word;
+}
+.studio-v2-vi {
+  font-size: 13px;
+  color: #93c5fd;
+  line-height: 1.42;
+}
+.studio-v2-audio-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  margin-top: 2px;
+}
+.studio-v2-audio-btn {
+  min-width: 0;
+  padding: 8px 4px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 74, 0.8);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.studio-v2-audio-btn.primary {
+  border: none;
+  background: linear-gradient(135deg, #2563eb, #6366f1);
+  color: #ffffff;
+}
+.studio-v2-audio-btn.accent {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.2);
+  color: #bae6fd;
+}
+.studio-v2-waveform {
+  width: 100%;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+}
+.studio-v2-waveform.hidden {
+  display: none;
+}
