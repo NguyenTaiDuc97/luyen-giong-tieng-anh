@@ -65,6 +65,7 @@ import {
 import { openAiCoachModal, dispatchFlowAction } from './engine/ai-learning-coach.js';
 import { applySavedFontScale, cycleFontScale, openUniversalSearchModal } from './engine/smart-ux-hub.js';
 import { openAddictiveFeedModal, openInteractiveDramaModal } from './engine/addictive-flow-feed.js';
+import { openBossArenaModal, openFortuneWheelModal } from './engine/speaking-boss-arena.js';
 import {
   CHAPTER_ROADMAP,
   EXPLORE_TOPICS,
@@ -269,7 +270,46 @@ if (typeof document !== 'undefined') {
       onSwitchToFeed: () => launchAddictiveFeedEn(),
     });
 
+  const rewardArcadeEn = ({ xp = 25, gems = 0, label = 'Đấu Trường Boss' }) => {
+    try {
+      storage.recordActivity({ xp, minutes: 1, spokenTurns: 1, score: 92, label });
+      if (gems > 0) {
+        const st = storage.getState();
+        st.stats.gems = (st.stats.gems || 0) + gems;
+        storage.saveState?.();
+      }
+      renderMain?.();
+    } catch {}
+  };
+
+  const launchBossArenaEn = () =>
+    openBossArenaModal({
+      lang: 'en',
+      speechEngine,
+      onReward: rewardArcadeEn,
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onOpenWheel: () => launchFortuneWheelEn(),
+    });
+
+  const launchFortuneWheelEn = () =>
+    openFortuneWheelModal({
+      lang: 'en',
+      onReward: rewardArcadeEn,
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onOpenBoss: () => launchBossArenaEn(),
+    });
+
   document.addEventListener('click', (e) => {
+    const bossBtn = e.target?.closest?.('[data-open-boss-arena]');
+    if (bossBtn) {
+      launchBossArenaEn();
+      return;
+    }
+    const wheelBtn = e.target?.closest?.('[data-open-fortune-wheel]');
+    if (wheelBtn) {
+      launchFortuneWheelEn();
+      return;
+    }
     const adxFeedBtn = e.target?.closest?.('[data-open-addictive-feed]');
     if (adxFeedBtn) {
       launchAddictiveFeedEn();

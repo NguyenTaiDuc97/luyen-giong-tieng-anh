@@ -70,6 +70,7 @@ import { getTodaySpeakingDrill } from '../data/daily-content-drops.js';
 import { openAiCoachModal, dispatchFlowAction } from '../engine/ai-learning-coach.js';
 import { applySavedFontScale, cycleFontScale, openUniversalSearchModal } from '../engine/smart-ux-hub.js';
 import { openAddictiveFeedModal, openInteractiveDramaModal } from '../engine/addictive-flow-feed.js';
+import { openBossArenaModal, openFortuneWheelModal } from '../engine/speaking-boss-arena.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -227,7 +228,41 @@ if (typeof document !== 'undefined') {
       onSwitchToFeed: () => launchAddictiveFeedZh(),
     });
 
+  const rewardArcadeZh = ({ xp = 25 }) => {
+    try {
+      zhStorage.addXp?.(xp);
+      renderMain?.();
+    } catch {}
+  };
+
+  const launchBossArenaZh = () =>
+    openBossArenaModal({
+      lang: 'zh',
+      speechEngine: zhSpeechEngine,
+      onReward: rewardArcadeZh,
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onOpenWheel: () => launchFortuneWheelZh(),
+    });
+
+  const launchFortuneWheelZh = () =>
+    openFortuneWheelModal({
+      lang: 'zh',
+      onReward: rewardArcadeZh,
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onOpenBoss: () => launchBossArenaZh(),
+    });
+
   document.addEventListener('click', (e) => {
+    const bossBtn = e.target?.closest?.('[data-open-boss-arena]');
+    if (bossBtn) {
+      launchBossArenaZh();
+      return;
+    }
+    const wheelBtn = e.target?.closest?.('[data-open-fortune-wheel]');
+    if (wheelBtn) {
+      launchFortuneWheelZh();
+      return;
+    }
     const adxFeedBtn = e.target?.closest?.('[data-open-addictive-feed]');
     if (adxFeedBtn) {
       launchAddictiveFeedZh();

@@ -12617,6 +12617,486 @@ body.ux-font-xl .shadow-sentence-text {
   gap: 5px;
 }
 
+/* ==================== v71 SPEAKING BOSS ARENA & NEON FORTUNE WHEEL ==================== */
+.ux-mood-chip.ux-mood-boss {
+  border-color: rgba(244, 63, 94, 0.8);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.36), rgba(249, 115, 22, 0.28));
+  color: #ffe4e6;
+}
+
+.arc-hub-card {
+  border-radius: 18px;
+  padding: 13px 14px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(244, 63, 94, 0.42);
+  background: linear-gradient(150deg, rgba(42, 16, 48, 0.95), rgba(15, 21, 46, 0.98));
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.arc-hub-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.arc-player-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.arc-kicker {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #fda4af;
+}
+.arc-subline {
+  font-size: 12.8px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+.arc-wheel-pill {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.52);
+  background: rgba(234, 179, 8, 0.16);
+  color: #fde047;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.arc-wheel-pill.ready {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.34), rgba(249, 115, 22, 0.34));
+  border-color: rgba(250, 204, 21, 0.9);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.32);
+}
+.arc-xp-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.arc-xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f43f5e, #f97316, #facc15);
+  transition: width 0.35s ease;
+}
+.arc-boss-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 15px;
+  border: 1px solid rgba(251, 113, 133, 0.72);
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.42), rgba(234, 88, 12, 0.32));
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.25);
+  transition: transform 0.14s ease;
+}
+.arc-boss-banner:active {
+  transform: scale(0.985);
+}
+.arc-boss-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(253, 164, 175, 0.45);
+  flex-shrink: 0;
+}
+.arc-boss-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.arc-boss-tag {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: #fde047;
+}
+.arc-boss-copy strong {
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  line-height: 1.25;
+}
+.arc-boss-copy small {
+  font-size: 11px;
+  color: #ffe4e6;
+  line-height: 1.3;
+}
+.arc-boss-go {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #111827;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+
+/* Boss Arena Modal */
+.arc-arena-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.arc-arena-body > * {
+  flex: 0 0 auto;
+}
+.arc-roster-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.arc-roster-pill {
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.82);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.arc-roster-pill.ko {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+.arc-roster-pill.active {
+  border-color: rgba(251, 113, 133, 0.9);
+  background: rgba(225, 29, 72, 0.34);
+  color: #ffffff;
+}
+
+@keyframes arc-crit-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+.arc-boss-stage {
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: linear-gradient(155deg, rgba(44, 15, 38, 0.95), rgba(15, 21, 44, 0.98));
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.arc-boss-stage.crit-shake {
+  animation: arc-crit-shake 0.36s ease;
+  border-color: rgba(250, 204, 21, 0.9);
+  box-shadow: 0 0 26px rgba(250, 204, 21, 0.32);
+}
+.arc-boss-stage.hit-shake {
+  animation: arc-crit-shake 0.24s ease;
+}
+.arc-boss-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.arc-boss-id {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.arc-boss-emblem {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: rgba(225, 29, 72, 0.24);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  flex-shrink: 0;
+}
+.arc-boss-lvl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fda4af;
+}
+.arc-boss-name {
+  font-size: 14.5px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.arc-hearts {
+  font-size: 15px;
+  letter-spacing: 1px;
+  flex-shrink: 0;
+}
+.arc-hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arc-hp-lbl {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fb7185;
+}
+.arc-hp-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  overflow: hidden;
+}
+.arc-hp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e11d48, #f97316, #facc15);
+  transition: width 0.35s ease;
+}
+.arc-hp-num {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fecdd3;
+}
+.arc-boss-attack-bubble {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(10, 14, 30, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.arc-hit-banner {
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.arc-hit-banner.crit {
+  background: rgba(234, 179, 8, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.82);
+  color: #fef08a;
+}
+.arc-hit-banner.hit {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  color: #a7f3d0;
+}
+.arc-hit-banner.miss {
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(248, 113, 113, 0.7);
+  color: #fecaca;
+}
+.arc-weapon-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.arc-mode-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.arc-mode-pill {
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.84);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.arc-mode-pill.active {
+  border-color: rgba(251, 146, 60, 0.85);
+  background: rgba(234, 88, 12, 0.28);
+  color: #ffedd5;
+}
+.arc-strike-mic-btn {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(135deg, #e11d48, #f97316);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(225, 29, 72, 0.36);
+}
+.arc-strike-mic-btn.recording {
+  background: linear-gradient(135deg, #facc15, #f97316);
+  color: #111827;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.32), 0 8px 22px rgba(249, 115, 22, 0.45);
+}
+.arc-victory-box {
+  padding: 18px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  background: linear-gradient(155deg, rgba(45, 27, 68, 0.96), rgba(15, 23, 48, 0.98));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 11px;
+}
+.arc-victory-emoji {
+  font-size: 56px;
+  line-height: 1;
+  filter: drop-shadow(0 0 18px rgba(250, 204, 21, 0.6));
+}
+.arc-victory-box h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  color: #fde047;
+}
+.arc-trophy-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.24);
+  border: 1px solid rgba(192, 132, 252, 0.65);
+  color: #e9d5ff;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.arc-wheel-cta-btn {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 13px;
+  border: 1px solid rgba(250, 204, 21, 0.72);
+  background: rgba(234, 179, 8, 0.2);
+  color: #fef08a;
+  font-size: 13.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+/* Neon 6-Slice Fortune Wheel */
+.arc-wheel-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+.arc-ticket-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arc-wheel-stage {
+  position: relative;
+  width: 236px;
+  height: 236px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0;
+}
+.arc-wheel-pointer {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  font-size: 24px;
+  color: #fde047;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+.arc-wheel-disc {
+  position: relative;
+  width: 224px;
+  height: 224px;
+  border-radius: 50%;
+  border: 4px solid #fde047;
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.34), inset 0 0 18px rgba(0, 0, 0, 0.45);
+  background: conic-gradient(
+    #e11d48 0deg 60deg,
+    #2563eb 60deg 120deg,
+    #d97706 120deg 180deg,
+    #059669 180deg 240deg,
+    #7c3aed 240deg 300deg,
+    #db2777 300deg 360deg
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.arc-wheel-lbl {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-left: -34px;
+  margin-top: -11px;
+  width: 68px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+.arc-wheel-hub {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #0f172a;
+  border: 3px solid #fde047;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  z-index: 2;
+}
+.arc-prize-banner {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 13px;
+  border: 1px solid rgba(52, 211, 153, 0.7);
+  background: rgba(16, 185, 129, 0.2);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.arc-prize-banner strong {
+  font-size: 15px;
+  color: #6ee7b7;
+}
+.arc-prize-banner span {
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+.arc-no-ticket-tip {
+  font-size: 12.5px;
+  color: #cbd5e1;
+  text-align: center;
+}
+
+
 
 
 

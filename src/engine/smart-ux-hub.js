@@ -93,12 +93,12 @@ export function renderSmartUxBarHtml(lang = 'en') {
         >${scaleLbl}</button>
       </div>
       <div class="ux-mood-strip" role="group" aria-label="Chọn nhanh chế độ học">
+        <button type="button" class="ux-mood-chip ux-mood-boss" data-open-boss-arena="${lang}">⚔️ Đấu Boss</button>
         <button type="button" class="ux-mood-chip ux-mood-hot" data-open-addictive-feed="${lang}">⚡ Lướt 60s</button>
         <button type="button" class="ux-mood-chip ux-mood-drama" data-open-drama-studio="${lang}">🎭 Nhập vai 1-1</button>
         <button type="button" class="ux-mood-chip" data-ai-flow-action="commute-packs">🚗 Lái xe</button>
         <button type="button" class="ux-mood-chip" data-ai-flow-action="fluency-native">🗣 Bản xứ</button>
         <button type="button" class="ux-mood-chip" data-ai-flow-action="live-call">🎙 Gọi AI</button>
-        <button type="button" class="ux-mood-chip" data-ai-flow-action="fluency-432">🔥 4-3-2</button>
       </div>
     </div>
   `;

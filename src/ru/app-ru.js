@@ -20,7 +20,8 @@ import { pickDailyIndex } from '../engine/daily-rotation.js';
 import { createRussianZeroController, renderZeroHeroCardHtml } from './engine/zero-starter-ui.js';
 import { dispatchFlowAction, openAiCoachModal, renderAiCoachCardHtml } from '../engine/ai-learning-coach.js';
 import { applySavedFontScale, cycleFontScale, openUniversalSearchModal, renderSmartUxBarHtml } from '../engine/smart-ux-hub.js';
-import { openAddictiveFeedModal, openInteractiveDramaModal, renderAddictiveHookHubHtml } from '../engine/addictive-flow-feed.js';
+import { openAddictiveFeedModal, openInteractiveDramaModal } from '../engine/addictive-flow-feed.js';
+import { openBossArenaModal, openFortuneWheelModal, renderArcadeGameHubHtml } from '../engine/speaking-boss-arena.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
 
@@ -231,7 +232,7 @@ function renderTodayTab() {
 
       ${renderSmartUxBarHtml('ru')}
 
-      ${renderAddictiveHookHubHtml('ru')}
+      ${renderArcadeGameHubHtml('ru')}
 
       ${renderZeroHeroCardHtml(state.completedZeroLessons || [])}
 
@@ -768,7 +769,43 @@ const launchDramaStudioRu = () =>
     onSwitchToFeed: () => launchAddictiveFeedRu(),
   });
 
+const rewardArcadeRu = ({ xp = 25, gems = 0 }) => {
+  state.xp = (state.xp || 0) + xp;
+  state.gems = (state.gems || 10) + gems;
+  saveState();
+  renderMain();
+};
+
+const launchBossArenaRu = () =>
+  openBossArenaModal({
+    lang: 'ru',
+    speechEngine: ruSpeechEngine,
+    onReward: rewardArcadeRu,
+    onToast: (msg) => showToast(msg),
+    onOpenWheel: () => launchFortuneWheelRu(),
+  });
+
+const launchFortuneWheelRu = () =>
+  openFortuneWheelModal({
+    lang: 'ru',
+    onReward: rewardArcadeRu,
+    onToast: (msg) => showToast(msg),
+    onOpenBoss: () => launchBossArenaRu(),
+  });
+
 document.addEventListener('click', (e) => {
+  const bossBtn = e.target?.closest?.('[data-open-boss-arena]');
+  if (bossBtn) {
+    launchBossArenaRu();
+    return;
+  }
+
+  const wheelBtn = e.target?.closest?.('[data-open-fortune-wheel]');
+  if (wheelBtn) {
+    launchFortuneWheelRu();
+    return;
+  }
+
   const adxFeedBtn = e.target?.closest?.('[data-open-addictive-feed]');
   if (adxFeedBtn) {
     launchAddictiveFeedRu();
