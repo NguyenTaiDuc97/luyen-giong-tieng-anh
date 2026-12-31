@@ -5967,8 +5967,22 @@ function bindElsaSuiteHandlers() {
     speechEngine.stopSpeaking();
     ui.elsa.dictListening = true;
     renderMain();
+  const extractSpeechResult = (payload, extraAlts = []) => {
+    if (payload && typeof payload === 'object') {
+      return {
+        transcript: String(payload.transcript || '').trim(),
+        alternatives: Array.isArray(payload.alternatives) ? payload.alternatives : [],
+      };
+    }
+    return {
+      transcript: String(payload || '').trim(),
+      alternatives: Array.isArray(extraAlts) ? extraAlts : [],
+    };
+  };
+
     speechEngine.startListening({
-      onResult: (transcript, alternatives) => {
+      onResult: (payload, extraAlts) => {
+        const { transcript, alternatives } = extractSpeechResult(payload, extraAlts);
         const res = scorePronunciation(targetWord, transcript, alternatives);
         ui.elsa.dictScore = res;
         ui.elsa.dictListening = false;
@@ -6010,7 +6024,11 @@ function bindElsaSuiteHandlers() {
     ui.elsa.videoListening = true;
     renderMain();
     speechEngine.startListening({
-      onResult: (transcript, alternatives) => {
+      onResult: (payload, extraAlts) => {
+        const { transcript, alternatives } =
+          payload && typeof payload === 'object'
+            ? { transcript: String(payload.transcript || '').trim(), alternatives: Array.isArray(payload.alternatives) ? payload.alternatives : [] }
+            : { transcript: String(payload || '').trim(), alternatives: Array.isArray(extraAlts) ? extraAlts : [] };
         const res = scorePronunciation(clip.targetPhrase, transcript, alternatives);
         ui.elsa.videoScore = res;
         ui.elsa.videoListening = false;
@@ -6128,7 +6146,11 @@ function bindElsaSuiteHandlers() {
     ui.elsa.shadowListening = true;
     renderMain();
     speechEngine.startListening({
-      onResult: (transcript, alternatives) => {
+      onResult: (payload, extraAlts) => {
+        const { transcript, alternatives } =
+          payload && typeof payload === 'object'
+            ? { transcript: String(payload.transcript || '').trim(), alternatives: Array.isArray(payload.alternatives) ? payload.alternatives : [] }
+            : { transcript: String(payload || '').trim(), alternatives: Array.isArray(extraAlts) ? extraAlts : [] };
         const res = scorePronunciation(item.text, transcript, alternatives);
         ui.elsa.shadowScore = res;
         ui.elsa.shadowListening = false;
@@ -6152,7 +6174,8 @@ function bindElsaSuiteHandlers() {
   const startMtgSegment = () => {
     if (!ui.elsa.mtgRecording) return;
     speechEngine.startListening({
-      onInterim: (txt) => {
+      onInterim: (rawTxt) => {
+        const txt = typeof rawTxt === 'string' ? rawTxt : String(rawTxt?.transcript || '');
         ui.elsa.mtgInterim = txt;
         const log = document.querySelector('.elsa-meeting-log');
         if (log) {
@@ -6166,11 +6189,12 @@ function bindElsaSuiteHandlers() {
           log.scrollTop = log.scrollHeight;
         }
       },
-      onResult: (transcript) => {
-        if (transcript && transcript.trim()) {
+      onResult: (payload) => {
+        const transcript = (typeof payload === 'string' ? payload : String(payload?.transcript || '')).trim();
+        if (transcript) {
           const sec = Math.max(0, Math.round((Date.now() - (ui.elsa.mtgStartTs || Date.now())) / 1000));
           const ts = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-          ui.elsa.mtgEntries.push({ ts, text: transcript.trim() });
+          ui.elsa.mtgEntries.push({ ts, text: transcript });
         }
         ui.elsa.mtgInterim = '';
         if (ui.elsa.mtgRecording) {
@@ -6276,7 +6300,11 @@ function bindElsaSuiteHandlers() {
     ui.elsa.grammarListening = true;
     renderMain();
     speechEngine.startListening({
-      onResult: (transcript, alternatives) => {
+      onResult: (payload, extraAlts) => {
+        const { transcript, alternatives } =
+          payload && typeof payload === 'object'
+            ? { transcript: String(payload.transcript || '').trim(), alternatives: Array.isArray(payload.alternatives) ? payload.alternatives : [] }
+            : { transcript: String(payload || '').trim(), alternatives: Array.isArray(extraAlts) ? extraAlts : [] };
         const res = scorePronunciation(item.correctSentence, transcript, alternatives);
         ui.elsa.grammarScore = res;
         ui.elsa.grammarListening = false;
@@ -6324,7 +6352,11 @@ function bindElsaSuiteHandlers() {
     ui.elsa.studySetListening = true;
     renderMain();
     speechEngine.startListening({
-      onResult: (transcript, alternatives) => {
+      onResult: (payload, extraAlts) => {
+        const { transcript, alternatives } =
+          payload && typeof payload === 'object'
+            ? { transcript: String(payload.transcript || '').trim(), alternatives: Array.isArray(payload.alternatives) ? payload.alternatives : [] }
+            : { transcript: String(payload || '').trim(), alternatives: Array.isArray(extraAlts) ? extraAlts : [] };
         const res = scorePronunciation(phrase.text, transcript, alternatives);
         ui.elsa.studySetScore = res;
         ui.elsa.studySetListening = false;

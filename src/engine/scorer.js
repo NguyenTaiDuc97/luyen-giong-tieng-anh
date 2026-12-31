@@ -40,6 +40,20 @@ function normalizeText(str) {
     .replace(/\s+/g, ' ')
     .trim();
 
+  // Normalize common Safari/Chrome ASR variants for EV & business abbreviations (e.g. "Q 4" / "q for" -> "q4", "e v" -> "ev")
+  clean = clean
+    .replace(/\b(?:q|queue|cue)\s*(?:1|one|won)\b/g, 'q1')
+    .replace(/\b(?:q|queue|cue)\s*(?:2|two|to|too)\b/g, 'q2')
+    .replace(/\b(?:q|queue|cue)\s*(?:3|three)\b/g, 'q3')
+    .replace(/\b(?:q|queue|cue)\s*(?:4|four|for)\b/g, 'q4')
+    .replace(/\be\s+v\b/g, 'ev')
+    .replace(/\bs\s+u\s+v\b/g, 'suv')
+    .replace(/\ba\s+i\b/g, 'ai')
+    .replace(/\bv\s+i\s+p\b/g, 'vip')
+    .replace(/\bk\s+p\s+i\b/g, 'kpi')
+    .replace(/\bc\s+e\s+o\b/g, 'ceo')
+    .replace(/\bb\s*(?:2|two|to)\s*b\b/g, 'b2b');
+
   // Expand contractions so "I'm" matches "I am" fairly
   const tokens = clean.split(' ').flatMap((tok) => {
     if (CONTRACTION_EXPANSIONS[tok]) {
@@ -71,7 +85,7 @@ function levenshtein(a, b) {
 function phoneticKey(word) {
   return word
     .toLowerCase()
-    .replace(/[^a-z]/g, '')
+    .replace(/[^a-z0-9]/g, '')
     .replace(/ph/g, 'f')
     .replace(/ck/g, 'k')
     .replace(/qu/g, 'kw')
@@ -132,7 +146,7 @@ function alignWords(targetRawWords, spokenTokens) {
   for (let i = 0; i < targetRawWords.length; i++) {
     const display = targetRawWords[i];
     const normTokens = normalizeText(display);
-    const normWord = normTokens[0] || display.toLowerCase().replace(/[^a-z]/g, '');
+    const normWord = normTokens[0] || display.toLowerCase().replace(/[^a-z0-9]/g, '');
 
     if (!normWord) {
       results.push({ display, score: 100, status: 'good', matched: '' });
@@ -177,14 +191,24 @@ function alignWords(targetRawWords, spokenTokens) {
 }
 
 export function scorePronunciation(targetSentence, spokenTranscript, alternatives = []) {
+  // Defensive unwrap: if caller passes speechEngine's { transcript, alternatives } object directly, extract safely!
+  let primarySpoken = spokenTranscript;
+  let altList = Array.isArray(alternatives) ? alternatives : [];
+  if (spokenTranscript && typeof spokenTranscript === 'object') {
+    primarySpoken = spokenTranscript.transcript || '';
+    if (!altList.length && Array.isArray(spokenTranscript.alternatives)) {
+      altList = spokenTranscript.alternatives;
+    }
+  }
+
   const targetRawWords = String(targetSentence || '')
     .trim()
     .split(/\s+/)
     .filter(Boolean);
 
   const candidates = [
-    spokenTranscript,
-    ...alternatives.map((a) => (typeof a === 'string' ? a : a.transcript)),
+    String(primarySpoken || '').trim(),
+    ...altList.map((a) => (typeof a === 'string' ? a : a?.transcript || '')),
   ].filter(Boolean);
 
   if (!candidates.length || !targetRawWords.length) {
