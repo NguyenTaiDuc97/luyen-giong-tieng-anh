@@ -20,6 +20,7 @@ import { pickDailyIndex } from '../engine/daily-rotation.js';
 import { createRussianZeroController, renderZeroHeroCardHtml } from './engine/zero-starter-ui.js';
 import { dispatchFlowAction, openAiCoachModal, renderAiCoachCardHtml } from '../engine/ai-learning-coach.js';
 import { applySavedFontScale, cycleFontScale, openUniversalSearchModal, renderSmartUxBarHtml } from '../engine/smart-ux-hub.js';
+import { openAddictiveFeedModal, openInteractiveDramaModal, renderAddictiveHookHubHtml } from '../engine/addictive-flow-feed.js';
 
 const STORAGE_KEY = 'ruspeak_daily_state_v1';
 
@@ -229,6 +230,8 @@ function renderTodayTab() {
       </div>
 
       ${renderSmartUxBarHtml('ru')}
+
+      ${renderAddictiveHookHubHtml('ru')}
 
       ${renderZeroHeroCardHtml(state.completedZeroLessons || [])}
 
@@ -737,7 +740,47 @@ if (typeof window !== 'undefined') {
   });
 }
 
+const launchAddictiveFeedRu = () =>
+  openAddictiveFeedModal({
+    lang: 'ru',
+    speechEngine: ruSpeechEngine,
+    onReward: ({ xp = 15, gems = 0 }) => {
+      state.xp = (state.xp || 0) + xp;
+      state.gems = (state.gems || 10) + gems;
+      saveState();
+      renderMain();
+    },
+    onToast: (msg) => showToast(msg),
+    onSwitchToDrama: () => launchDramaStudioRu(),
+  });
+
+const launchDramaStudioRu = () =>
+  openInteractiveDramaModal({
+    lang: 'ru',
+    speechEngine: ruSpeechEngine,
+    onReward: ({ xp = 35, gems = 2 }) => {
+      state.xp = (state.xp || 0) + xp;
+      state.gems = (state.gems || 10) + gems;
+      saveState();
+      renderMain();
+    },
+    onToast: (msg) => showToast(msg),
+    onSwitchToFeed: () => launchAddictiveFeedRu(),
+  });
+
 document.addEventListener('click', (e) => {
+  const adxFeedBtn = e.target?.closest?.('[data-open-addictive-feed]');
+  if (adxFeedBtn) {
+    launchAddictiveFeedRu();
+    return;
+  }
+
+  const adxDramaBtn = e.target?.closest?.('[data-open-drama-studio]');
+  if (adxDramaBtn) {
+    launchDramaStudioRu();
+    return;
+  }
+
   const uxSearchBtn = e.target?.closest?.('[data-open-ux-search]');
   if (uxSearchBtn) {
     openUniversalSearchModal({

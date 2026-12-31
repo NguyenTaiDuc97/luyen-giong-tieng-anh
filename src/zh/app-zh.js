@@ -69,6 +69,7 @@ import {
 import { getTodaySpeakingDrill } from '../data/daily-content-drops.js';
 import { openAiCoachModal, dispatchFlowAction } from '../engine/ai-learning-coach.js';
 import { applySavedFontScale, cycleFontScale, openUniversalSearchModal } from '../engine/smart-ux-hub.js';
+import { openAddictiveFeedModal, openInteractiveDramaModal } from '../engine/addictive-flow-feed.js';
 
 const proStudioZh = createProStudioController({
   lang: 'zh',
@@ -198,7 +199,45 @@ if (typeof document !== 'undefined') {
     }
   });
 
+  const launchAddictiveFeedZh = () =>
+    openAddictiveFeedModal({
+      lang: 'zh',
+      speechEngine: zhSpeechEngine,
+      onReward: ({ xp = 15 }) => {
+        try {
+          zhStorage.addXp?.(xp);
+          renderMain?.();
+        } catch {}
+      },
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onSwitchToDrama: () => launchDramaStudioZh(),
+    });
+
+  const launchDramaStudioZh = () =>
+    openInteractiveDramaModal({
+      lang: 'zh',
+      speechEngine: zhSpeechEngine,
+      onReward: ({ xp = 35 }) => {
+        try {
+          zhStorage.addXp?.(xp);
+          renderMain?.();
+        } catch {}
+      },
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onSwitchToFeed: () => launchAddictiveFeedZh(),
+    });
+
   document.addEventListener('click', (e) => {
+    const adxFeedBtn = e.target?.closest?.('[data-open-addictive-feed]');
+    if (adxFeedBtn) {
+      launchAddictiveFeedZh();
+      return;
+    }
+    const adxDramaBtn = e.target?.closest?.('[data-open-drama-studio]');
+    if (adxDramaBtn) {
+      launchDramaStudioZh();
+      return;
+    }
     const uxSearchBtn = e.target?.closest?.('[data-open-ux-search]');
     if (uxSearchBtn) {
       openUniversalSearchModal({

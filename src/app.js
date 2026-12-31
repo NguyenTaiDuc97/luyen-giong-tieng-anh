@@ -64,6 +64,7 @@ import {
 } from './engine/archive-store.js';
 import { openAiCoachModal, dispatchFlowAction } from './engine/ai-learning-coach.js';
 import { applySavedFontScale, cycleFontScale, openUniversalSearchModal } from './engine/smart-ux-hub.js';
+import { openAddictiveFeedModal, openInteractiveDramaModal } from './engine/addictive-flow-feed.js';
 import {
   CHAPTER_ROADMAP,
   EXPLORE_TOPICS,
@@ -230,7 +231,55 @@ if (typeof document !== 'undefined') {
     }
   });
 
+  const launchAddictiveFeedEn = () =>
+    openAddictiveFeedModal({
+      lang: 'en',
+      speechEngine,
+      onReward: ({ xp = 15, gems = 0, label = 'Lướt Phản Xạ 60s' }) => {
+        try {
+          storage.recordActivity({ xp, minutes: 1, spokenTurns: 1, score: 92, label });
+          if (gems > 0) {
+            const st = storage.getState();
+            st.stats.gems = (st.stats.gems || 0) + gems;
+            storage.saveState?.();
+          }
+          renderMain?.();
+        } catch {}
+      },
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onSwitchToDrama: () => launchDramaStudioEn(),
+    });
+
+  const launchDramaStudioEn = () =>
+    openInteractiveDramaModal({
+      lang: 'en',
+      speechEngine,
+      onReward: ({ xp = 35, gems = 2, label = 'Phim Ngắn Tương Tác' }) => {
+        try {
+          storage.recordActivity({ xp, minutes: 2, spokenTurns: 2, score: 94, label });
+          if (gems > 0) {
+            const st = storage.getState();
+            st.stats.gems = (st.stats.gems || 0) + gems;
+            storage.saveState?.();
+          }
+          renderMain?.();
+        } catch {}
+      },
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      onSwitchToFeed: () => launchAddictiveFeedEn(),
+    });
+
   document.addEventListener('click', (e) => {
+    const adxFeedBtn = e.target?.closest?.('[data-open-addictive-feed]');
+    if (adxFeedBtn) {
+      launchAddictiveFeedEn();
+      return;
+    }
+    const adxDramaBtn = e.target?.closest?.('[data-open-drama-studio]');
+    if (adxDramaBtn) {
+      launchDramaStudioEn();
+      return;
+    }
     const uxSearchBtn = e.target?.closest?.('[data-open-ux-search]');
     if (uxSearchBtn) {
       openUniversalSearchModal({

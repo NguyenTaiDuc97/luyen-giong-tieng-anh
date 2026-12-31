@@ -39,6 +39,7 @@ import { ZH_PHONEME_DRILLS } from '../src/zh/data/curriculum-zh.js';
 import { getAllDailySpeakingSentences } from '../src/data/daily-content-drops.js';
 import { getAllLiveCallStudioSentences } from '../src/data/live-call-topics.js';
 import { getAllNaturalFluencyStudioSentences } from '../src/data/natural-fluency-pack.js';
+import { getAllAddictiveStudioSentences } from '../src/data/addictive-stories-pack.js';
 import { HSK5_PACK, HSK6_PACK } from '../src/zh/data/hsk5-9-pack.js';
 import { HSK7_PACK, HSK8_PACK, HSK9_PACK } from '../src/zh/data/hsk7-8-9-pack.js';
 
@@ -101,6 +102,7 @@ function collectEnSentences() {
   for (const s of getAllDailySpeakingSentences('en')) add(s);
   for (const s of getAllLiveCallStudioSentences('en')) add(s);
   for (const s of getAllNaturalFluencyStudioSentences('en')) add(s);
+  for (const s of getAllAddictiveStudioSentences('en')) add(s);
   for (const s of SHADOWING_PACKS || []) add(s.text);
   for (const topic of EN_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -153,6 +155,7 @@ function collectZhSentences() {
   for (const s of getAllDailySpeakingSentences('zh')) add(s);
   for (const s of getAllLiveCallStudioSentences('zh')) add(s);
   for (const s of getAllNaturalFluencyStudioSentences('zh')) add(s);
+  for (const s of getAllAddictiveStudioSentences('zh')) add(s);
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
   for (const topic of ZH_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -279,6 +282,7 @@ async function main() {
   for (const s of getAllLiveCallStudioSentences('ru')) addRu(s);
   for (const s of getAllRuZeroStudioSentences()) addRu(s);
   for (const s of getAllNaturalFluencyStudioSentences('ru')) addRu(s);
+  for (const s of getAllAddictiveStudioSentences('ru')) addRu(s);
   const ruItems = [...ruMap.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
   const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 6);
   const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 6);
