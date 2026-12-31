@@ -739,10 +739,13 @@ export const CONVERSATION_SCENARIOS = [
   },
 ];
 
-// Smart Free-Talk Daily Coach responder (100% offline/client-side intelligence with human empathy & non-repeating variants)
-export function generateFreeTalkReply(userText, turnIndex = 0, history = []) {
+// Smart Free-Talk Daily Coach responder (100% offline/client-side intelligence with human empathy & cross-day anti-repeat)
+export function generateFreeTalkReply(userText, turnIndex = 0, history = [], passedPromptTexts = []) {
   const lower = (userText || '').toLowerCase();
-  const used = new Set((history || []).filter((m) => m.role === 'coach').map((m) => m.text));
+  const used = new Set([
+    ...(history || []).filter((m) => m.role === 'coach').map((m) => m.text),
+    ...(Array.isArray(passedPromptTexts) ? passedPromptTexts : []),
+  ]);
   const pickVariant = (list) => {
     const fresh = list.filter((item) => !used.has(item.coach));
     const pool = fresh.length ? fresh : list;
@@ -1039,9 +1042,81 @@ export function generateFreeTalkReply(userText, turnIndex = 0, history = []) {
         { level: 'Chuẩn Mỹ', text: 'Thanks Emma! This daily chat really helps me think directly in English.' },
       ],
     },
+    {
+      coach: "Love your energy on that! Quick curveball: if a foreign client visits Vietnam for the first time, what local dish are you taking them to try first?",
+      vi: 'Thích năng lượng câu đó quá! Đổi gió chút nha: nếu có khách nước ngoài lần đầu sang Việt Nam, anh sẽ dẫn họ ăn món gì đầu tiên?',
+      hints: [
+        { level: 'Cơ bản', text: 'I would take them for authentic Vietnamese pho and iced coffee.' },
+        { level: 'Tự nhiên', text: "Definitely authentic bun cha or pho — international guests always fall in love with it." },
+        { level: 'Chuẩn Mỹ', text: "First stop is legit street-style pho and a strong Vietnamese iced coffee — instant icebreaker!" },
+      ],
+    },
+    {
+      coach: "That makes total sense! Speaking of daily habits, are you more of an early-bird strategist or a late-night deep thinker?",
+      vi: 'Quá hợp lý luôn! Nói tới thói quen hằng ngày, anh thuộc kiểu dậy sớm vạch chiến lược hay hay suy nghĩ sâu vào buổi tối?',
+      hints: [
+        { level: 'Cơ bản', text: 'I am definitely a morning person because my mind is fresh early in the day.' },
+        { level: 'Tự nhiên', text: "Early bird for sure — I get my best strategic work done before nine a.m." },
+        { level: 'Chuẩn Mỹ', text: "Mostly an early riser, though I love reviewing big ideas quietly late at night once things calm down." },
+      ],
+    },
+    {
+      coach: "Super sharp answer! Quick leadership question: what's one quality you always look for when hiring someone onto your team?",
+      vi: 'Trả lời cực sắc! Câu hỏi lãnh đạo nhanh: phẩm chất số 1 anh luôn tìm khi tuyển người vào đội ngũ của mình là gì?',
+      hints: [
+        { level: 'Cơ bản', text: 'I look for people who are honest, proactive, and eager to learn.' },
+        { level: 'Tự nhiên', text: "Ownership! I love working with people who solve problems instead of making excuses." },
+        { level: 'Chuẩn Mỹ', text: "Hands down, hunger to grow and extreme ownership — skills can be trained, attitude can't." },
+      ],
+    },
+    {
+      coach: "Haha I respect that! By the way, if you could teleport anywhere in the world for dinner tonight, which city are you picking?",
+      vi: 'Haha nể anh luôn! Nhân tiện, nếu tối nay anh có thể dịch chuyển tức thời tới bất kỳ thành phố nào trên thế giới để ăn tối, anh chọn đâu?',
+      hints: [
+        { level: 'Cơ bản', text: 'I would pick Tokyo for fresh sushi and great city views.' },
+        { level: 'Tự nhiên', text: "Probably New York for a great steakhouse, or Tokyo for authentic ramen." },
+        { level: 'Chuẩn Mỹ', text: "Easy — San Francisco by the bay for seafood, or Tokyo for an unforgettable omakase dinner!" },
+      ],
+    },
+    {
+      coach: "Ooh solid perspective! What's one piece of tech or gadget you use every single day that you seriously couldn't live without?",
+      vi: 'Ồ góc nhìn chất quá! Có món đồ công nghệ nào anh dùng mỗi ngày mà thiếu nó là thấy thiếu hẳn không?',
+      hints: [
+        { level: 'Cơ bản', text: 'Definitely my smartphone and wireless earbuds for calls and podcasts.' },
+        { level: 'Tự nhiên', text: "My phone and smartwatch — they keep my calendar and workouts completely on track." },
+        { level: 'Chuẩn Mỹ', text: "Aside from my phone, noise-canceling earbuds are a lifesaver on flights and busy workdays." },
+      ],
+    },
+    {
+      coach: "Nice, you said that so smoothly! Let's switch gears — what's one thing you want to accomplish before this month wraps up?",
+      vi: 'Hay quá, anh nói câu đó mượt ghê! Đổi chủ đề chút nhé — có một việc gì anh quyết tâm hoàn thành trước khi hết tháng này không?',
+      hints: [
+        { level: 'Cơ bản', text: 'I want to finish our monthly sales goal and keep my English streak.' },
+        { level: 'Tự nhiên', text: "Hitting our region's monthly EV target while keeping my daily English streak unbroken." },
+        { level: 'Chuẩn Mỹ', text: "Closing out the month above forecast and feeling even more effortless on English calls!" },
+      ],
+    },
+    {
+      coach: "I love how clear you are! Imagine you're pitching electric cars to a friend who's never driven an EV — what's your one-sentence hook?",
+      vi: 'Thích cách anh nói rõ ràng ghê! Tưởng tượng anh đang rủ một người bạn chưa bao giờ lái xe điện thử xe — câu chốt 1 hơi của anh là gì?',
+      hints: [
+        { level: 'Cơ bản', text: 'It is super quiet, smooth, and saves you a lot of money on gas.' },
+        { level: 'Tự nhiên', text: "Once you feel the silent instant acceleration, you'll never want to go back to gas!" },
+        { level: 'Chuẩn Mỹ', text: "Just take it around the block once — whisper-quiet cabin, instant torque, and zero gas stations!" },
+      ],
+    },
+    {
+      coach: "Spot on! One more fun one — what's a small daily win that instantly puts you in a great mood?",
+      vi: 'Chuẩn không cần chỉnh! Thêm một câu vui nữa nhé — thắng lợi nhỏ nào trong ngày giúp tâm trạng anh lên phơi phới ngay lập tức?',
+      hints: [
+        { level: 'Cơ bản', text: 'Finishing my morning tasks early and hearing good news from my team.' },
+        { level: 'Tự nhiên', text: "A great workout in the morning or a happy customer picking up their new car!" },
+        { level: 'Chuẩn Mỹ', text: "Knocking out my top priority before lunch and nailing a clean English speaking session!" },
+      ],
+    },
   ];
 
-  const picked = followUps[turnIndex % followUps.length];
+  const picked = pickVariant(followUps);
   return { ...picked, upgrade };
 }
 

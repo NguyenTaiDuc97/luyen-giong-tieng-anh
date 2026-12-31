@@ -304,6 +304,42 @@ const GENERAL_HUMAN_FOLLOWUPS = [
       { hanzi: '我想聊聊平时怎么点地道的中餐。', pinyin: 'Wǒ xiǎng liáoliao píngshí zěnme diǎn dìdào de Zhōngcān.', vi: 'Mình muốn nói chuyện về cách gọi món Trung chuẩn bản xứ.' },
     ],
   },
+  {
+    hanzi: '哇，你表达得越来越自然啦！对了，如果明天突然多出半天假期，你最想拿来做什么？',
+    pinyin: 'Wā, nǐ biǎodá de yuèláiyuè zìrán la! Duìle, rúguǒ míngtiān tūrán duō chū bàntiān jiàqī, nǐ zuì xiǎng nálái zuò shénme?',
+    vi: 'Oa, chị diễn đạt ngày càng tự nhiên rồi đấy! À mà nếu ngày mai bỗng dưng có thêm nửa ngày nghỉ, chị muốn dùng để làm gì nhất?',
+    hints: [
+      { hanzi: '我会找一家安静的咖啡馆看书发呆！', pinyin: 'Wǒ huì zhǎo yì jiā ānjìng de kāfēiguǎn kànshū fādāi!', vi: 'Mình sẽ tìm một quán cà phê yên tĩnh đọc sách thư giãn!' },
+      { hanzi: '我想去逛逛街，给自己买束鲜花！', pinyin: 'Wǒ xiǎng qù guàngguang jiē, gěi zìjǐ mǎi shù xiānhuā!', vi: 'Mình muốn đi dạo phố rồi tự mua cho mình một bó hoa tươi!' },
+    ],
+  },
+  {
+    hanzi: '听你这么一说我也觉得很有共鸣！你平时跟朋友聚会，大家最爱聊什么话题呀？',
+    pinyin: 'Tīng nǐ zhème yì shuō wǒ yě juéde hěn yǒu gòngmíng! Nǐ píngshí gēn péngyou jùhuì, dàjiā zuì ài liáo shénme huàtí ya?',
+    vi: 'Nghe chị nói thế mình cũng thấy đồng cảm quá! Bình thường tụ tập bạn bè, mọi người hay tám chủ đề gì nhất?',
+    hints: [
+      { hanzi: '我们最爱聊美食、旅行和最近好看的电视剧！', pinyin: 'Wǒmen zuì ài liáo měishí, lǚxíng hé zuìjìn hǎokàn de diànshìjù!', vi: 'Bọn mình mê nhất tám chuyện đồ ăn, du lịch và phim mới hay!' },
+      { hanzi: '大家会互相分享生活趣事和好用的东西。', pinyin: 'Dàjiā huì hùxiāng fēnxiǎng shēnghuó qùshì hé hǎoyòng de dōngxi.', vi: 'Mọi người hay chia sẻ chuyện vui đời sống và đồ dùng hay ho.' },
+    ],
+  },
+  {
+    hanzi: '说得真棒！顺便考考你，今天有没有哪一件小事让你忍不住笑出来呀？',
+    pinyin: 'Shuō de zhēn bàng! Shùnbiàn kǎokao nǐ, jīntiān yǒu méiyǒu nǎ yí jiàn xiǎoshì ràng nǐ rěnbuzhù xiào chūlái ya?',
+    vi: 'Nói xuất sắc luôn! Tiện đố nhẹ chị nha, hôm nay có chuyện nhỏ nào khiến chị bật cười không?',
+    hints: [
+      { hanzi: '刚才喝到一杯超好喝的饮品，心情一下子美极了！', pinyin: 'Gāngcái hēdào yì bēi chāo hǎohē de yǐnpǐn, xīnqíng yíxiàzi měi jí le!', vi: 'Lúc nãy uống được ly nước siêu ngon, tâm trạng vui lên hẳn!' },
+      { hanzi: '家人发来一条很搞笑的消息，把我逗乐了！', pinyin: 'Jiārén fālái yì tiáo hěn gǎoxiào de xiāoxi, bǎ wǒ dòulè le!', vi: 'Người nhà gửi tin nhắn hài hước làm mình cười quá trời!' },
+    ],
+  },
+  {
+    hanzi: '你刚才那句节奏感超好！要是让你推荐一道越南招牌美食给中国朋友，你会首选哪道？',
+    pinyin: 'Nǐ gāngcái nà jù jiézòugǎn chāo hǎo! Yàoshi ràng nǐ tuījiàn yí dào Yuènán zhāopái měishí gěi Zhōngguó péngyou, nǐ huì shǒuxuǎn nǎ dào?',
+    vi: 'Câu vừa rồi nhịp điệu siêu mượt! Nếu để chị giới thiệu một món đặc sản Việt Nam cho bạn Trung Quốc, chị chọn món nào đầu tiên?',
+    hints: [
+      { hanzi: '我一定会首选越南牛肉河粉，汤头鲜美极了！', pinyin: 'Wǒ yídìng huì shǒuxuǎn Yuènán niúròu héfěn, tāngtóu xiānměi jí le!', vi: 'Mình chắc chắn chọn phở bò Việt Nam đầu tiên, nước dùng ngon tuyệt!' },
+      { hanzi: '越南法棍面包和冰奶咖啡绝对不能错过！', pinyin: 'Yuènán fǎgùn miànbāo hé bīngnǎi kāfēi juéduì bùnéng cuòguò!', vi: 'Bánh mì Việt Nam với cà phê sữa đá tuyệt đối không thể bỏ qua!' },
+    ],
+  },
 ];
 
 /**
@@ -319,11 +355,14 @@ export function detectMandarinIntent(userText) {
   return null;
 }
 
-export function generateNaturalMandarinReply({ userText, history = [], fallbackUpgrade = null } = {}) {
+export function generateNaturalMandarinReply({ userText, history = [], passedPromptTexts = [], fallbackUpgrade = null } = {}) {
   const clean = String(userText || '').trim();
-  const usedCoachTexts = (history || [])
-    .filter((m) => m.role === 'coach')
-    .map((m) => m.hanzi || m.text || '');
+  const usedCoachTexts = [
+    ...(history || [])
+      .filter((m) => m.role === 'coach')
+      .map((m) => m.hanzi || m.text || ''),
+    ...(Array.isArray(passedPromptTexts) ? passedPromptTexts : []),
+  ];
 
   const matchedRule = detectMandarinIntent(clean);
   const chosen = matchedRule

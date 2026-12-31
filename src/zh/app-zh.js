@@ -387,6 +387,13 @@ import {
   markPhonemePassed,
   markScenarioPassed,
 } from '../engine/mission-progress.js';
+import {
+  pickDailyFreshOpener,
+  markChatPromptPassed,
+  getPassedChatPromptTexts,
+  getChatEvolutionSummary,
+  pickNextUnpassedScenario,
+} from '../engine/daily-chat-evolution.js';
 
 let zhAutoAdvanceTimer = null;
 function clearZhAutoAdvanceTimer() {
@@ -544,6 +551,8 @@ const ui = {
   chatHintOpen: false,
   chatHintTab: 0,
   chatKbdOpen: false,
+  chatActiveOpenerId: null,
+  chatActiveTopicTag: '',
 
   // Phản xạ 5 giây
   reflexPack: 'life',
@@ -1940,7 +1949,7 @@ function renderBlindListeningView() {
 }
 
 // ==================== GỌI & NHẬP VAI 1–1 ====================
-function startScenario(scenarioId) {
+function startScenario(scenarioId, { excludeOpenerIds = [] } = {}) {
   const sc = getActiveScenarios().find((s) => s.id === scenarioId);
   if (!sc) return;
   zhSpeechEngine.stopSpeaking();
@@ -1950,20 +1959,40 @@ function startScenario(scenarioId) {
   ui.chatHintOpen = false;
   ui.chatHintTab = 0;
   ui.chatKbdOpen = false;
-  ui.chatMessages = [
-    {
+
+  let firstMsg = {
+    role: 'coach',
+    hanzi: sc.opener.hanzi,
+    pinyin: sc.opener.pinyin,
+    vi: sc.opener.vi,
+    hints: sc.hints || sc.turns?.[0]?.hints || [],
+  };
+  if (sc.isFreeTalk) {
+    const picked = pickDailyFreshOpener('zh', { excludeIds: excludeOpenerIds });
+    ui.chatActiveOpenerId = picked.opener.id;
+    ui.chatActiveTopicTag = picked.opener.topicTag || 'Chủ đề hôm nay';
+    firstMsg = {
       role: 'coach',
-      hanzi: sc.opener.hanzi,
-      pinyin: sc.opener.pinyin,
-      vi: sc.opener.vi,
-    },
-  ];
+      hanzi: picked.opener.hanzi,
+      pinyin: picked.opener.pinyin,
+      vi: picked.opener.vi,
+      hints: picked.opener.hints || sc.hints || [],
+    };
+    if (picked.cycled) {
+      showToast('🏆 Hoàn thành trọn bộ 18 chủ đề!', 'Hệ thống mở vòng nâng cao mới để Vi luyện phản xạ sâu hơn.');
+    }
+  } else {
+    ui.chatActiveOpenerId = null;
+    ui.chatActiveTopicTag = sc.level || '';
+  }
+
+  ui.chatMessages = [firstMsg];
   renderMain();
   window.scrollTo(0, 0);
   setTimeout(() => {
     const box = document.getElementById('chat-messages');
     if (box) box.scrollTop = box.scrollHeight;
-    zhSpeechEngine.speak(sc.opener.hanzi);
+    zhSpeechEngine.speak(firstMsg.hanzi);
   }, 220);
 }
 
@@ -1971,11 +2000,13 @@ function generateFreeTalkReplyZh(userText) {
   const res = generateNaturalMandarinReply({
     userText,
     history: ui.chatMessages,
+    passedPromptTexts: getPassedChatPromptTexts('zh'),
   });
   return {
     hanzi: res.hanzi,
     pinyin: res.pinyin,
     vi: res.vi,
+    hints: res.hints || [],
   };
 }
 
@@ -1985,6 +2016,14 @@ function handleUserChatSubmit(text) {
   const sc = getActiveScenarios().find((s) => s.id === ui.activeScenarioId);
   if (!sc) return;
 
+  const lastCoach = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
+  if (lastCoach?.hanzi) {
+    markChatPromptPassed('zh', {
+      openerId: sc.isFreeTalk && ui.chatTurnIdx === 0 ? ui.chatActiveOpenerId : null,
+      coachText: lastCoach.hanzi,
+    });
+  }
+
   ui.chatInterim = '';
   ui.chatHintOpen = false;
   ui.chatHintTab = 0;
@@ -1992,6 +2031,7 @@ function handleUserChatSubmit(text) {
   ui.chatMessages.push({
     role: 'user',
     hanzi: clean,
+    passedAutoNext: true,
     upgrade,
   });
 
@@ -2001,11 +2041,12 @@ function handleUserChatSubmit(text) {
 
   let reply = null;
   if (sc.isFreeTalk) {
+    ui.chatTurnIdx += 1;
     reply = generateFreeTalkReplyZh(clean);
   } else if (ui.chatTurnIdx < sc.turns.length) {
     const t = sc.turns[ui.chatTurnIdx];
     ui.chatTurnIdx += 1;
-    reply = { hanzi: t.coachHanzi, pinyin: t.coachPinyin, vi: t.coachVi };
+    reply = { hanzi: t.coachHanzi, pinyin: t.coachPinyin, vi: t.coachVi, hints: t.hints || [] };
   } else {
     zhStorage.markScenarioComplete(sc.id);
     playPassFanfare();
@@ -2013,6 +2054,7 @@ function handleUserChatSubmit(text) {
       hanzi: '太棒了！你顺利完成了整个情景对话，表达非常自然流畅！',
       pinyin: 'Tài bàng le! Nǐ shùnlì wánchéng le zhěnggè qíngjǐng duìhuà, biǎodá fēicháng zìrán liúchàng!',
       vi: 'Xuất sắc! Chị đã hoàn thành trọn vẹn tình huống hội thoại với cách diễn đạt rất tự nhiên trôi chảy!',
+      hints: [],
     };
   }
 
@@ -2031,11 +2073,19 @@ function renderActiveScenarioChat() {
   const sc = getActiveScenarios().find((s) => s.id === ui.activeScenarioId);
   if (!sc) return '';
 
-  const curHints = sc.isFreeTalk
-    ? sc.hints
-    : sc.turns[Math.max(0, ui.chatTurnIdx - 1)]?.hints || sc.turns[0]?.hints || sc.hints || [];
+  const lastCoachMsg = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
+  const curHints =
+    Array.isArray(lastCoachMsg?.hints) && lastCoachMsg.hints.length
+      ? lastCoachMsg.hints
+      : sc.isFreeTalk
+        ? sc.hints || []
+        : sc.turns[Math.max(0, ui.chatTurnIdx - 1)]?.hints || sc.turns[0]?.hints || sc.hints || [];
   const activeHintIdx = Math.min(Math.max(0, ui.chatHintTab || 0), Math.max(0, curHints.length - 1));
   const activeHint = curHints[activeHintIdx] || null;
+  const evo = getChatEvolutionSummary('zh');
+  const headerSub = sc.isFreeTalk
+    ? `${ui.chatActiveTopicTag || 'Chủ đề hôm nay'} · Đạt ${evo.passedCount}/${evo.totalCount}`
+    : `Cô Linh (林老师) · Trò chuyện 1–1`;
 
   return `
     <section class="card chat-workspace chat-studio-v2">
@@ -2045,10 +2095,13 @@ function renderActiveScenarioChat() {
           <img src="${ui.chatListening ? './assets/coach-lin-listening.jpg' : './assets/coach-lin-speaking.jpg'}" alt="Cô Linh" class="chat-studio-avatar ${ui.chatListening ? 'listening' : ''}" />
           <div class="chat-studio-title-wrap">
             <strong class="chat-studio-title">${sc.icon} ${esc(sc.title)}</strong>
-            <span class="chat-studio-sub">Cô Linh (林老师) · Trò chuyện 1–1</span>
+            <span class="chat-studio-sub">${esc(headerSub)}</span>
           </div>
         </div>
         <div class="chat-studio-tools">
+          <button type="button" class="chat-tool-chip active" id="chat-next-topic-btn" title="Đổi sang chủ đề mới chưa học">
+            🔀 ${sc.isFreeTalk ? 'Chủ đề mới' : 'Bài mới'}
+          </button>
           <button type="button" class="chat-tool-chip ${ui.chatShowVi ? 'active' : ''}" id="chat-toggle-vi-btn">
             ${ui.chatShowVi ? '🇻🇳 Dịch: BẬT' : '🇻🇳 Dịch: TẮT'}
           </button>
@@ -2080,6 +2133,7 @@ function renderActiveScenarioChat() {
             return `
               <div class="chat-bubble user">
                 <div class="chat-text-en zh-hanzi">${esc(m.hanzi)}</div>
+                ${m.passedAutoNext ? `<div style="font-size:11.5px; opacity:0.88;">✅ Đạt · Đã tự động qua câu mới</div>` : ''}
               </div>
               ${
                 m.upgrade
@@ -5330,6 +5384,26 @@ function bindViewHandlers() {
     ui.chatListening = false;
     ui.activeScenarioId = null;
     renderMain();
+  });
+
+  document.getElementById('chat-next-topic-btn')?.addEventListener('click', () => {
+    const scenarios = getActiveScenarios();
+    const sc = scenarios.find((s) => s.id === ui.activeScenarioId);
+    if (!sc) return;
+    if (sc.isFreeTalk) {
+      startScenario(sc.id, {
+        excludeOpenerIds: ui.chatActiveOpenerId ? [ui.chatActiveOpenerId] : [],
+      });
+      showToast('🔀 Đã đổi chủ đề mới!', 'Tự động bỏ qua các câu Vi đã đạt trước đó.');
+    } else {
+      const nextSc =
+        getNextUnpassedScenario('zh', scenarios.filter((s) => !s.isFreeTalk && s.id !== sc.id)) ||
+        pickNextUnpassedScenario(scenarios, [], sc.id);
+      if (nextSc) {
+        startScenario(nextSc.id);
+        showToast('🔀 Đã chuyển tình huống mới!', nextSc.title);
+      }
+    }
   });
 
   document.getElementById('chat-toggle-blind-btn')?.addEventListener('click', () => {

@@ -112,6 +112,13 @@ import {
   markPhonemePassed,
   markScenarioPassed,
 } from './engine/mission-progress.js';
+import {
+  pickDailyFreshOpener,
+  markChatPromptPassed,
+  getPassedChatPromptTexts,
+  getChatEvolutionSummary,
+  pickNextUnpassedScenario,
+} from './engine/daily-chat-evolution.js';
 import { getTodaySpeakingDrill } from './data/daily-content-drops.js';
 
 function getActiveEnPhonemeDrills() {
@@ -494,6 +501,8 @@ const ui = {
   chatHintOpen: false,
   chatHintTab: 0,
   chatKbdOpen: false,
+  chatActiveOpenerId: null,
+  chatActiveTopicTag: '',
   chatListening: false,
   chatInterim: '',
   chatFinished: false,
@@ -3930,6 +3939,11 @@ function renderConversationView() {
   const activeHintIdx = Math.min(Math.max(0, ui.chatHintTab || 0), Math.max(0, currentHints.length - 1));
   const activeHint = currentHints[activeHintIdx] || null;
   const handsFree = st.profile.handsFreeCall === true && !speechEngine._isIOSDevice();
+  const evo = getChatEvolutionSummary('en');
+  const headerSub =
+    sc.mode === 'freetalk'
+      ? `${ui.chatActiveTopicTag || 'Chủ đề hôm nay'} · Đạt ${evo.passedCount}/${evo.totalCount}`
+      : `Coach Emma · Lượt ${Math.min(ui.chatTurnIndex + 1, sc.turns?.length || 1)}/${sc.turns?.length || 1} · 🎙 ${spokenToday}/${spokenGoal}`;
 
   return `
     <section class="card chat-workspace chat-studio-v2">
@@ -3940,11 +3954,14 @@ function renderConversationView() {
           <img src="${ui.chatListening ? './assets/coach-desk-listening.jpg' : './assets/coach-desk-speaking.jpg'}" alt="Coach Emma" class="chat-studio-avatar ${ui.chatListening ? 'listening' : ''}" />
           <div class="chat-studio-title-wrap">
             <strong class="chat-studio-title">${esc(sc.title)}</strong>
-            <span class="chat-studio-sub">Coach Emma · 🎙 ${spokenToday}/${spokenGoal} câu hôm nay</span>
+            <span class="chat-studio-sub">${esc(headerSub)}</span>
           </div>
-          <button type="button" class="chat-studio-back" id="restart-chat-btn" title="Làm lại tình huống">↺</button>
+          <button type="button" class="chat-studio-back" id="restart-chat-btn" title="Đổi câu mở đầu mới">↺</button>
         </div>
         <div class="chat-studio-tools">
+          <button type="button" class="chat-tool-chip active" id="chat-next-topic-btn" title="Đổi sang chủ đề mới chưa học">
+            🔀 ${sc.mode === 'freetalk' ? 'Chủ đề mới' : 'Bài mới'}
+          </button>
           <button type="button" class="chat-tool-chip ${ui.chatShowVi ? 'active' : ''}" id="toggle-vi-chat-btn">
             ${ui.chatShowVi ? '🇻🇳 Dịch: BẬT' : '🇻🇳 Dịch: TẮT'}
           </button>
@@ -3979,7 +3996,7 @@ function renderConversationView() {
                 <div class="chat-text-en">${esc(m.text)}</div>
                 ${
                   m.score
-                    ? `<div style="font-size:12px; opacity:0.88;">🎯 Phản xạ & Phát âm Mỹ: <strong>${m.score.overall}%</strong> · ${esc(m.score.verdict)}</div>`
+                    ? `<div style="font-size:12px; opacity:0.9;">🎯 Phản xạ & Phát âm Mỹ: <strong>${m.score.overall}%</strong>${m.passedAutoNext ? ' · ✅ Đạt (qua câu mới)' : ''}</div>`
                     : ''
                 }
               </div>
@@ -4020,7 +4037,7 @@ function renderConversationView() {
                 <strong style="font-size:15px; color:#6ee7b7;">🎉 Xuất sắc! Hoàn thành "${esc(sc.title)}" (+40 XP)</strong>
                 <div style="display:flex; gap:8px; width:100%;">
                   <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" id="restart-chat-finish-btn">↺ Nói lại</button>
-                  <button type="button" class="btn btn-coral btn-sm" style="flex:1;" id="back-scenarios-finish-btn">Tình huống tiếp →</button>
+                  <button type="button" class="btn btn-coral btn-sm" style="flex:1;" id="back-scenarios-finish-btn">🚀 Tình huống mới →</button>
                 </div>
               </div>
             `
@@ -4914,7 +4931,7 @@ function speakCoachTurnAndAutoListen(coachText, scenarioId) {
   });
 }
 
-function startScenario(scenarioId) {
+function startScenario(scenarioId, { excludeOpenerIds = [] } = {}) {
   const sc = CONVERSATION_SCENARIOS.find((s) => s.id === scenarioId);
   if (!sc) return;
 
@@ -4929,7 +4946,20 @@ function startScenario(scenarioId) {
   ui.chatHintTab = 0;
   ui.chatKbdOpen = false;
 
-  const firstTurn = sc.mode === 'freetalk' ? sc.opening : sc.turns[0];
+  let firstTurn = sc.turns?.[0] || sc.opening;
+  if (sc.mode === 'freetalk') {
+    const picked = pickDailyFreshOpener('en', { excludeIds: excludeOpenerIds });
+    firstTurn = picked.opener;
+    ui.chatActiveOpenerId = picked.opener.id;
+    ui.chatActiveTopicTag = picked.opener.topicTag || 'Chủ đề hôm nay';
+    if (picked.cycled) {
+      showToast('🏆 Hoàn thành trọn bộ 24 chủ đề!', 'Hệ thống mở vòng nâng cao mới để anh luyện phản xạ sâu hơn.');
+    }
+  } else {
+    ui.chatActiveOpenerId = null;
+    ui.chatActiveTopicTag = sc.badge || '';
+  }
+
   ui.chatMessages = [
     {
       role: 'coach',
@@ -4956,6 +4986,15 @@ async function handleUserChatSubmit(rawText) {
 
   const lastCoach = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
   const evalScore = scoreOpenSpeech(text, lastCoach?.hints || []);
+  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  const isPassed = evalScore.overall >= 65 || wordCount >= 3;
+
+  if (isPassed && lastCoach?.text) {
+    markChatPromptPassed('en', {
+      openerId: sc.mode === 'freetalk' && ui.chatTurnIndex === 0 ? ui.chatActiveOpenerId : null,
+      coachText: lastCoach.text,
+    });
+  }
 
   storage.recordActivity({
     xp: 15,
@@ -4973,6 +5012,7 @@ async function handleUserChatSubmit(rawText) {
       role: 'user',
       text,
       score: evalScore,
+      passedAutoNext: isPassed,
       upgrade: null,
     };
     ui.chatMessages.push(userMsg);
@@ -5013,7 +5053,12 @@ async function handleUserChatSubmit(rawText) {
       }
     }
 
-    const reply = generateFreeTalkReply(text, ui.chatTurnIndex, ui.chatMessages);
+    const reply = generateFreeTalkReply(
+      text,
+      ui.chatTurnIndex,
+      ui.chatMessages,
+      getPassedChatPromptTexts('en')
+    );
     userMsg.upgrade = reply.upgrade || null;
     ui.chatMessages.push({
       role: 'coach',
@@ -5033,6 +5078,7 @@ async function handleUserChatSubmit(rawText) {
     role: 'user',
     text,
     score: evalScore,
+    passedAutoNext: isPassed,
     tip: currentTurn?.upgradeTip || null,
   });
 
@@ -5055,7 +5101,7 @@ async function handleUserChatSubmit(rawText) {
     storage.recordActivity({ xp: 40, minutes: 2, label: `Done ${sc.id}` });
     renderMain();
     scrollChatBottom();
-    showToast('Hoàn thành hội thoại!', '+40 XP đã cộng vào mục tiêu giao tiếp hôm nay.');
+    showToast('Hoàn thành hội thoại!', '+40 XP · Bấm "Tình huống mới →" để chuyển sang bài chưa học.');
   }
 }
 
@@ -7282,11 +7328,40 @@ function bindViewSpecificHandlers() {
   });
   document.getElementById('back-scenarios-finish-btn')?.addEventListener('click', () => {
     speechEngine.stopSpeaking();
+    const nextSc =
+      getNextUnpassedScenario('en', CONVERSATION_SCENARIOS.filter((s) => s.mode !== 'freetalk')) ||
+      pickNextUnpassedScenario(CONVERSATION_SCENARIOS, [], ui.activeScenarioId);
+    if (nextSc && nextSc.id !== ui.activeScenarioId) {
+      startScenario(nextSc.id);
+      return;
+    }
     ui.activeScenarioId = null;
     renderMain();
   });
-  document.getElementById('restart-chat-btn')?.addEventListener('click', () => startScenario(ui.activeScenarioId));
+  document.getElementById('restart-chat-btn')?.addEventListener('click', () => {
+    startScenario(ui.activeScenarioId, {
+      excludeOpenerIds: ui.chatActiveOpenerId ? [ui.chatActiveOpenerId] : [],
+    });
+  });
   document.getElementById('restart-chat-finish-btn')?.addEventListener('click', () => startScenario(ui.activeScenarioId));
+  document.getElementById('chat-next-topic-btn')?.addEventListener('click', () => {
+    const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
+    if (!sc) return;
+    if (sc.mode === 'freetalk') {
+      startScenario(sc.id, {
+        excludeOpenerIds: ui.chatActiveOpenerId ? [ui.chatActiveOpenerId] : [],
+      });
+      showToast('🔀 Đã đổi chủ đề mới!', 'Tự động bỏ qua các câu anh đã đạt trước đó.');
+    } else {
+      const nextSc =
+        getNextUnpassedScenario('en', CONVERSATION_SCENARIOS.filter((s) => s.mode !== 'freetalk' && s.id !== sc.id)) ||
+        pickNextUnpassedScenario(CONVERSATION_SCENARIOS, [], sc.id);
+      if (nextSc) {
+        startScenario(nextSc.id);
+        showToast('🔀 Đã chuyển tình huống mới!', nextSc.title);
+      }
+    }
+  });
   document.getElementById('toggle-vi-chat-btn')?.addEventListener('click', () => {
     ui.chatShowVi = !ui.chatShowVi;
     renderMain();
