@@ -541,6 +541,9 @@ const ui = {
   chatInterim: '',
   chatShowVi: true,
   chatBlindMode: false,
+  chatHintOpen: false,
+  chatHintTab: 0,
+  chatKbdOpen: false,
 
   // Phản xạ 5 giây
   reflexPack: 'life',
@@ -1944,6 +1947,9 @@ function startScenario(scenarioId) {
   ui.activeScenarioId = sc.id;
   ui.chatTurnIdx = 0;
   ui.chatInterim = '';
+  ui.chatHintOpen = false;
+  ui.chatHintTab = 0;
+  ui.chatKbdOpen = false;
   ui.chatMessages = [
     {
       role: 'coach',
@@ -1953,7 +1959,12 @@ function startScenario(scenarioId) {
     },
   ];
   renderMain();
-  setTimeout(() => zhSpeechEngine.speak(sc.opener.hanzi), 220);
+  window.scrollTo(0, 0);
+  setTimeout(() => {
+    const box = document.getElementById('chat-messages');
+    if (box) box.scrollTop = box.scrollHeight;
+    zhSpeechEngine.speak(sc.opener.hanzi);
+  }, 220);
 }
 
 function generateFreeTalkReplyZh(userText) {
@@ -1975,6 +1986,8 @@ function handleUserChatSubmit(text) {
   if (!sc) return;
 
   ui.chatInterim = '';
+  ui.chatHintOpen = false;
+  ui.chatHintTab = 0;
   const upgrade = offlineMandarinCorrection(clean);
   ui.chatMessages.push({
     role: 'user',
@@ -2021,31 +2034,29 @@ function renderActiveScenarioChat() {
   const curHints = sc.isFreeTalk
     ? sc.hints
     : sc.turns[Math.max(0, ui.chatTurnIdx - 1)]?.hints || sc.turns[0]?.hints || sc.hints || [];
+  const activeHintIdx = Math.min(Math.max(0, ui.chatHintTab || 0), Math.max(0, curHints.length - 1));
+  const activeHint = curHints[activeHintIdx] || null;
 
   return `
-    <section class="card chat-workspace">
-      <div class="chat-topbar">
-        <div class="coach-identity">
-          <button type="button" class="btn btn-secondary btn-sm" id="chat-back-btn">← Đổi tình huống</button>
-          <div>
-            <strong style="display:block; font-size:15.5px; color:var(--navy-900);">${sc.icon} ${esc(sc.title)}</strong>
-            <span style="font-size:12.5px; color:var(--ink-muted);">Trò chuyện trực tiếp 1–1 cùng Cô Linh (林老师)</span>
+    <section class="card chat-workspace chat-studio-v2">
+      <div class="chat-studio-header">
+        <div class="chat-studio-head-top">
+          <button type="button" class="chat-studio-back" id="chat-back-btn">← Đổi</button>
+          <img src="${ui.chatListening ? './assets/coach-lin-listening.jpg' : './assets/coach-lin-speaking.jpg'}" alt="Cô Linh" class="chat-studio-avatar ${ui.chatListening ? 'listening' : ''}" />
+          <div class="chat-studio-title-wrap">
+            <strong class="chat-studio-title">${sc.icon} ${esc(sc.title)}</strong>
+            <span class="chat-studio-sub">Cô Linh (林老师) · Trò chuyện 1–1</span>
           </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn ${ui.chatBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="chat-toggle-blind-btn">
-            ${ui.chatBlindMode ? '🎧 Luyện tai: ĐANG ẨN CHỮ' : '🎧 Ẩn chữ (Luyện tai)'}
+        <div class="chat-studio-tools">
+          <button type="button" class="chat-tool-chip ${ui.chatShowVi ? 'active' : ''}" id="chat-toggle-vi-btn">
+            ${ui.chatShowVi ? '🇻🇳 Dịch: BẬT' : '🇻🇳 Dịch: TẮT'}
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="chat-toggle-vi-btn">
-            ${ui.chatShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
+          <button type="button" class="chat-tool-chip ${ui.chatBlindMode ? 'blind-on' : ''}" id="chat-toggle-blind-btn">
+            ${ui.chatBlindMode ? '🎧 Ẩn chữ: BẬT' : '🎧 Ẩn chữ'}
           </button>
         </div>
       </div>
-
-      ${renderCoachStage({
-        listeningUser: ui.chatListening,
-        badgeText: ui.chatBlindMode ? '🎧 Đang ẩn chữ luyện tai' : 'Cô Linh (林老师) · Đang gọi trực tiếp',
-      })}
 
       <div class="chat-messages" id="chat-messages">
         ${ui.chatMessages
@@ -2057,10 +2068,11 @@ function renderActiveScenarioChat() {
                     ${esc(m.hanzi)}
                   </div>
                   ${!ui.chatBlindMode && m.pinyin ? `<div class="zh-pinyin">${esc(m.pinyin)}</div>` : ''}
-                  ${!ui.chatBlindMode && ui.chatShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
+                  ${!ui.chatBlindMode && ui.chatShowVi && m.vi ? `<div class="chat-text-vi">🇻🇳 ${esc(m.vi)}</div>` : ''}
                   <div class="chat-bubble-actions">
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(m.hanzi)}">🔊 Nghe lại</button>
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-slow="${esc(m.hanzi)}">🐢 Chậm</button>
+                    <button type="button" class="chat-bubble-mini-btn" data-speak-normal="${esc(m.hanzi)}">🔊 Nghe lại</button>
+                    <button type="button" class="chat-bubble-mini-btn" data-speak-slow="${esc(m.hanzi)}">🐢 Chậm</button>
+                    ${m.vi ? `<button type="button" class="chat-bubble-mini-btn ${ui.chatShowVi ? 'active' : ''}" data-toggle-chat-vi="1">${ui.chatShowVi ? '🙈 Ẩn dịch' : '🇻🇳 Dịch'}</button>` : ''}
                   </div>
                 </div>
               `;
@@ -2071,7 +2083,7 @@ function renderActiveScenarioChat() {
               </div>
               ${
                 m.upgrade
-                  ? `<div style="align-self:flex-end; max-width:86%; width:100%;">${renderMandarinCorrectionBlock(m.upgrade, { dark: false })}</div>`
+                  ? `<div style="align-self:flex-end; max-width:90%; width:100%;">${renderMandarinCorrectionBlock(m.upgrade, { dark: false })}</div>`
                   : ''
               }
             `;
@@ -2079,51 +2091,87 @@ function renderActiveScenarioChat() {
           .join('')}
       </div>
 
-      ${
-        curHints.length
-          ? `
-            <div class="hints-panel">
-              <strong style="font-size:13px; color:var(--navy-900);">💡 Gợi ý câu trả lời tự nhiên (bấm để nói hoặc nghe mẫu):</strong>
-              ${curHints
-                .map(
-                  (h) => `
-                <div class="hint-option">
-                  <div>
-                    <div class="zh-hanzi" style="font-weight:700; color:var(--navy-900);">${esc(h.hanzi)}</div>
-                    <div class="zh-pinyin">${esc(h.pinyin)}</div>
-                    <span style="font-size:12.5px; color:var(--ink-secondary);">${esc(h.vi)}</span>
+      <div class="chat-studio-dock">
+        ${
+          ui.chatListening || ui.chatInterim
+            ? `
+              <div class="chat-live-transcript" id="chat-live-transcript">
+                <strong>${ui.chatListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
+                <span id="chat-live-transcript-text" class="zh-hanzi">${esc(ui.chatInterim || 'Cô Linh đang lắng nghe Vi nói...')}</span>
+              </div>
+            `
+            : ''
+        }
+
+        ${
+          ui.chatHintOpen && activeHint
+            ? `
+              <div class="chat-hint-tray" id="chat-hint-tray">
+                <div class="chat-hint-tabs-row">
+                  <div class="chat-hint-tabs">
+                    ${curHints
+                      .map(
+                        (_, idx) => `
+                      <button type="button" class="chat-hint-tab ${idx === activeHintIdx ? 'active' : ''}" data-chat-hint-tab="${idx}">
+                        Gợi ý ${idx + 1}
+                      </button>
+                    `
+                      )
+                      .join('')}
                   </div>
-                  <div style="display:flex; gap:6px; flex-shrink:0;">
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(h.hanzi)}">🔊</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-use-hint="${esc(h.hanzi)}">Dùng câu này</button>
+                  <button type="button" class="chat-hint-close" id="chat-close-hint-btn" aria-label="Đóng gợi ý">✕</button>
+                </div>
+                <div class="chat-hint-card-row">
+                  <div class="chat-hint-copy">
+                    <div class="zh-hanzi">${esc(activeHint.hanzi)}</div>
+                    ${activeHint.pinyin ? `<div class="chat-hint-sub">${esc(activeHint.pinyin)}${activeHint.vi ? ` · ${esc(activeHint.vi)}` : ''}</div>` : ''}
+                  </div>
+                  <div class="chat-hint-acts">
+                    <button type="button" class="f432-mini-btn" data-speak-normal="${esc(activeHint.hanzi)}" title="Nghe mẫu">🔊</button>
+                    <button type="button" class="chat-hint-use-btn" data-use-hint="${esc(activeHint.hanzi)}">Dùng</button>
                   </div>
                 </div>
-              `
-                )
-                .join('')}
-            </div>
-          `
-          : ''
-      }
+              </div>
+            `
+            : ''
+        }
 
-      <div class="chat-input-bar">
-        <button
-          type="button"
-          class="mic-btn-main ${ui.chatListening ? 'listening' : ''}"
-          id="chat-mic-btn"
-          style="width:52px; height:52px; flex-shrink:0;"
-          aria-label="${ui.chatListening ? 'Dừng nói' : 'Bật Micro nói tiếng Trung'}"
-        >
-          ${ui.chatListening ? STOP_SVG : MIC_SVG}
-        </button>
-        <input
-          type="text"
-          id="chat-text-input"
-          class="text-input zh-hanzi"
-          placeholder="${ui.chatListening ? 'Cô Linh đang nghe chị nói...' : 'Nói bằng Micro hoặc gõ câu tiếng Trung...'}"
-          value="${esc(ui.chatInterim)}"
-        />
-        <button type="button" class="btn btn-coral" id="chat-send-btn">Gửi →</button>
+        ${
+          ui.chatKbdOpen
+            ? `
+              <div class="chat-kbd-row">
+                <input type="text" id="chat-text-input" class="text-input zh-hanzi" placeholder="Gõ câu tiếng Trung gửi Cô Linh..." value="${esc(ui.chatInterim)}" />
+                <button type="button" class="btn btn-coral btn-sm" id="chat-send-btn">Gửi →</button>
+              </div>
+            `
+            : ''
+        }
+
+        <div class="chat-dock-bar">
+          <button
+            type="button"
+            class="chat-dock-side-btn ${ui.chatHintOpen ? 'active' : ''}"
+            id="chat-toggle-hint-btn"
+            ${curHints.length ? '' : 'disabled'}
+          >💡 Ý tưởng</button>
+
+          <button
+            type="button"
+            class="chat-mic-pill-btn ${ui.chatListening ? 'listening' : ''}"
+            id="chat-mic-btn"
+            aria-label="${ui.chatListening ? 'Dừng và gửi' : 'Bật Micro nói tiếng Trung'}"
+          >
+            ${ui.chatListening ? STOP_SVG : MIC_SVG}
+            <span>${ui.chatListening ? 'Đang nghe · Chạm gửi' : 'Bấm nói trả lời'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="chat-dock-side-btn ${ui.chatKbdOpen ? 'active' : ''}"
+            id="chat-toggle-kbd-btn"
+            title="Gõ bàn phím"
+          >⌨️</button>
+        </div>
       </div>
     </section>
   `;
@@ -5294,6 +5342,39 @@ function bindViewHandlers() {
     renderMain();
   });
 
+  document.querySelectorAll('[data-toggle-chat-vi]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.chatShowVi = !ui.chatShowVi;
+      renderMain();
+    });
+  });
+
+  const scrollZhChat = () => {
+    const box = document.getElementById('chat-messages');
+    if (box) box.scrollTop = box.scrollHeight;
+  };
+  document.getElementById('chat-toggle-hint-btn')?.addEventListener('click', () => {
+    ui.chatHintOpen = !ui.chatHintOpen;
+    renderMain();
+    scrollZhChat();
+  });
+  document.getElementById('chat-close-hint-btn')?.addEventListener('click', () => {
+    ui.chatHintOpen = false;
+    renderMain();
+  });
+  document.querySelectorAll('[data-chat-hint-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.chatHintTab = Number(btn.dataset.chatHintTab) || 0;
+      renderMain();
+    });
+  });
+  document.getElementById('chat-toggle-kbd-btn')?.addEventListener('click', () => {
+    ui.chatKbdOpen = !ui.chatKbdOpen;
+    renderMain();
+    scrollZhChat();
+    if (ui.chatKbdOpen) setTimeout(() => document.getElementById('chat-text-input')?.focus(), 40);
+  });
+
   document.getElementById('chat-send-btn')?.addEventListener('click', () => {
     const val = document.getElementById('chat-text-input')?.value?.trim();
     if (val) handleUserChatSubmit(val);
@@ -5316,8 +5397,13 @@ function bindViewHandlers() {
     ui.chatListening = true;
     renderMain();
     zhSpeechEngine.startListening({
-      onInterim: (txt) => {
+      onInterim: (rawTxt) => {
+        const txt = typeof rawTxt === 'string' ? rawTxt : String(rawTxt?.transcript || '');
         ui.chatInterim = txt;
+        const liveEl = document.getElementById('chat-live-transcript-text');
+        if (liveEl) liveEl.textContent = txt || 'Cô Linh đang lắng nghe Vi nói...';
+        const inp = document.getElementById('chat-text-input');
+        if (inp) inp.value = txt;
       },
       onResult: (r) => {
         ui.chatListening = false;

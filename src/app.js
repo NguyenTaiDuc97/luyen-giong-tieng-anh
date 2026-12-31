@@ -489,8 +489,11 @@ const ui = {
   activeScenarioId: null,
   chatMessages: [],
   chatTurnIndex: 0,
-  chatShowVi: false,
+  chatShowVi: true,
   chatBlindMode: false,
+  chatHintOpen: false,
+  chatHintTab: 0,
+  chatKbdOpen: false,
   chatListening: false,
   chatInterim: '',
   chatFinished: false,
@@ -3924,43 +3927,37 @@ function renderConversationView() {
   const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId) || CONVERSATION_SCENARIOS[0];
   const lastCoachMsg = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
   const currentHints = lastCoachMsg?.hints || [];
+  const activeHintIdx = Math.min(Math.max(0, ui.chatHintTab || 0), Math.max(0, currentHints.length - 1));
+  const activeHint = currentHints[activeHintIdx] || null;
   const handsFree = st.profile.handsFreeCall === true && !speechEngine._isIOSDevice();
 
   return `
-    <section class="card chat-workspace">
-      <div class="chat-topbar">
-        <div class="coach-identity">
-          <button type="button" class="btn btn-secondary btn-sm" id="back-scenarios-btn">← Đổi chủ đề</button>
-          <div>
-            <strong style="display:block; font-size:15px; color:var(--navy-900);">${esc(sc.title)}</strong>
-            <span style="font-size:12px; color:var(--ink-muted);">Coach Emma · 🎙 ${spokenToday}/${spokenGoal} câu hôm nay</span>
+    <section class="card chat-workspace chat-studio-v2">
+      <!-- Compact Top Studio Header -->
+      <div class="chat-studio-header">
+        <div class="chat-studio-head-top">
+          <button type="button" class="chat-studio-back" id="back-scenarios-btn">← Đổi</button>
+          <img src="${ui.chatListening ? './assets/coach-desk-listening.jpg' : './assets/coach-desk-speaking.jpg'}" alt="Coach Emma" class="chat-studio-avatar ${ui.chatListening ? 'listening' : ''}" />
+          <div class="chat-studio-title-wrap">
+            <strong class="chat-studio-title">${esc(sc.title)}</strong>
+            <span class="chat-studio-sub">Coach Emma · 🎙 ${spokenToday}/${spokenGoal} câu hôm nay</span>
           </div>
+          <button type="button" class="chat-studio-back" id="restart-chat-btn" title="Làm lại tình huống">↺</button>
         </div>
-        <div class="quick-toolbar h-scroll-strip">
-          <button type="button" class="btn ${ui.chatBlindMode ? 'btn-coral' : 'btn-secondary'} btn-sm" id="chat-toggle-blind-btn" title="Ẩn chữ Emma nói để chỉ nghe bằng tai">
+        <div class="chat-studio-tools">
+          <button type="button" class="chat-tool-chip ${ui.chatShowVi ? 'active' : ''}" id="toggle-vi-chat-btn">
+            ${ui.chatShowVi ? '🇻🇳 Dịch: BẬT' : '🇻🇳 Dịch: TẮT'}
+          </button>
+          <button type="button" class="chat-tool-chip ${ui.chatBlindMode ? 'blind-on' : ''}" id="chat-toggle-blind-btn">
             ${ui.chatBlindMode ? '🎧 Ẩn chữ: BẬT' : '🎧 Ẩn chữ'}
           </button>
-          <button type="button" class="btn ${handsFree ? 'btn-primary' : 'btn-secondary'} btn-sm" id="toggle-handsfree-btn" title="Tự bật Micro ngay khi Emma nói xong">
+          <button type="button" class="chat-tool-chip ${handsFree ? 'active' : ''}" id="toggle-handsfree-btn">
             ${handsFree ? '📞 Rảnh tay: BẬT' : '📞 Rảnh tay'}
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="toggle-vi-chat-btn">
-            ${ui.chatShowVi ? '🙈 Ẩn dịch' : '👀 Dịch Việt'}
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="restart-chat-btn">↺ Làm lại</button>
         </div>
       </div>
 
-      ${renderCoachStage({
-        captionEn: ui.chatBlindMode ? '' : lastCoachMsg?.text || '',
-        captionVi: !ui.chatBlindMode && ui.chatShowVi ? lastCoachMsg?.vi || '' : '',
-        listeningUser: ui.chatListening,
-        badgeText: ui.chatBlindMode
-          ? '🎧 Chế độ Luyện tai · Chỉ nghe & trả lời!'
-          : handsFree
-            ? 'Gọi rảnh tay 1–1 · Tự bật Mic khi Emma nói xong'
-            : 'Coach Emma · Đang ngồi trò chuyện cùng anh',
-      })}
-
+      <!-- Flex Scrollable Chat History (AI bubbles always show Vietnamese translation!) -->
       <div class="chat-messages" id="chat-messages-box">
         ${ui.chatMessages
           .map((m) => {
@@ -3968,10 +3965,11 @@ function renderConversationView() {
               return `
                 <div class="chat-bubble coach">
                   <div class="chat-text-en ${ui.chatBlindMode ? 'blind-text-blur' : ''}" data-peek-blind="true">${esc(m.text)}</div>
-                  ${!ui.chatBlindMode && ui.chatShowVi && m.vi ? `<div class="chat-text-vi">${esc(m.vi)}</div>` : ''}
+                  ${!ui.chatBlindMode && ui.chatShowVi && m.vi ? `<div class="chat-text-vi">🇻🇳 ${esc(m.vi)}</div>` : ''}
                   <div class="chat-bubble-actions">
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-normal="${esc(m.text)}">🔊 Nghe lại</button>
-                    <button type="button" class="btn btn-ghost btn-sm" data-speak-slow="${esc(m.text)}">🐢 Chậm</button>
+                    <button type="button" class="chat-bubble-mini-btn" data-speak-normal="${esc(m.text)}">🔊 Nghe lại</button>
+                    <button type="button" class="chat-bubble-mini-btn" data-speak-slow="${esc(m.text)}">🐢 Chậm</button>
+                    ${m.vi ? `<button type="button" class="chat-bubble-mini-btn ${ui.chatShowVi ? 'active' : ''}" data-toggle-chat-vi="1">${ui.chatShowVi ? '🙈 Ẩn dịch' : '🇻🇳 Dịch'}</button>` : ''}
                   </div>
                 </div>
               `;
@@ -4013,76 +4011,105 @@ function renderConversationView() {
         ${ui.chatThinking ? `<div class="chat-bubble coach"><div class="chat-text-vi">⏳ Coach Emma đang nghĩ câu đáp tự nhiên như người thật...</div></div>` : ''}
       </div>
 
-      ${
-        ui.chatFinished
-          ? `
-            <div class="card-subtle" style="text-align:center; display:flex; flex-direction:column; gap:10px; align-items:center;">
-              <strong style="font-size:17px; color:var(--good-700);">🎉 Xuất sắc! Anh đã hoàn thành hội thoại "${esc(sc.title)}"!</strong>
-              <p style="font-size:13.5px; color:var(--ink-secondary);">+40 XP · Anh càng nói nhiều câu thành tiếng, phản xạ tiếng Anh càng bật ra tự nhiên!</p>
-              <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-primary" id="restart-chat-finish-btn">Nói lại mượt hơn (tắt gợi ý)</button>
-                <button type="button" class="btn btn-coral" id="back-scenarios-finish-btn">Chọn tình huống tiếp theo →</button>
+      <!-- PINNED BOTTOM VOICE & NON-BLOCKING HINT DOCK (ZERO SCROLLING NEEDED!) -->
+      <div class="chat-studio-dock">
+        ${
+          ui.chatFinished
+            ? `
+              <div style="text-align:center; display:flex; flex-direction:column; gap:8px; align-items:center; padding:4px 0;">
+                <strong style="font-size:15px; color:#6ee7b7;">🎉 Xuất sắc! Hoàn thành "${esc(sc.title)}" (+40 XP)</strong>
+                <div style="display:flex; gap:8px; width:100%;">
+                  <button type="button" class="btn btn-secondary btn-sm" style="flex:1;" id="restart-chat-finish-btn">↺ Nói lại</button>
+                  <button type="button" class="btn btn-coral btn-sm" style="flex:1;" id="back-scenarios-finish-btn">Tình huống tiếp →</button>
+                </div>
               </div>
-            </div>
-          `
-          : `
-            ${renderElsaSpeakDock({
-              dockKey: 'scenario-chat',
-              micBtnId: 'chat-mic-btn',
-              listening: ui.chatListening,
-              interim: ui.chatInterim,
-              idleLabel: 'Chạm để nói',
-              listeningLabel: 'Đang lắng nghe giọng anh... Chạm để gửi',
-              hintHtml: currentHints.length
-                ? `
-                  <div style="display:flex; flex-direction:column; gap:8px;">
-                    <strong>💡 Gợi ý nếu bí ý (bấm 🔊 nghe mẫu hoặc chọn dùng ngay):</strong>
-                    ${currentHints
-                      .map(
-                        (h) => `
-                      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:7px 9px; border-radius:10px; background:rgba(255,255,255,0.06);">
-                        <span style="flex:1; min-width:160px;"><strong>[${esc(h.level)}]</strong> ${esc(h.text)}</span>
-                        <div style="display:flex; gap:6px;">
-                          <button type="button" class="elsa-slow-btn" data-speak-normal="${esc(h.text)}" title="Nghe mẫu giọng Mỹ">🔊</button>
-                          <button type="button" class="elsa-kbd-send" style="padding:4px 10px; font-size:12px;" data-use-hint="${esc(h.text)}">Dùng</button>
+            `
+            : `
+              <!-- LIVE SPOKEN TRANSCRIPT STRIP: ALWAYS ABOVE HINTS so hints NEVER cover words anh is speaking! -->
+              ${
+                ui.chatListening || ui.chatInterim
+                  ? `
+                    <div class="chat-live-transcript" id="chat-live-transcript">
+                      <strong>${ui.chatListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
+                      <span id="chat-live-transcript-text">${esc(ui.chatInterim || 'Đang lắng nghe giọng anh...')}</span>
+                    </div>
+                  `
+                  : ''
+              }
+
+              <!-- COMPACT SINGLE-CARD TABBED HINT TRAY (1 hint at a time -> never hides chat or Mic!) -->
+              ${
+                ui.chatHintOpen && activeHint
+                  ? `
+                    <div class="chat-hint-tray" id="chat-hint-tray">
+                      <div class="chat-hint-tabs-row">
+                        <div class="chat-hint-tabs">
+                          ${currentHints
+                            .map(
+                              (h, idx) => `
+                            <button type="button" class="chat-hint-tab ${idx === activeHintIdx ? 'active' : ''}" data-chat-hint-tab="${idx}">
+                              ${esc(h.level || `Gợi ý ${idx + 1}`)}
+                            </button>
+                          `
+                            )
+                            .join('')}
+                        </div>
+                        <button type="button" class="chat-hint-close" id="chat-close-hint-btn" aria-label="Đóng gợi ý">✕</button>
+                      </div>
+                      <div class="chat-hint-card-row">
+                        <div class="chat-hint-copy">${esc(activeHint.text)}</div>
+                        <div class="chat-hint-acts">
+                          <button type="button" class="f432-mini-btn" data-speak-normal="${esc(activeHint.text)}" title="Nghe mẫu giọng Mỹ">🔊</button>
+                          <button type="button" class="chat-hint-use-btn" data-use-hint="${esc(activeHint.text)}">Dùng</button>
                         </div>
                       </div>
-                    `
-                      )
-                      .join('')}
-                  </div>
-                `
-                : '<strong>💡 Mẹo:</strong> Trả lời tự nhiên bằng 1–2 câu tiếng Anh như nói chuyện thật với đối tác!',
-              inputId: 'chat-text-input',
-              submitId: 'chat-send-btn',
-              inputPlaceholder: 'Hoặc gõ câu tiếng Anh để gửi Emma...',
-              submitLabel: 'Gửi →',
-              compact: true,
-            })}
-          `
-      }
+                    </div>
+                  `
+                  : ''
+              }
 
-      ${
-        st.profile.geminiApiKey
-          ? `<div class="inline-ai-active-pill">✨ AI Người thật (Gemini): ĐANG BẬT · Emma ứng biến 100% theo ý anh nói</div>`
-          : `
-            <details class="inline-ai-bar" id="chat-inline-ai-bar">
-              <summary class="inline-ai-bar-summary">
-                <span>✨ Bật AI Nói như người thật 100% (Miễn phí · 15 giây)</span>
-                <span style="font-size:11.5px; color:var(--ink-muted);">Mở cài nhanh ▾</span>
-              </summary>
-              <div class="inline-ai-bar-body">
-                <span>Hiện Emma đang chạy bộ não Offline thông minh. Muốn Emma <strong>ứng biến vô hạn như người Mỹ thật</strong> mọi chủ đề anh nói, chỉ cần dán 1 mã Gemini miễn phí:</span>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">🔑 Lấy mã miễn phí (15s) ↗</a>
-                  <input type="password" id="chat-inline-gemini-input" class="text-input" style="flex:1; min-width:160px; padding:7px 10px; font-size:13px;" placeholder="Dán mã AIza... vào đây" />
-                  <button type="button" class="btn btn-coral btn-sm" id="chat-inline-gemini-save">Lưu & Bật AI</button>
-                </div>
-                <span style="font-size:11.5px; color:var(--ink-muted);">🎙 Mẹo giọng siêu thật: Dùng Edge (giọng <em>Aria/Ava Natural</em>) hoặc tải giọng <em>Ava Enhanced</em> trong Cài đặt iPhone.</span>
+              <!-- OPTIONAL INLINE KEYBOARD ROW -->
+              ${
+                ui.chatKbdOpen
+                  ? `
+                    <div class="chat-kbd-row">
+                      <input type="text" id="chat-text-input" class="text-input" placeholder="Gõ câu tiếng Anh gửi Emma..." value="${esc(ui.chatInterim)}" />
+                      <button type="button" class="btn btn-coral btn-sm" id="chat-send-btn">Gửi →</button>
+                    </div>
+                  `
+                  : ''
+              }
+
+              <!-- ALWAYS-VISIBLE PINNED BOTTOM MIC BAR -->
+              <div class="chat-dock-bar">
+                <button
+                  type="button"
+                  class="chat-dock-side-btn ${ui.chatHintOpen ? 'active' : ''}"
+                  id="chat-toggle-hint-btn"
+                  ${currentHints.length ? '' : 'disabled'}
+                  title="Xem 3 gợi ý trả lời (không che lời đang nói)"
+                >💡 Ý tưởng</button>
+
+                <button
+                  type="button"
+                  class="chat-mic-pill-btn ${ui.chatListening ? 'listening' : ''}"
+                  id="chat-mic-btn"
+                  aria-label="${ui.chatListening ? 'Dừng và gửi' : 'Bấm nói trả lời'}"
+                >
+                  ${ui.chatListening ? STOP_SVG : MIC_SVG}
+                  <span>${ui.chatListening ? 'Đang nghe · Chạm gửi' : 'Bấm nói trả lời'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="chat-dock-side-btn ${ui.chatKbdOpen ? 'active' : ''}"
+                  id="chat-toggle-kbd-btn"
+                  title="Gõ bàn phím"
+                >⌨️</button>
               </div>
-            </details>
-          `
-      }
+            `
+        }
+      </div>
     </section>
   `;
 }
@@ -4839,8 +4866,11 @@ async function startChatMic() {
   renderMain();
 
   await speechEngine.startListening({
-    onInterim: (text) => {
+    onInterim: (rawText) => {
+      const text = typeof rawText === 'string' ? rawText : String(rawText?.transcript || '');
       ui.chatInterim = text;
+      const liveEl = document.getElementById('chat-live-transcript-text');
+      if (liveEl) liveEl.textContent = text || 'Đang lắng nghe giọng anh...';
       const inp = document.getElementById('chat-text-input');
       if (inp) inp.value = text;
     },
@@ -4895,6 +4925,9 @@ function startScenario(scenarioId) {
   ui.chatFinished = false;
   ui.chatInterim = '';
   ui.chatListening = false;
+  ui.chatHintOpen = false;
+  ui.chatHintTab = 0;
+  ui.chatKbdOpen = false;
 
   const firstTurn = sc.mode === 'freetalk' ? sc.opening : sc.turns[0];
   ui.chatMessages = [
@@ -4906,12 +4939,17 @@ function startScenario(scenarioId) {
     },
   ];
   renderMain();
+  window.scrollTo(0, 0);
+  scrollChatBottom();
   speakCoachTurnAndAutoListen(firstTurn.coach, sc.id);
 }
 
 async function handleUserChatSubmit(rawText) {
   const text = String(rawText || '').trim();
   if (!text || ui.chatFinished) return;
+
+  ui.chatHintOpen = false;
+  ui.chatHintTab = 0;
 
   const sc = CONVERSATION_SCENARIOS.find((s) => s.id === ui.activeScenarioId);
   if (!sc) return;
@@ -7252,6 +7290,35 @@ function bindViewSpecificHandlers() {
   document.getElementById('toggle-vi-chat-btn')?.addEventListener('click', () => {
     ui.chatShowVi = !ui.chatShowVi;
     renderMain();
+    scrollChatBottom();
+  });
+  document.querySelectorAll('[data-toggle-chat-vi]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.chatShowVi = !ui.chatShowVi;
+      renderMain();
+      scrollChatBottom();
+    });
+  });
+  document.getElementById('chat-toggle-hint-btn')?.addEventListener('click', () => {
+    ui.chatHintOpen = !ui.chatHintOpen;
+    renderMain();
+    scrollChatBottom();
+  });
+  document.getElementById('chat-close-hint-btn')?.addEventListener('click', () => {
+    ui.chatHintOpen = false;
+    renderMain();
+  });
+  document.querySelectorAll('[data-chat-hint-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.chatHintTab = Number(btn.dataset.chatHintTab) || 0;
+      renderMain();
+    });
+  });
+  document.getElementById('chat-toggle-kbd-btn')?.addEventListener('click', () => {
+    ui.chatKbdOpen = !ui.chatKbdOpen;
+    renderMain();
+    scrollChatBottom();
+    if (ui.chatKbdOpen) setTimeout(() => document.getElementById('chat-text-input')?.focus(), 40);
   });
   document.getElementById('toggle-handsfree-btn')?.addEventListener('click', () => {
     const cur = storage.getState().profile.handsFreeCall !== false;
