@@ -41,6 +41,10 @@ import { getAllLiveCallStudioSentences } from '../src/data/live-call-topics.js';
 import { getAllNaturalFluencyStudioSentences } from '../src/data/natural-fluency-pack.js';
 import { getAllAddictiveStudioSentences } from '../src/data/addictive-stories-pack.js';
 import { getAllBossArenaStudioSentences } from '../src/data/boss-arena-pack.js';
+import {
+  EN_DAILY_FREETALK_OPENERS,
+  ZH_DAILY_FREETALK_OPENERS,
+} from '../src/engine/daily-chat-evolution.js';
 import { HSK5_PACK, HSK6_PACK } from '../src/zh/data/hsk5-9-pack.js';
 import { HSK7_PACK, HSK8_PACK, HSK9_PACK } from '../src/zh/data/hsk7-8-9-pack.js';
 
@@ -105,6 +109,10 @@ function collectEnSentences() {
   for (const s of getAllNaturalFluencyStudioSentences('en')) add(s);
   for (const s of getAllAddictiveStudioSentences('en')) add(s);
   for (const s of getAllBossArenaStudioSentences('en')) add(s);
+  for (const item of EN_DAILY_FREETALK_OPENERS || []) {
+    add(item.coach);
+    for (const h of item.hints || []) add(h.text);
+  }
   for (const s of SHADOWING_PACKS || []) add(s.text);
   for (const topic of EN_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
@@ -159,6 +167,10 @@ function collectZhSentences() {
   for (const s of getAllNaturalFluencyStudioSentences('zh')) add(s);
   for (const s of getAllAddictiveStudioSentences('zh')) add(s);
   for (const s of getAllBossArenaStudioSentences('zh')) add(s);
+  for (const item of ZH_DAILY_FREETALK_OPENERS || []) {
+    add(item.hanzi);
+    for (const h of item.hints || []) add(h.hanzi);
+  }
   for (const s of ZH_SHADOWING_PACKS || []) add(s.text);
   for (const topic of ZH_SHADOWING_TOPICS || []) {
     for (const s of topic.sentences || []) add(s.text);
