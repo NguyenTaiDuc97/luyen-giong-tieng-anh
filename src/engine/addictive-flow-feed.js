@@ -1,17 +1,19 @@
-// USpeak, HuaSpeak & RuSpeak — v68 Addictive Flow Feed ("Lướt Luyện 60s") & Interactive Cliffhanger Drama Studio
-// Built for maximum learner engagement: 10-second mini-wins, Combo Fire & Fever x2 XP, 5-card Treasure Chests,
-// and serialized 5-chapter interactive branching dramas so learners stay happily hooked!
+// USpeak, HuaSpeak & RuSpeak — v69 Live-Mic Roleplay Cinema ("Nhập Vai Đối Thoại 1-1")
+// & Addictive 60s Dopamine Speaking Feed ("Lướt Phản Xạ 60s")
+// Real microphone speech recognition + word-by-word pronunciation scoring + live character visual stage!
 
 import { ADDICTIVE_SERIES, RAPID_TWIST_CARDS } from '../data/addictive-stories-pack.js';
 import { TEXTBOOK_VS_NATIVE } from '../data/natural-fluency-pack.js';
 import { getAllEnProPhrases } from '../data/pro-curriculum-pack.js';
 import { getAllZhProPhrases } from '../zh/data/pro-curriculum-zh-pack.js';
 import { getAllRuProPhrases } from '../ru/data/curriculum-ru.js';
-import { playComboChime, playFailTone, playPassFanfare, playUnlockClick } from './sfx.js';
+import { playComboChime, playFailTone, playMicStartChime, playPassFanfare, playUnlockClick } from './sfx.js';
 import { saveToReflexVault } from './reflex-brain.js';
 import { recordSrsAttempt } from './pro-studio-ui.js';
 import { recordLearningActivity } from './ai-learning-coach.js';
 import { getVnDateKey } from './daily-rotation.js';
+import { scorePronunciation } from './scorer.js';
+import { scoreMandarinSpeech } from '../zh/engine/scorer-zh.js';
 
 const STORAGE_PREFIX = 'uspeak_addictive_flow_v1_';
 
@@ -32,6 +34,100 @@ function shuffleArr(arr) {
   return a;
 }
 
+/**
+ * Unified real pronunciation scorer for EN, ZH & RU.
+ * Returns { overall: 0..100, verdict, words: [{ text, status: 'good'|'fair'|'poor' }], transcript }
+ */
+function evaluateSpokenReply(lang, targetText, resultPayload, targetPhonetic = '') {
+  const transcript = String(resultPayload?.transcript || '').trim();
+  const alts = Array.isArray(resultPayload?.alternatives) && resultPayload.alternatives.length
+    ? resultPayload.alternatives
+    : transcript
+      ? [{ transcript, confidence: 0.85 }]
+      : [];
+
+  if (!transcript) {
+    return {
+      overall: 0,
+      verdict: 'Chưa nghe rõ giọng — anh bấm Mic nói to & sát máy hơn nhé!',
+      words: [],
+      transcript: '',
+    };
+  }
+
+  if (lang === 'zh') {
+    const res = scoreMandarinSpeech(targetText, alts, targetPhonetic);
+    const overall = Number(res?.overall) || 0;
+    const words = (res?.wordResults || []).map((w) => ({
+      text: w.word,
+      status: w.status || 'fair',
+    }));
+    const verdict =
+      overall >= 85
+        ? 'Xuất sắc — Thanh điệu rất tự nhiên!'
+        : overall >= 65
+          ? 'Rất tốt — Giao tiếp mượt mà!'
+          : 'Khá ổn — Nghe chậm 0.8x rồi nói lại cho chuẩn hơn nhé!';
+    return { overall, verdict, words, transcript: res?.bestTranscript || transcript };
+  }
+
+  if (lang === 'ru') {
+    const norm = (s) =>
+      String(s || '')
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/[^\p{L}\s]/gu, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+    const targetTokens = norm(targetText);
+    const spokenSet = new Set(norm(transcript));
+    const words = targetText
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((raw) => {
+        const clean = norm(raw)[0] || '';
+        const ok = !clean || spokenSet.has(clean);
+        return { text: raw, status: ok ? 'good' : 'poor' };
+      });
+    const matched = targetTokens.filter((t) => spokenSet.has(t)).length;
+    const overall = Math.min(100, Math.round((matched / Math.max(1, targetTokens.length)) * 100));
+    const verdict =
+      overall >= 80
+        ? 'Xuất sắc — Chuẩn giọng Moskva!'
+        : overall >= 58
+          ? 'Tốt — Đủ rõ để người Nga hiểu ngay!'
+          : 'Thử nghe chậm 0.8x rồi nhấn rõ trọng âm nhé!';
+    return { overall, verdict, words, transcript };
+  }
+
+  // EN (US American Pronunciation Scorer)
+  const altTexts = alts.map((a) => (typeof a === 'string' ? a : a?.transcript || '')).filter(Boolean);
+  const res = scorePronunciation(targetText, transcript, altTexts);
+  const overall = Number(res?.overall) || 0;
+  const words = (res?.words || []).map((w) => ({
+    text: w.target || w.word || '',
+    status: w.status || 'fair',
+  }));
+  return {
+    overall,
+    verdict: res?.verdict || (overall >= 75 ? 'Khá chuẩn Mỹ!' : 'Cần rõ hơn vài từ màu cam nhé!'),
+    words,
+    transcript,
+  };
+}
+
+function renderScoredWordsHtml(words) {
+  if (!words?.length) return '';
+  return `
+    <div class="adx-word-chips">
+      ${words
+        .map((w) => `<span class="adx-wchip ${esc(w.status)}">${esc(w.text)}</span>`)
+        .join('')}
+    </div>
+  `;
+}
+
 export function getAddictiveState(lang = 'en') {
   const today = getVnDateKey();
   const fallback = {
@@ -41,7 +137,7 @@ export function getAddictiveState(lang = 'en') {
     totalCards: 0,
     bestCombo: 0,
     chestsOpened: 0,
-    completedChapters: [], // array of chapter ids
+    completedChapters: [],
     activeSeriesId: (ADDICTIVE_SERIES[lang] || ADDICTIVE_SERIES.en)[0]?.id || '',
     seenCardIds: [],
   };
@@ -99,8 +195,8 @@ export function renderAddictiveHookHubHtml(lang = 'en') {
   const pct = Math.min(100, Math.round((st.todayCards / Math.max(1, st.dailyGoal)) * 100));
   const drama = getNextDramaChapterSummary(lang, st);
   const dramaSub = drama.chapter
-    ? `Tập ${drama.chapter.epNum}/${drama.total} · ${drama.series.title}`
-    : 'Phim tương tác 5 tập';
+    ? `Cảnh ${drama.chapter.epNum}/${drama.total} · Nghe & Bấm Mic đối đáp`
+    : 'Nghe & Bấm Mic nói thật để qua cảnh';
 
   const rankBadge =
     st.totalCards >= 50
@@ -130,18 +226,18 @@ export function renderAddictiveHookHubHtml(lang = 'en') {
           <span class="adx-cta-ic">⚡</span>
           <div class="adx-cta-copy">
             <strong>Lướt Phản Xạ 60s</strong>
-            <span>Đoán nhanh · Nghe mù · Rương 5 câu</span>
+            <span>Đoán nhanh · Nói Mic · Rương 5 câu</span>
           </div>
           <span class="adx-cta-arrow">▶</span>
         </button>
 
         <button type="button" class="adx-cta-drama" data-open-drama-studio="${lang}">
-          <span class="adx-cta-ic">🎬</span>
+          <span class="adx-cta-ic">🎭</span>
           <div class="adx-cta-copy">
-            <strong>Phim Tương Tác (${drama.doneCount}/${drama.total})</strong>
+            <strong>Nhập Vai 1-1 (${drama.doneCount}/${drama.total})</strong>
             <span>${esc(dramaSub)}</span>
           </div>
-          <span class="adx-cta-arrow">›</span>
+          <span class="adx-cta-arrow">🎙</span>
         </button>
       </div>
     </div>
@@ -153,7 +249,6 @@ function buildEndlessFeedDeck(lang = 'en', seenIds = []) {
   const seen = new Set(seenIds || []);
   const cards = [];
 
-  // 1. Rapid Real-Life Twist Cards
   for (const tw of RAPID_TWIST_CARDS[lang] || []) {
     const opts = shuffleArr([
       { text: tw.correct, ok: true },
@@ -173,7 +268,6 @@ function buildEndlessFeedDeck(lang = 'en', seenIds = []) {
     });
   }
 
-  // 2. Textbook vs Native Duels
   const tvnPool = TEXTBOOK_VS_NATIVE[lang] || [];
   for (const item of tvnPool) {
     const opts = shuffleArr([
@@ -194,7 +288,6 @@ function buildEndlessFeedDeck(lang = 'en', seenIds = []) {
     });
   }
 
-  // 3. Blind Ear Drop (Listen first -> guess Vietnamese meaning -> shadow!)
   const proPool =
     lang === 'zh'
       ? getAllZhProPhrases()
@@ -219,13 +312,12 @@ function buildEndlessFeedDeck(lang = 'en', seenIds = []) {
       targetText: p.text,
       phonetic: p.ipa || p.pinyin || p.phonetic || '',
       vi: p.vi || '',
-      whyVi: p.vietTip || p.chunk || 'Bấm loa đọc nhại theo ngay 1 lần để khóa phản xạ vào trí nhớ dài hạn!',
+      whyVi: p.vietTip || p.chunk || 'Bấm Mic đọc nhại theo ngay 1 lần để AI chấm phát âm & khóa phản xạ!',
       options: shuffleArr([{ text: p.vi, ok: true }, ...wrongVi]),
       blindAudio: true,
     });
   }
 
-  // Prioritize unseen cards first, then interleave by type so no 2 same-type cards feel repetitive
   const unseen = shuffleArr(cards.filter((c) => !seen.has(c.id)));
   const already = shuffleArr(cards.filter((c) => seen.has(c.id)));
   const ordered = [...unseen, ...already];
@@ -245,7 +337,7 @@ function buildEndlessFeedDeck(lang = 'en', seenIds = []) {
   return interleaved;
 }
 
-// ==================== 1. ENDLESS ADDICTIVE SPEAKING FEED MODAL ====================
+// ==================== 1. ENDLESS ADDICTIVE SPEAKING FEED MODAL (WITH REAL MIC!) ====================
 export function openAddictiveFeedModal({
   lang = 'en',
   speechEngine = null,
@@ -272,23 +364,33 @@ export function openAddictiveFeedModal({
     idx: 0,
     combo: 0,
     sessionXp: 0,
-    roundProgress: 0, // 0..5 -> opens chest!
+    roundProgress: 0,
     roundNum: 1,
     answered: false,
     pickedIdx: -1,
     wasCorrect: false,
+    recording: false,
+    interimText: '',
+    speechScore: null, // { overall, verdict, words, transcript }
     shadowDone: false,
     saved: false,
     showChest: false,
   };
 
+  const stopMic = () => {
+    sess.recording = false;
+    try { speechEngine?.stopListening?.({ abort: true }); } catch {}
+  };
+
   const close = () => {
+    stopMic();
     try { speechEngine?.stopSpeaking?.(); } catch {}
     el.classList.add('hidden');
   };
 
   const speakText = (txt, rate = 1.0) => {
     if (!txt) return;
+    stopMic();
     try { speechEngine?.stopSpeaking?.(); } catch {}
     try { speechEngine?.speak?.(txt, { rate }); } catch {}
   };
@@ -302,11 +404,14 @@ export function openAddictiveFeedModal({
   };
 
   const advanceCard = () => {
+    stopMic();
     try { playUnlockClick(); } catch {}
     sess.idx += 1;
     sess.answered = false;
     sess.pickedIdx = -1;
     sess.wasCorrect = false;
+    sess.interimText = '';
+    sess.speechScore = null;
     sess.shadowDone = false;
     sess.saved = false;
     sess.showChest = false;
@@ -350,7 +455,7 @@ export function openAddictiveFeedModal({
               🚀 Chơi tiếp 5 thẻ nữa (Giữ Combo 🔥) →
             </button>
             <button type="button" class="adx-alt-drama-btn" id="adx-jump-drama-from-chest">
-              🎬 Đổi gió sang Phim Tương Tác Tập tiếp →
+              🎭 Đổi gió sang Nhập Vai 1-1 (Nói Mic thật) →
             </button>
           </div>
         </div>
@@ -445,9 +550,31 @@ export function openAddictiveFeedModal({
                     ${card.vi ? `<div class="adx-reveal-vi">🇻🇳 ${esc(card.vi)}</div>` : ''}
                     ${card.whyVi ? `<div class="adx-reveal-why">✨ ${esc(card.whyVi)}</div>` : ''}
 
+                    ${
+                      sess.recording
+                        ? `<div class="adx-live-rec-box">🔴 Đang nghe anh nói… <em>${esc(sess.interimText || 'Hãy đọc to câu trên!')}</em></div>`
+                        : sess.speechScore
+                          ? `
+                            <div class="adx-score-box ${sess.speechScore.overall >= 65 ? 'pass' : 'low'}">
+                              <div class="adx-score-top">
+                                <strong>🎯 Điểm phát âm: ${sess.speechScore.overall}%</strong>
+                                <span>${esc(sess.speechScore.verdict)}</span>
+                              </div>
+                              ${renderScoredWordsHtml(sess.speechScore.words)}
+                            </div>
+                          `
+                          : ''
+                    }
+
                     <div class="adx-reveal-actions">
-                      <button type="button" class="adx-shadow-check-btn ${sess.shadowDone ? 'done' : ''}" id="adx-shadow-lock">
-                        ${sess.shadowDone ? '✓ Đã nhại to (+10 XP)' : '🎙 Đọc to 1 lần khóa phản xạ (+10 XP)'}
+                      <button type="button" class="adx-mic-btn ${sess.recording ? 'recording' : ''} ${sess.shadowDone ? 'done' : ''}" id="adx-shadow-lock">
+                        ${
+                          sess.recording
+                            ? '⏹ Dừng & Chấm điểm ngay'
+                            : sess.shadowDone
+                              ? `🎙 Nói lại (Đã đạt ${sess.speechScore?.overall || 100}% · +20 XP)`
+                              : '🎙 Bấm Mic Nói Câu Này (AI Chấm +20 XP)'
+                        }
                       </button>
                     </div>
                   </div>
@@ -519,24 +646,66 @@ export function openAddictiveFeedModal({
         saveAddictiveState(lang, persisted);
         recordLearningActivity(lang, { type: 'native_upgrade', label: '⚡ Lướt Phản Xạ 60s' });
 
-        // Immediately speak the native phrase so the ear locks it in!
         speakText(card.targetText, 0.98);
         render();
       });
     });
 
     el.querySelector('#adx-shadow-lock')?.addEventListener('click', () => {
-      if (sess.shadowDone) {
-        speakText(card.targetText, 0.95);
+      if (sess.recording) {
+        try { speechEngine?.stopListening?.({ abort: false }); } catch {}
+        sess.recording = false;
+        render();
         return;
       }
-      sess.shadowDone = true;
-      sess.sessionXp += 10;
-      try { playComboChime(sess.combo + 1); } catch {}
-      onReward?.({ xp: 10, gems: 1, label: 'Đọc nhại Lướt 60s' });
-      onToast?.('🎙 Đã khóa phản xạ miệng (+10 XP · +1 💎)!');
-      speakText(card.targetText, 0.96);
+      if (typeof speechEngine?.startListening !== 'function') {
+        sess.shadowDone = true;
+        sess.speechScore = { overall: 90, verdict: 'Đã đọc luyện phản xạ!', words: [], transcript: '' };
+        sess.sessionXp += 15;
+        onReward?.({ xp: 15, gems: 1, label: 'Đọc nhại Lướt 60s' });
+        render();
+        return;
+      }
+      try { speechEngine?.stopSpeaking?.(); } catch {}
+      sess.recording = true;
+      sess.interimText = '';
+      try { playMicStartChime(); } catch {}
       render();
+      speechEngine.startListening({
+        fastMode: true,
+        silenceMs: 1150,
+        onInterim: (txt) => {
+          sess.interimText = typeof txt === 'string' ? txt : txt?.transcript || '';
+          const liveEl = el.querySelector('.adx-live-rec-box em');
+          if (liveEl && sess.interimText) liveEl.textContent = sess.interimText;
+        },
+        onResult: (res) => {
+          sess.recording = false;
+          const scored = evaluateSpokenReply(lang, card.targetText, res, card.phonetic);
+          sess.speechScore = scored;
+          if (!sess.shadowDone && scored.overall >= 45) {
+            sess.shadowDone = true;
+            sess.sessionXp += 20;
+            try { playPassFanfare(); } catch {}
+            onReward?.({ xp: 20, gems: 1, label: 'Luyện Mic Lướt 60s' });
+            onToast?.(`🎙 Chuẩn ${scored.overall}%! +20 XP · +1 💎`);
+          } else if (scored.overall < 45) {
+            try { playFailTone(); } catch {}
+          }
+          render();
+        },
+        onError: () => {
+          sess.recording = false;
+          onToast?.('🎙 Không nhận được Mic — anh kiểm tra quyền micro trình duyệt nhé!');
+          render();
+        },
+        onEnd: () => {
+          if (sess.recording) {
+            sess.recording = false;
+            render();
+          }
+        },
+      });
     });
 
     el.querySelector('#adx-next-card')?.addEventListener('click', () => {
@@ -567,7 +736,7 @@ export function openAddictiveFeedModal({
   }
 }
 
-// ==================== 2. INTERACTIVE CLIFFHANGER DRAMA STUDIO MODAL ====================
+// ==================== 2. LIVE-MIC ROLEPLAY CINEMA ("🎭 NHẬP VAI ĐỐI THOẠI 1-1") ====================
 export function openInteractiveDramaModal({
   lang = 'en',
   speechEngine = null,
@@ -584,48 +753,110 @@ export function openInteractiveDramaModal({
     el.className = 'f432-overlay hidden';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'Phim Ngắn Tương Tác Nhiều Tập');
+    el.setAttribute('aria-label', 'Nhập Vai Đối Thoại 1-1');
     document.body.appendChild(el);
   }
 
   const seriesList = ADDICTIVE_SERIES[lang] || ADDICTIVE_SERIES.en;
   const persisted = getAddictiveState(lang);
   const initInfo = getNextDramaChapterSummary(lang, persisted);
+  const isZh = lang === 'zh';
+  const avatarSpeaking = isZh ? './assets/coach-lin-speaking.jpg' : './assets/coach-desk-speaking.jpg';
+  const avatarListening = isZh ? './assets/coach-lin-listening.jpg' : './assets/coach-desk-listening.jpg';
 
   const st = {
     seriesId: initInfo.series?.id || seriesList[0].id,
     chapterIdx: Math.max(0, (initInfo.chapter?.epNum || 1) - 1),
-    pickedChoiceIdx: -1,
-    spokenReply: false,
+    selectedChoiceIdx: 0, // Pre-select option A so user immediately sees WHAT to speak!
+    hideSubs: false,      // Blind-listening toggle!
+    showVi: true,         // Toggleable Vietnamese meaning
+    isSpeakingChar: false,
+    recording: false,
+    interimText: '',
+    speechScore: null,    // { overall, verdict, words, transcript }
+    unlockedReaction: false,
+  };
+
+  const stopMic = () => {
+    st.recording = false;
+    try { speechEngine?.stopListening?.({ abort: true }); } catch {}
   };
 
   const close = () => {
+    stopMic();
     try { speechEngine?.stopSpeaking?.(); } catch {}
     el.classList.add('hidden');
   };
 
-  const speakText = (txt, rate = 0.97) => {
+  const speakCharacter = (txt, rate = 0.97) => {
     if (!txt) return;
+    stopMic();
     try { speechEngine?.stopSpeaking?.(); } catch {}
-    try { speechEngine?.speak?.(txt, { rate }); } catch {}
+    st.isSpeakingChar = true;
+    const stageAvatar = el.querySelector('.adx-stage-avatar-wrap');
+    stageAvatar?.classList.add('speaking');
+    try {
+      const maybeP = speechEngine?.speak?.(txt, { rate });
+      Promise.resolve(maybeP)
+        .catch(() => {})
+        .finally(() => {
+          st.isSpeakingChar = false;
+          el.querySelector('.adx-stage-avatar-wrap')?.classList.remove('speaking');
+        });
+    } catch {
+      st.isSpeakingChar = false;
+    }
   };
 
   const getActiveSeries = () =>
     seriesList.find((s) => s.id === st.seriesId) || seriesList[0];
 
+  const getChapterCombinedLine = (ch) => {
+    const first = ch.lines?.[0];
+    const second = ch.lines?.[1];
+    return {
+      speaker: first?.speaker || 'Đối tác',
+      text: second ? `${first.text} ${second.text}` : first?.text || '',
+      leadText: first?.text || '',
+      phonetic: first?.phonetic || '',
+      vi: second ? `${first.vi} ${second.vi}` : first?.vi || '',
+    };
+  };
+
+  const unlockChapterReaction = (ch, choice, scoreObj = null) => {
+    st.unlockedReaction = true;
+    if (scoreObj) st.speechScore = scoreObj;
+    if (!persisted.completedChapters.includes(ch.id)) {
+      persisted.completedChapters.push(ch.id);
+      persisted.todayCards += 1;
+      persisted.totalCards += 1;
+      saveAddictiveState(lang, persisted);
+      try { playPassFanfare(); } catch {}
+      const xpGain = scoreObj?.overall >= 80 ? 45 : 35;
+      onReward?.({ xp: xpGain, gems: 3, label: `Nhập Vai Cảnh ${ch.epNum}` });
+      recordLearningActivity(lang, { type: 'live_call', turns: 2, label: `🎭 ${ch.title}` });
+    } else {
+      try { playComboChime(2); } catch {}
+    }
+    render();
+    speakCharacter(choice.reactionText, 0.97);
+  };
+
   const render = () => {
     const series = getActiveSeries();
     const ch = series.chapters[st.chapterIdx] || series.chapters[0];
     const doneSet = new Set(persisted.completedChapters || []);
-    const picked = st.pickedChoiceIdx >= 0 ? ch.choices[st.pickedChoiceIdx] : null;
+    const sceneLine = getChapterCombinedLine(ch);
+    const activeChoice = ch.choices[st.selectedChoiceIdx] || ch.choices[0];
     const hasNextChapter = st.chapterIdx + 1 < series.chapters.length;
+    const whoLabel = isZh ? 'Vi' : 'anh';
 
     el.innerHTML = `
       <div class="f432-modal adx-modal adx-drama-modal">
         <div class="f432-header">
           <div>
-            <strong>🎬 Phim Ngắn Tương Tác Nhiều Tập</strong>
-            <span class="f432-head-sub">${esc(series.subtitle)}</span>
+            <strong>🎭 Nhập Vai Đối Thoại 1-1</strong>
+            <span class="f432-head-sub">① Nghe nhân vật → ② Bấm Mic nói câu đáp → ③ Qua cảnh mới</span>
           </div>
           <button type="button" class="f432-close" id="adx-drama-close" aria-label="Đóng">✕</button>
         </div>
@@ -649,7 +880,7 @@ export function openInteractiveDramaModal({
               : ''
           }
 
-          <!-- 5-Chapter Stepper -->
+          <!-- 5-Scene Stepper -->
           <div class="adx-ep-stepper" role="tablist">
             ${series.chapters
               .map((c, idx) => {
@@ -657,94 +888,148 @@ export function openInteractiveDramaModal({
                 const isCur = idx === st.chapterIdx;
                 return `
                   <button type="button" class="adx-ep-pill ${isCur ? 'active' : ''} ${isDone ? 'done' : ''}" data-adx-ep="${idx}">
-                    ${isDone ? '✓' : `T${c.epNum}`}
+                    ${isDone ? '✓' : `Cảnh ${c.epNum}`}
                   </button>
                 `;
               })
               .join('')}
           </div>
 
-          <div class="adx-scene-card">
-            <div class="adx-scene-head">
-              <span class="f432-badge">${series.icon} ${esc(series.level)} · Tập ${ch.epNum}/${series.chapters.length}</span>
-              <button type="button" class="f432-mini-btn" id="adx-drama-play-scene" title="Nghe lời thoại nhân vật">🔊 Nghe</button>
-            </div>
-            <h3 class="adx-scene-title">${esc(ch.title)}</h3>
-            <p class="adx-scene-setup">🎥 ${esc(ch.sceneVi)}</p>
-
-            <div class="adx-dialogue-list">
-              ${ch.lines
-                .map(
-                  (ln, li) => `
-                <div class="adx-dialogue-bubble">
-                  <div class="adx-bubble-top">
-                    <strong>${esc(ln.speaker)}</strong>
-                    <div>
-                      <button type="button" class="f432-mini-btn" data-adx-say-line="${li}">🔊</button>
-                      <button type="button" class="f432-mini-btn" data-adx-say-line-slow="${li}">🐢</button>
-                    </div>
-                  </div>
-                  <div class="adx-bubble-text">${esc(ln.text)}</div>
-                  ${ln.phonetic ? `<div class="f432-pinyin">${esc(ln.phonetic)}</div>` : ''}
-                  <div class="adx-bubble-vi">🇻🇳 ${esc(ln.vi)}</div>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-
-            <div class="adx-choice-section">
-              <div class="adx-choice-prompt">🎭 ${esc(ch.promptVi)}</div>
-              <div class="adx-choice-grid">
-                ${ch.choices
-                  .map(
-                    (c, ci) => `
-                  <button type="button" class="adx-choice-btn ${st.pickedChoiceIdx === ci ? 'selected' : ''}" data-adx-choice="${ci}">
-                    <span class="adx-choice-style">${esc(c.style)}</span>
-                    <strong class="adx-choice-main">${esc(c.text)}</strong>
-                    ${c.phonetic ? `<span class="f432-pinyin">${esc(c.phonetic)}</span>` : ''}
-                    <span class="adx-choice-vi">🇻🇳 ${esc(c.vi)}</span>
+          <!-- LIVE VISUAL CINEMA STAGE (compact single-frame — NO wall of text!) -->
+          <div class="adx-cinema-stage">
+            <div class="adx-stage-top">
+              <div class="adx-stage-avatar-wrap ${st.isSpeakingChar ? 'speaking' : ''} ${st.recording ? 'listening' : ''}">
+                <img src="${st.recording ? avatarListening : avatarSpeaking}" alt="${esc(sceneLine.speaker)}" class="adx-stage-avatar" />
+                <span class="adx-stage-live-dot">${st.recording ? '🎙 ĐANG NGHE' : 'LIVE'}</span>
+              </div>
+              <div class="adx-stage-meta">
+                <div class="adx-stage-speaker">${esc(sceneLine.speaker)} · <span>${esc(series.level)}</span></div>
+                <strong class="adx-stage-title">${esc(ch.title)}</strong>
+                <div class="adx-stage-controls">
+                  <button type="button" class="adx-mini-pill" id="adx-drama-play-scene">🔊 Nghe</button>
+                  <button type="button" class="adx-mini-pill" id="adx-drama-play-slow">🐢 0.8x</button>
+                  <button type="button" class="adx-mini-pill ${st.hideSubs ? 'active' : ''}" id="adx-toggle-subs">
+                    ${st.hideSubs ? '👁 Hiện chữ' : '🙈 Ẩn chữ'}
                   </button>
-                `
-                  )
-                  .join('')}
+                </div>
               </div>
             </div>
 
-            ${
-              picked
-                ? `
-                  <div class="adx-reaction-box">
-                    <div class="adx-bubble-top">
-                      <strong>🎬 Phản ứng của ${esc(picked.reactionSpeaker)}:</strong>
+            <div class="adx-stage-sub-box">
+              ${
+                st.hideSubs
+                  ? `<div class="adx-blind-caption">🎧 Đang luyện tai mù — bấm <strong>🔊 Nghe</strong> rồi nói đáp lại luôn!</div>`
+                  : `
+                    <div class="adx-stage-quote">“${esc(sceneLine.text)}”</div>
+                    ${st.showVi ? `<div class="adx-stage-vi">🇻🇳 ${esc(sceneLine.vi)}</div>` : ''}
+                  `
+              }
+            </div>
+          </div>
+
+          <!-- YOUR TURN: PICK STYLE & SPEAK WITH REAL MIC RIGHT ON SCREEN -->
+          ${
+            !st.unlockedReaction
+              ? `
+                <div class="adx-turn-card">
+                  <div class="adx-turn-head">
+                    <strong>🎤 Lượt của ${whoLabel}: Chọn ý đáp rồi bấm Mic nói thật!</strong>
+                  </div>
+
+                  <div class="adx-style-switch">
+                    ${ch.choices
+                      .map(
+                        (c, ci) => `
+                      <button type="button" class="adx-style-pill ${st.selectedChoiceIdx === ci ? 'active' : ''}" data-adx-choice="${ci}">
+                        ${esc(c.style)}
+                      </button>
+                    `
+                      )
+                      .join('')}
+                  </div>
+
+                  <div class="adx-target-reply-box">
+                    <div class="adx-target-top">
+                      <span class="adx-target-lbl">Câu ${whoLabel} sẽ nói:</span>
                       <div>
-                        <button type="button" class="f432-mini-btn" id="adx-play-my-choice" title="Nghe lại câu bạn chọn">🔊 Câu bạn</button>
-                        <button type="button" class="f432-mini-btn" id="adx-play-reaction" title="Nghe phản ứng nhân vật">🔊 Phản ứng</button>
-                        <button type="button" class="f432-save-btn" id="adx-save-choice" title="Lưu Kho VIP & SRS">⭐</button>
+                        <button type="button" class="f432-mini-btn" id="adx-preview-reply" title="Nghe mẫu trước khi nói">🔊 Mẫu</button>
+                        <button type="button" class="f432-mini-btn" id="adx-preview-reply-slow" title="Nghe mẫu chậm 0.8x">🐢</button>
                       </div>
                     </div>
-                    <div class="adx-bubble-text">${esc(picked.reactionText)}</div>
-                    ${picked.reactionPhonetic ? `<div class="f432-pinyin">${esc(picked.reactionPhonetic)}</div>` : ''}
-                    <div class="adx-bubble-vi">🇻🇳 ${esc(picked.reactionVi)}</div>
-                    <div class="adx-reveal-why">💡 ${esc(picked.coachTipVi)}</div>
+                    <div class="adx-target-text">${esc(activeChoice.text)}</div>
+                    ${activeChoice.phonetic ? `<div class="f432-pinyin">${esc(activeChoice.phonetic)}</div>` : ''}
+                    <div class="adx-target-vi">🇻🇳 ${esc(activeChoice.vi)}</div>
+                  </div>
 
-                    <button type="button" class="adx-shadow-check-btn ${st.spokenReply ? 'done' : ''}" id="adx-drama-speak-reply">
-                      ${st.spokenReply ? '✓ Đã nhập vai nói to (+15 XP)' : '🎙 Đọc to câu bạn chọn để nhập vai (+15 XP)'}
-                    </button>
+                  ${
+                    st.recording
+                      ? `<div class="adx-live-rec-box">🔴 Đang nghe Mic… <em>${esc(st.interimText || `Hãy nói to câu trên nhé ${whoLabel}!`)}</em></div>`
+                      : st.speechScore
+                        ? `
+                          <div class="adx-score-box ${st.speechScore.overall >= 55 ? 'pass' : 'low'}">
+                            <div class="adx-score-top">
+                              <strong>🎯 Điểm nói: ${st.speechScore.overall}%</strong>
+                              <span>${esc(st.speechScore.verdict)}</span>
+                            </div>
+                            ${renderScoredWordsHtml(st.speechScore.words)}
+                          </div>
+                        `
+                        : ''
+                  }
+                </div>
+              `
+              : `
+                <div class="adx-reaction-box">
+                  ${
+                    st.speechScore
+                      ? `
+                        <div class="adx-score-box pass">
+                          <div class="adx-score-top">
+                            <strong>🏆 Tuyệt vời! Điểm nói: ${st.speechScore.overall}%</strong>
+                            <span>${esc(st.speechScore.verdict)}</span>
+                          </div>
+                          ${renderScoredWordsHtml(st.speechScore.words)}
+                        </div>
+                      `
+                      : ''
+                  }
 
-                    <div class="adx-cliffhanger-box">
-                      <div class="adx-cliff-text">🔥 ${esc(ch.cliffhangerVi)}</div>
-                      ${
-                        hasNextChapter
-                          ? `<button type="button" class="adx-next-big-btn" id="adx-drama-next-ep">🎬 Mở ngay Tập ${ch.epNum + 1}/${series.chapters.length} →</button>`
-                          : `<button type="button" class="adx-next-big-btn" id="adx-drama-to-feed">⚡ Tiếp mạch Lướt Phản Xạ 60s →</button>`
-                      }
+                  <div class="adx-bubble-top">
+                    <strong>🎬 ${esc(activeChoice.reactionSpeaker)} phản ứng ngay:</strong>
+                    <div>
+                      <button type="button" class="f432-mini-btn" id="adx-play-reaction" title="Nghe lại phản ứng">🔊</button>
+                      <button type="button" class="f432-save-btn" id="adx-save-choice" title="Lưu câu vừa nói vào Kho VIP & SRS">⭐</button>
                     </div>
                   </div>
-                `
-                : ''
-            }
-          </div>
+                  <div class="adx-bubble-text">${esc(activeChoice.reactionText)}</div>
+                  ${activeChoice.reactionPhonetic ? `<div class="f432-pinyin">${esc(activeChoice.reactionPhonetic)}</div>` : ''}
+                  <div class="adx-bubble-vi">🇻🇳 ${esc(activeChoice.reactionVi)}</div>
+                  <div class="adx-reveal-why">💡 ${esc(activeChoice.coachTipVi)}</div>
+
+                  <div class="adx-cliffhanger-box">
+                    <div class="adx-cliff-text">🔥 ${esc(ch.cliffhangerVi)}</div>
+                  </div>
+                </div>
+              `
+          }
+        </div>
+
+        <!-- STICKY BOTTOM THUMB DOCK: Mic CTA or Next-Scene CTA ALWAYS visible without scrolling! -->
+        <div class="adx-sticky-mic-dock">
+          ${
+            !st.unlockedReaction
+              ? `
+                <button type="button" class="adx-hero-mic-btn ${st.recording ? 'recording' : ''}" id="adx-drama-mic-btn">
+                  ${st.recording ? '⏹ DỪNG & CHẤM ĐIỂM NGAY' : '🎙 BẤM MIC & NÓI CÂU NÀY'}
+                </button>
+                <button type="button" class="adx-silent-skip-link" id="adx-drama-silent-unlock">
+                  🔇 Đang ở chỗ yên tĩnh? Bỏ qua Mic & xem phản ứng ›
+                </button>
+              `
+              : hasNextChapter
+                ? `<button type="button" class="adx-next-big-btn" id="adx-drama-next-ep">🎭 Sang Cảnh ${ch.epNum + 1}/${series.chapters.length} (Nói tiếp) →</button>`
+                : `<button type="button" class="adx-next-big-btn" id="adx-drama-to-feed">⚡ Tiếp mạch Lướt Phản Xạ 60s →</button>`
+          }
         </div>
       </div>
     `;
@@ -754,102 +1039,148 @@ export function openInteractiveDramaModal({
 
     el.querySelectorAll('[data-adx-series]').forEach((b) => {
       b.addEventListener('click', () => {
+        stopMic();
         st.seriesId = b.dataset.adxSeries;
         persisted.activeSeriesId = st.seriesId;
         saveAddictiveState(lang, persisted);
         st.chapterIdx = 0;
-        st.pickedChoiceIdx = -1;
-        st.spokenReply = false;
+        st.selectedChoiceIdx = 0;
+        st.speechScore = null;
+        st.unlockedReaction = false;
         render();
+        const nextSeries = getActiveSeries();
+        const nextLine = getChapterCombinedLine(nextSeries.chapters[0]);
+        setTimeout(() => speakCharacter(nextLine.leadText, 0.96), 200);
       });
     });
 
     el.querySelectorAll('[data-adx-ep]').forEach((b) => {
       b.addEventListener('click', () => {
+        stopMic();
         st.chapterIdx = Number(b.dataset.adxEp) || 0;
-        st.pickedChoiceIdx = -1;
-        st.spokenReply = false;
+        st.selectedChoiceIdx = 0;
+        st.speechScore = null;
+        st.unlockedReaction = false;
         render();
+        const nextLine = getChapterCombinedLine(getActiveSeries().chapters[st.chapterIdx]);
+        setTimeout(() => speakCharacter(nextLine.leadText, 0.96), 200);
       });
     });
 
     el.querySelector('#adx-drama-play-scene')?.addEventListener('click', () => {
-      const fullLine = ch.lines.map((l) => l.text).join(' ');
-      speakText(ch.lines[0]?.text || fullLine, 0.96);
+      speakCharacter(sceneLine.leadText, 0.96);
     });
-    el.querySelectorAll('[data-adx-say-line]').forEach((b) => {
-      b.addEventListener('click', () => speakText(ch.lines[Number(b.dataset.adxSayLine)]?.text, 0.98));
+    el.querySelector('#adx-drama-play-slow')?.addEventListener('click', () => {
+      speakCharacter(sceneLine.leadText, 0.78);
     });
-    el.querySelectorAll('[data-adx-say-line-slow]').forEach((b) => {
-      b.addEventListener('click', () => speakText(ch.lines[Number(b.dataset.adxSayLineSlow)]?.text, 0.78));
+    el.querySelector('#adx-toggle-subs')?.addEventListener('click', () => {
+      st.hideSubs = !st.hideSubs;
+      render();
     });
 
     el.querySelectorAll('[data-adx-choice]').forEach((b) => {
       b.addEventListener('click', () => {
-        const ci = Number(b.dataset.adxChoice);
-        const choice = ch.choices[ci];
-        if (!choice) return;
-        st.pickedChoiceIdx = ci;
-        st.spokenReply = false;
-
-        if (!persisted.completedChapters.includes(ch.id)) {
-          persisted.completedChapters.push(ch.id);
-          persisted.todayCards += 1;
-          persisted.totalCards += 1;
-          saveAddictiveState(lang, persisted);
-          try { playPassFanfare(); } catch {}
-          onReward?.({ xp: 35, gems: 3, label: `Phim Tập ${ch.epNum}` });
-          recordLearningActivity(lang, { type: 'live_call', turns: 2, label: `🎬 ${ch.title}` });
-        } else {
-          try { playComboChime(2); } catch {}
-        }
-
-        speakText(choice.reactionText, 0.97);
+        st.selectedChoiceIdx = Number(b.dataset.adxChoice) || 0;
+        st.speechScore = null;
         render();
       });
     });
 
-    el.querySelector('#adx-play-my-choice')?.addEventListener('click', () => {
-      if (picked) speakText(picked.text, 0.96);
+    el.querySelector('#adx-preview-reply')?.addEventListener('click', () => {
+      speakCharacter(activeChoice.text, 0.96);
     });
+    el.querySelector('#adx-preview-reply-slow')?.addEventListener('click', () => {
+      speakCharacter(activeChoice.text, 0.78);
+    });
+
+    el.querySelector('#adx-drama-mic-btn')?.addEventListener('click', () => {
+      if (st.recording) {
+        try { speechEngine?.stopListening?.({ abort: false }); } catch {}
+        st.recording = false;
+        render();
+        return;
+      }
+      if (typeof speechEngine?.startListening !== 'function') {
+        unlockChapterReaction(ch, activeChoice, {
+          overall: 88,
+          verdict: 'Đã hoàn thành câu đối đáp!',
+          words: [],
+          transcript: activeChoice.text,
+        });
+        return;
+      }
+      try { speechEngine?.stopSpeaking?.(); } catch {}
+      st.recording = true;
+      st.interimText = '';
+      try { playMicStartChime(); } catch {}
+      render();
+      speechEngine.startListening({
+        fastMode: true,
+        silenceMs: 1200,
+        onInterim: (txt) => {
+          st.interimText = typeof txt === 'string' ? txt : txt?.transcript || '';
+          const liveEl = el.querySelector('.adx-live-rec-box em');
+          if (liveEl && st.interimText) liveEl.textContent = st.interimText;
+        },
+        onResult: (res) => {
+          st.recording = false;
+          const scored = evaluateSpokenReply(lang, activeChoice.text, res, activeChoice.phonetic);
+          if (scored.overall >= 50) {
+            unlockChapterReaction(ch, activeChoice, scored);
+          } else {
+            st.speechScore = scored;
+            try { playFailTone(); } catch {}
+            onToast?.(`🎯 Đạt ${scored.overall}% — anh bấm 🔊 Mẫu rồi nói rõ hơn chút để qua cảnh nhé!`);
+            render();
+          }
+        },
+        onError: () => {
+          st.recording = false;
+          onToast?.('🎙 Không mở được Mic — anh kiểm tra quyền Micro hoặc bấm "Bỏ qua Mic" bên dưới nhé!');
+          render();
+        },
+        onEnd: () => {
+          if (st.recording) {
+            st.recording = false;
+            render();
+          }
+        },
+      });
+    });
+
+    el.querySelector('#adx-drama-silent-unlock')?.addEventListener('click', () => {
+      unlockChapterReaction(ch, activeChoice, null);
+    });
+
     el.querySelector('#adx-play-reaction')?.addEventListener('click', () => {
-      if (picked) speakText(picked.reactionText, 0.97);
+      speakCharacter(activeChoice.reactionText, 0.97);
     });
     el.querySelector('#adx-save-choice')?.addEventListener('click', () => {
-      if (!picked) return;
-      const sid = `drama-${lang}-${ch.id}-${st.pickedChoiceIdx}`;
+      const sid = `drama-${lang}-${ch.id}-${st.selectedChoiceIdx}`;
       saveToReflexVault(lang, {
         id: sid,
-        text: picked.text,
-        phonetic: picked.phonetic,
-        vi: picked.vi,
+        text: activeChoice.text,
+        phonetic: activeChoice.phonetic,
+        vi: activeChoice.vi,
         tier: 'vip',
-        tierLabel: `🎬 ${ch.title}`,
-        vietTip: picked.coachTipVi || '',
+        tierLabel: `🎭 ${ch.title}`,
+        vietTip: activeChoice.coachTipVi || '',
       });
-      recordSrsAttempt(lang, { id: sid, text: picked.text, phonetic: picked.phonetic, vi: picked.vi, vietTip: picked.coachTipVi }, 65);
-      onToast?.('⭐ Đã lưu câu thoại hay vào Kho VIP & Sổ SRS!');
-    });
-    el.querySelector('#adx-drama-speak-reply')?.addEventListener('click', () => {
-      if (!picked) return;
-      if (!st.spokenReply) {
-        st.spokenReply = true;
-        try { playComboChime(3); } catch {}
-        onReward?.({ xp: 15, gems: 1, label: 'Nhập vai Phim Tương Tác' });
-        onToast?.('🎙 Nhập vai quá đỉnh! +15 XP · +1 💎');
-      }
-      speakText(picked.text, 0.95);
-      render();
+      recordSrsAttempt(lang, { id: sid, text: activeChoice.text, phonetic: activeChoice.phonetic, vi: activeChoice.vi, vietTip: activeChoice.coachTipVi }, 65);
+      onToast?.('⭐ Đã lưu câu đối đáp vào Kho VIP · Tắm Nghe & Sổ SRS!');
     });
     el.querySelector('#adx-drama-next-ep')?.addEventListener('click', () => {
+      stopMic();
       try { playUnlockClick(); } catch {}
       st.chapterIdx += 1;
-      st.pickedChoiceIdx = -1;
-      st.spokenReply = false;
+      st.selectedChoiceIdx = 0;
+      st.speechScore = null;
+      st.unlockedReaction = false;
       render();
       const nextCh = series.chapters[st.chapterIdx];
-      if (nextCh?.lines?.[0]?.text) {
-        setTimeout(() => speakText(nextCh.lines[0].text, 0.97), 240);
+      if (nextCh) {
+        const nextLine = getChapterCombinedLine(nextCh);
+        setTimeout(() => speakCharacter(nextLine.leadText, 0.96), 240);
       }
     });
     el.querySelector('#adx-drama-to-feed')?.addEventListener('click', () => {
@@ -860,4 +1191,9 @@ export function openInteractiveDramaModal({
 
   el.classList.remove('hidden');
   render();
+  // Auto-speak character's opening line so it feels ALIVE the instant it opens!
+  const firstLine = getChapterCombinedLine(getActiveSeries().chapters[st.chapterIdx] || getActiveSeries().chapters[0]);
+  if (firstLine?.leadText) {
+    setTimeout(() => speakCharacter(firstLine.leadText, 0.96), 260);
+  }
 }
