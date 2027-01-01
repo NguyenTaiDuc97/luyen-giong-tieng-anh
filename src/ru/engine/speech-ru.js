@@ -292,25 +292,25 @@ class RussianSpeechEngine {
           ) || this.voices[0];
         if (picked) utter.voice = picked;
       }
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watchdog);
+        this.isSpeaking = false;
+        this.emit();
+        if (ok && typeof options.onEnd === 'function') options.onEnd();
+        resolve(ok);
+      };
+      const watchdog = setTimeout(() => done(true), Math.max(10000, clean.length * 145));
       this.isSpeaking = true;
       this.emit();
-      utter.onend = () => {
-        this.isSpeaking = false;
-        this.emit();
-        if (typeof options.onEnd === 'function') options.onEnd();
-        resolve(true);
-      };
-      utter.onerror = () => {
-        this.isSpeaking = false;
-        this.emit();
-        resolve(false);
-      };
+      utter.onend = () => done(true);
+      utter.onerror = () => done(false);
       try {
         window.speechSynthesis.speak(utter);
       } catch {
-        this.isSpeaking = false;
-        this.emit();
-        resolve(false);
+        done(false);
       }
     });
   }

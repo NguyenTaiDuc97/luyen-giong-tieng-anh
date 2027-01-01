@@ -777,34 +777,50 @@ export function openInteractiveDramaModal({
     unlockedReaction: false,
   };
 
+  let speakRunToken = 0;
+
   const stopMic = () => {
     st.recording = false;
     try { speechEngine?.stopListening?.({ abort: true }); } catch {}
   };
 
+  const stopAllSpeech = () => {
+    speakRunToken += 1;
+    st.isSpeakingChar = false;
+    try { speechEngine?.stopSpeaking?.(); } catch {}
+    el.querySelector('.adx-stage-avatar-wrap')?.classList.remove('speaking');
+  };
+
   const close = () => {
     stopMic();
-    try { speechEngine?.stopSpeaking?.(); } catch {}
+    stopAllSpeech();
     el.classList.add('hidden');
   };
 
-  const speakCharacter = (txt, rate = 0.97) => {
-    if (!txt) return;
+  const speakCharacter = async (linesOrText, rate = 0.97) => {
+    const queue = (Array.isArray(linesOrText) ? linesOrText : [linesOrText])
+      .map((t) => String(t || '').trim())
+      .filter(Boolean);
+    if (!queue.length) return;
     stopMic();
-    try { speechEngine?.stopSpeaking?.(); } catch {}
+    stopAllSpeech();
+    const myToken = speakRunToken;
     st.isSpeakingChar = true;
     const stageAvatar = el.querySelector('.adx-stage-avatar-wrap');
     stageAvatar?.classList.add('speaking');
     try {
-      const maybeP = speechEngine?.speak?.(txt, { rate });
-      Promise.resolve(maybeP)
-        .catch(() => {})
-        .finally(() => {
-          st.isSpeakingChar = false;
-          el.querySelector('.adx-stage-avatar-wrap')?.classList.remove('speaking');
-        });
-    } catch {
+      for (let i = 0; i < queue.length; i += 1) {
+        if (myToken !== speakRunToken || el.classList.contains('hidden')) break;
+        await Promise.resolve(speechEngine?.speak?.(queue[i], { rate })).catch(() => {});
+        if (myToken !== speakRunToken || el.classList.contains('hidden')) break;
+        if (i + 1 < queue.length) {
+          await new Promise((r) => setTimeout(r, 170));
+        }
+      }
+    } catch {}
+    if (myToken === speakRunToken) {
       st.isSpeakingChar = false;
+      el.querySelector('.adx-stage-avatar-wrap')?.classList.remove('speaking');
     }
   };
 
@@ -812,14 +828,15 @@ export function openInteractiveDramaModal({
     seriesList.find((s) => s.id === st.seriesId) || seriesList[0];
 
   const getChapterCombinedLine = (ch) => {
-    const first = ch.lines?.[0];
-    const second = ch.lines?.[1];
+    const rawLines = Array.isArray(ch?.lines) ? ch.lines.filter((l) => l && l.text) : [];
+    const first = rawLines[0];
     return {
       speaker: first?.speaker || 'Đối tác',
-      text: second ? `${first.text} ${second.text}` : first?.text || '',
+      lines: rawLines.map((l) => String(l.text || '').trim()).filter(Boolean),
+      text: rawLines.map((l) => String(l.text || '').trim()).filter(Boolean).join(' '),
       leadText: first?.text || '',
-      phonetic: first?.phonetic || '',
-      vi: second ? `${first.vi} ${second.vi}` : first?.vi || '',
+      phonetic: rawLines.map((l) => String(l.phonetic || '').trim()).filter(Boolean).join(' '),
+      vi: rawLines.map((l) => String(l.vi || '').trim()).filter(Boolean).join(' '),
     };
   };
 
@@ -1040,6 +1057,7 @@ export function openInteractiveDramaModal({
     el.querySelectorAll('[data-adx-series]').forEach((b) => {
       b.addEventListener('click', () => {
         stopMic();
+        stopAllSpeech();
         st.seriesId = b.dataset.adxSeries;
         persisted.activeSeriesId = st.seriesId;
         saveAddictiveState(lang, persisted);
@@ -1050,28 +1068,29 @@ export function openInteractiveDramaModal({
         render();
         const nextSeries = getActiveSeries();
         const nextLine = getChapterCombinedLine(nextSeries.chapters[0]);
-        setTimeout(() => speakCharacter(nextLine.leadText, 0.96), 200);
+        setTimeout(() => speakCharacter(nextLine.lines, 0.96), 200);
       });
     });
 
     el.querySelectorAll('[data-adx-ep]').forEach((b) => {
       b.addEventListener('click', () => {
         stopMic();
+        stopAllSpeech();
         st.chapterIdx = Number(b.dataset.adxEp) || 0;
         st.selectedChoiceIdx = 0;
         st.speechScore = null;
         st.unlockedReaction = false;
         render();
         const nextLine = getChapterCombinedLine(getActiveSeries().chapters[st.chapterIdx]);
-        setTimeout(() => speakCharacter(nextLine.leadText, 0.96), 200);
+        setTimeout(() => speakCharacter(nextLine.lines, 0.96), 200);
       });
     });
 
     el.querySelector('#adx-drama-play-scene')?.addEventListener('click', () => {
-      speakCharacter(sceneLine.leadText, 0.96);
+      speakCharacter(sceneLine.lines, 0.96);
     });
     el.querySelector('#adx-drama-play-slow')?.addEventListener('click', () => {
-      speakCharacter(sceneLine.leadText, 0.78);
+      speakCharacter(sceneLine.lines, 0.78);
     });
     el.querySelector('#adx-toggle-subs')?.addEventListener('click', () => {
       st.hideSubs = !st.hideSubs;
@@ -1109,7 +1128,7 @@ export function openInteractiveDramaModal({
         });
         return;
       }
-      try { speechEngine?.stopSpeaking?.(); } catch {}
+      stopAllSpeech();
       st.recording = true;
       st.interimText = '';
       try { playMicStartChime(); } catch {}
@@ -1171,6 +1190,7 @@ export function openInteractiveDramaModal({
     });
     el.querySelector('#adx-drama-next-ep')?.addEventListener('click', () => {
       stopMic();
+      stopAllSpeech();
       try { playUnlockClick(); } catch {}
       st.chapterIdx += 1;
       st.selectedChoiceIdx = 0;
@@ -1180,7 +1200,7 @@ export function openInteractiveDramaModal({
       const nextCh = series.chapters[st.chapterIdx];
       if (nextCh) {
         const nextLine = getChapterCombinedLine(nextCh);
-        setTimeout(() => speakCharacter(nextLine.leadText, 0.96), 240);
+        setTimeout(() => speakCharacter(nextLine.lines, 0.96), 240);
       }
     });
     el.querySelector('#adx-drama-to-feed')?.addEventListener('click', () => {
@@ -1191,9 +1211,9 @@ export function openInteractiveDramaModal({
 
   el.classList.remove('hidden');
   render();
-  // Auto-speak character's opening line so it feels ALIVE the instant it opens!
+  // Auto-speak ALL character lines so the full scene & question play smoothly!
   const firstLine = getChapterCombinedLine(getActiveSeries().chapters[st.chapterIdx] || getActiveSeries().chapters[0]);
-  if (firstLine?.leadText) {
-    setTimeout(() => speakCharacter(firstLine.leadText, 0.96), 260);
+  if (firstLine?.lines?.length) {
+    setTimeout(() => speakCharacter(firstLine.lines, 0.96), 260);
   }
 }

@@ -1190,65 +1190,101 @@ class SpeechEngine {
     }
     let started = false;
 
-    const speakChunk = (index) => {
-      if (sessionId !== this.speakSessionId) return;
-      if (index >= chunks.length) {
-        this._stopPulse();
-        this._notifySpeaking(false, '', false);
-        if (onEnd) onEnd();
-        return;
-      }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok = true) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
 
-      const chunk = chunks[index];
-      const utter = new SpeechSynthesisUtterance(chunk);
-      utter.lang = 'en-US';
-      const isQuestion = chunk.endsWith('?');
-      const isExclaim = chunk.endsWith('!');
-      const isWarmEmpathy = /\b(honestly|fair point|i hear you|no worries|take a breath|appreciate)\b/i.test(chunk);
-      const rateDelta = isWarmEmpathy ? 0.96 : isExclaim ? 1.03 : 1.0;
-      const pitchDelta = isQuestion ? 0.04 : isExclaim ? 0.03 : isWarmEmpathy ? -0.025 : 0;
-      utter.rate = Math.min(1.18, Math.max(0.72, Number((effectiveRate * rateDelta).toFixed(2))));
-      // Expressive velvety American prosody (never spikes into harsh metallic register)
-      utter.pitch = Math.min(1.06, Math.max(0.78, Number((effectivePitch + pitchDelta).toFixed(2))));
-      if (voice) utter.voice = voice;
-
-      utter.onstart = () => {
-        if (sessionId !== this.speakSessionId) return;
-        if (!started) {
-          started = true;
-          this._startPulse(rawText);
-          if (onStart) onStart();
+      const speakChunk = (index) => {
+        if (sessionId !== this.speakSessionId) {
+          finish(false);
+          return;
         }
-      };
-
-      utter.onboundary = () => {
-        if (sessionId !== this.speakSessionId) return;
-        this._notifySpeaking(true, rawText, true);
-      };
-
-      utter.onend = () => {
-        if (sessionId !== this.speakSessionId) return;
-        if (index + 1 < chunks.length) {
-          setTimeout(() => speakChunk(index + 1), 105);
-        } else {
+        if (index >= chunks.length) {
           this._stopPulse();
           this._notifySpeaking(false, '', false);
           if (onEnd) onEnd();
+          finish(true);
+          return;
         }
+
+        const chunk = chunks[index];
+        const utter = new SpeechSynthesisUtterance(chunk);
+        utter.lang = 'en-US';
+        const isQuestion = chunk.endsWith('?');
+        const isExclaim = chunk.endsWith('!');
+        const isWarmEmpathy = /\b(honestly|fair point|i hear you|no worries|take a breath|appreciate)\b/i.test(chunk);
+        const rateDelta = isWarmEmpathy ? 0.96 : isExclaim ? 1.03 : 1.0;
+        const pitchDelta = isQuestion ? 0.04 : isExclaim ? 0.03 : isWarmEmpathy ? -0.025 : 0;
+        utter.rate = Math.min(1.18, Math.max(0.72, Number((effectiveRate * rateDelta).toFixed(2))));
+        // Expressive velvety American prosody (never spikes into harsh metallic register)
+        utter.pitch = Math.min(1.06, Math.max(0.78, Number((effectivePitch + pitchDelta).toFixed(2))));
+        if (voice) utter.voice = voice;
+
+        let chunkDone = false;
+        const watchdog = setTimeout(() => {
+          if (chunkDone || sessionId !== this.speakSessionId) return;
+          chunkDone = true;
+          speakChunk(index + 1);
+        }, Math.max(12000, chunk.length * 145));
+
+        const nextOrEnd = () => {
+          if (chunkDone) return;
+          chunkDone = true;
+          clearTimeout(watchdog);
+          if (sessionId !== this.speakSessionId) {
+            finish(false);
+            return;
+          }
+          if (index + 1 < chunks.length) {
+            setTimeout(() => speakChunk(index + 1), 105);
+          } else {
+            this._stopPulse();
+            this._notifySpeaking(false, '', false);
+            if (onEnd) onEnd();
+            finish(true);
+          }
+        };
+
+        utter.onstart = () => {
+          if (sessionId !== this.speakSessionId) return;
+          if (!started) {
+            started = true;
+            this._startPulse(rawText);
+            if (onStart) onStart();
+          }
+        };
+
+        utter.onboundary = () => {
+          if (sessionId !== this.speakSessionId) return;
+          this._notifySpeaking(true, rawText, true);
+        };
+
+        utter.onend = nextOrEnd;
+
+        utter.onerror = (e) => {
+          if (chunkDone) return;
+          chunkDone = true;
+          clearTimeout(watchdog);
+          if (sessionId !== this.speakSessionId) {
+            finish(false);
+            return;
+          }
+          this._stopPulse();
+          this._notifySpeaking(false, '', false);
+          if (onError) onError(e);
+          finish(false);
+        };
+
+        try { window.speechSynthesis.resume(); } catch {}
+        window.speechSynthesis.speak(utter);
       };
 
-      utter.onerror = (e) => {
-        if (sessionId !== this.speakSessionId) return;
-        this._stopPulse();
-        this._notifySpeaking(false, '', false);
-        if (onError) onError(e);
-      };
-
-      window.speechSynthesis.resume();
-      window.speechSynthesis.speak(utter);
-    };
-
-    speakChunk(0);
+      speakChunk(0);
+    });
   }
 
   speakSlow(text, callbacks = {}) {

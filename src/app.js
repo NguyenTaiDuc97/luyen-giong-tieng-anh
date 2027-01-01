@@ -8783,7 +8783,7 @@ document.addEventListener('click', async (e) => {
     const clip = SHORT_VIDEO_CLIPS.find((c) => c.id === target.dataset.speakClip);
     if (clip) {
       speechEngine.stopSpeaking();
-      speechEngine.speak(`${clip.setupLine} ... ${clip.targetPhrase}`, { rate: 0.94 });
+      speechEngine.speak(`${clip.setupLine} ${clip.targetPhrase}`, { rate: 0.94 });
     }
     return;
   }
