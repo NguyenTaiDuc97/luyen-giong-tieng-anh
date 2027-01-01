@@ -1306,10 +1306,36 @@ class SpeechEngine {
   _createRecognitionInstance(SpeechRec) {
     const rec = new SpeechRec();
     rec.lang = 'en-US';
-    rec.continuous = false;
+    rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 3;
     return rec;
+  }
+
+  getMicStopMode() {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('uspeak_mic_stop_mode_v1') : null;
+      return saved === 'manual' ? 'manual' : 'smart';
+    } catch {
+      return 'smart';
+    }
+  }
+
+  setMicStopMode(mode) {
+    const next = mode === 'manual' ? 'manual' : 'smart';
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('uspeak_mic_stop_mode_v1', next);
+    } catch {}
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('studio-mic-mode-change', { detail: { mode: next } }));
+      } catch {}
+    }
+    return next;
+  }
+
+  toggleMicStopMode() {
+    return this.setMicStopMode(this.getMicStopMode() === 'manual' ? 'smart' : 'manual');
   }
 
   _clearRecognitionHandlers(rec) {
@@ -1333,7 +1359,17 @@ class SpeechEngine {
     }
   }
 
-  startListening({ canvas = null, fastMode = false, silenceMs = 1050, onInterim, onResult, onError, onEnd } = {}) {
+  startListening({
+    canvas = null,
+    fastMode = false,
+    silenceMs = 2800,
+    manualOnly = false,
+    quickCall = false,
+    onInterim,
+    onResult,
+    onError,
+    onEnd,
+  } = {}) {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (onError) {
@@ -1346,25 +1382,66 @@ class SpeechEngine {
     this._abortActiveRecognitionOnly();
 
     const sessionId = ++this._listenSessionId;
+    const isManualMode = Boolean(manualOnly) || silenceMs === 0 || this.getMicStopMode() === 'manual';
+    const baseSilenceMs = isManualMode
+      ? 0
+      : quickCall
+        ? Math.max(2200, Number(silenceMs) || 2200)
+        : Math.max(2800, Number(silenceMs) || 2800);
+    const shortGraceMs = isManualMode ? 0 : quickCall ? 3200 : 3800;
 
     if (!this._sharedRec || this._recWedged) {
       this._sharedRec = this._createRecognitionInstance(SpeechRec);
       this._recWedged = false;
     }
     let rec = this._sharedRec;
+    try { rec.continuous = true; } catch (_) {}
 
+    let committedPrefix = '';
+    let sessionFinal = '';
+    let sessionInterim = '';
     let finalAlternatives = [];
     let latestInterim = '';
     let speechStartTs = performance.now();
+    let lastSpeechTs = 0;
+    let resumeCount = 0;
     let delivered = false;
     let ended = false;
     let stopRequested = false;
     let flushTimer = null;
     let silenceTimer = null;
+    let resumeTimer = null;
 
     const clearTimers = () => {
       if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
       if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+    };
+
+    const joinClean = (a, b) => {
+      const left = String(a || '').trim();
+      const right = String(b || '').trim();
+      if (!left) return right;
+      if (!right) return left;
+      if (right.toLowerCase().startsWith(left.toLowerCase())) return right;
+      return `${left} ${right}`.replace(/\s+/g, ' ').trim();
+    };
+
+    const getBestTranscript = () => {
+      const curSeg = joinClean(sessionFinal, sessionInterim);
+      return joinClean(committedPrefix, curSeg) || latestInterim;
+    };
+
+    const scheduleAdaptiveSilence = (combinedText) => {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (isManualMode || baseSilenceMs <= 0 || stopRequested || delivered || ended) return;
+      const wc = String(combinedText || '').trim().split(/\s+/).filter(Boolean).length;
+      const waitMs = wc <= 2 ? Math.max(baseSilenceMs, shortGraceMs) : baseSilenceMs;
+      silenceTimer = setTimeout(() => {
+        if (!delivered && !ended && sessionId === this._listenSessionId && getBestTranscript()) {
+          this._activeFlushStop?.();
+        }
+      }, waitMs);
     };
 
     const deliverOnce = (recordingUrl = null, { notifyEmpty = false } = {}) => {
@@ -1379,29 +1456,25 @@ class SpeechEngine {
       if (!delivered) {
         delivered = true;
         const durationMs = speechStartTs ? Math.max(300, Math.round(performance.now() - speechStartTs)) : 0;
+        const fullText = getBestTranscript();
 
-        if (finalAlternatives.length) {
-          const transcript = finalAlternatives[0].transcript;
-          const wordCount = transcript.split(/\s+/).filter(Boolean).length;
+        if (fullText) {
+          const alts = finalAlternatives.length
+            ? [
+                { transcript: fullText, confidence: finalAlternatives[0]?.confidence || 0.88 },
+                ...finalAlternatives.slice(1).map((a) => ({
+                  transcript: joinClean(committedPrefix, a.transcript),
+                  confidence: a.confidence || 0.84,
+                })),
+              ]
+            : [{ transcript: fullText, confidence: 0.86 }];
+          const wordCount = fullText.split(/\s+/).filter(Boolean).length;
           const wpm = Math.round((wordCount / Math.max(1, durationMs / 1000)) * 60);
           playMicDoneChime();
           onResult?.({
-            transcript,
-            alternatives: finalAlternatives,
-            confidence: finalAlternatives[0].confidence || 0.88,
-            recordingUrl,
-            durationMs,
-            wordCount,
-            wpm,
-          });
-        } else if (latestInterim) {
-          const wordCount = latestInterim.split(/\s+/).filter(Boolean).length;
-          const wpm = Math.round((wordCount / Math.max(1, durationMs / 1000)) * 60);
-          playMicDoneChime();
-          onResult?.({
-            transcript: latestInterim,
-            alternatives: [{ transcript: latestInterim, confidence: 0.82 }],
-            confidence: 0.82,
+            transcript: fullText,
+            alternatives: alts,
+            confidence: alts[0].confidence || 0.86,
             recordingUrl,
             durationMs,
             wordCount,
@@ -1437,9 +1510,11 @@ class SpeechEngine {
       targetRec.onstart = () => {
         if (sessionId !== this._listenSessionId) return;
         this.isListening = true;
-        speechStartTs = performance.now();
-        this._setStudioRecordingFlag(true);
-        playMicStartChime();
+        if (resumeCount === 0) {
+          speechStartTs = performance.now();
+          this._setStudioRecordingFlag(true, { mode: isManualMode ? 'manual' : 'smart' });
+          playMicStartChime();
+        }
       };
 
       targetRec.onresult = (event) => {
@@ -1470,47 +1545,34 @@ class SpeechEngine {
           }
         }
 
-        const combined = `${fullFinal} ${interim}`.trim();
+        sessionFinal = fullFinal.trim();
+        sessionInterim = interim.trim();
+        const combined = getBestTranscript();
         if (combined) {
           latestInterim = combined;
+          lastSpeechTs = performance.now();
           onInterim?.(latestInterim);
-          if (silenceMs > 0) {
-            if (silenceTimer) clearTimeout(silenceTimer);
-            silenceTimer = setTimeout(() => {
-              if (!delivered && !ended && sessionId === this._listenSessionId && latestInterim) {
-                this._activeFlushStop?.();
-              }
-            }, Math.max(650, silenceMs));
-          }
-        }
-
-        if ((finalAlternatives.length || fullFinal) && !delivered) {
-          clearTimers();
-          if (!finalAlternatives.length && fullFinal) {
-            finalAlternatives = [{ transcript: fullFinal, confidence: 0.86 }];
-          }
-          if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-            this._stopMicCapture().then((recordingUrl) => {
-              deliverOnce(recordingUrl);
-            });
-          } else {
-            deliverOnce(null);
-          }
-          try {
-            targetRec.stop();
-          } catch (_) {}
+          scheduleAdaptiveSilence(combined);
         }
       };
 
       targetRec.onerror = (event) => {
         if (sessionId !== this._listenSessionId) return;
-        clearTimers();
         const code = event.error;
+        // On iOS/Chrome continuous sessions, transient no-speech before manual stop can safely trigger auto-resume
+        if (code === 'no-speech' && !stopRequested && !delivered) {
+          const elapsed = performance.now() - speechStartTs;
+          const canResume = isManualMode ? resumeCount < 10 && elapsed < 120000 : Boolean(getBestTranscript()) && resumeCount < 3;
+          if (canResume) {
+            return; // let onend handle seamless resume without erroring out!
+          }
+        }
+        clearTimers();
         this.isListening = false;
         this._setStudioRecordingFlag(false);
         this._stopMicCapture();
         if (code === 'aborted') {
-          if (stopRequested && !delivered && latestInterim) {
+          if (stopRequested && !delivered && getBestTranscript()) {
             deliverOnce(null);
             return;
           }
@@ -1518,7 +1580,7 @@ class SpeechEngine {
           deliverOnce(null);
           return;
         }
-        if (latestInterim && !delivered) {
+        if (getBestTranscript() && !delivered) {
           deliverOnce(null);
           return;
         }
@@ -1538,6 +1600,50 @@ class SpeechEngine {
 
       targetRec.onend = () => {
         if (sessionId !== this._listenSessionId || ended) return;
+
+        // Bank everything spoken in this segment before deciding whether to resume or finalize
+        const segText = joinClean(sessionFinal, sessionInterim);
+        if (segText) {
+          committedPrefix = joinClean(committedPrefix, segText);
+          latestInterim = committedPrefix;
+          sessionFinal = '';
+          sessionInterim = '';
+        }
+
+        // Seamless auto-resume when iOS Safari stops prematurely mid-sentence!
+        const now = performance.now();
+        const elapsedTotal = now - speechStartTs;
+        const sinceLastWord = lastSpeechTs ? now - lastSpeechTs : elapsedTotal;
+        const wc = committedPrefix.split(/\s+/).filter(Boolean).length;
+        const graceLimit = isManualMode ? 120000 : wc <= 2 ? Math.max(baseSilenceMs, shortGraceMs) : baseSilenceMs;
+        const maxResumes = isManualMode ? 10 : 4;
+        const shouldResume =
+          !stopRequested &&
+          !delivered &&
+          resumeCount < maxResumes &&
+          elapsedTotal < 120000 &&
+          (isManualMode || (committedPrefix ? sinceLastWord < graceLimit - 250 : elapsedTotal < 6500));
+
+        if (shouldResume) {
+          resumeCount += 1;
+          resumeTimer = setTimeout(() => {
+            resumeTimer = null;
+            if (stopRequested || delivered || ended || sessionId !== this._listenSessionId) return;
+            try {
+              rec.start();
+              if (committedPrefix) scheduleAdaptiveSilence(committedPrefix);
+            } catch (_) {
+              // If iOS blocks auto-restart, cleanly deliver what anh already spoke
+              if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+                this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl, { notifyEmpty: true }));
+              } else {
+                deliverOnce(null, { notifyEmpty: true });
+              }
+            }
+          }, 80);
+          return;
+        }
+
         clearTimers();
         this.isListening = false;
         if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
@@ -1559,6 +1665,16 @@ class SpeechEngine {
       }
       stopRequested = true;
       if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (resumeTimer) {
+        clearTimeout(resumeTimer);
+        resumeTimer = null;
+        if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+          this._stopMicCapture().then((recordingUrl) => deliverOnce(recordingUrl, { notifyEmpty: true }));
+        } else {
+          deliverOnce(null, { notifyEmpty: true });
+        }
+        return;
+      }
       try {
         rec.stop();
       } catch (_) {
@@ -1566,7 +1682,7 @@ class SpeechEngine {
         return;
       }
       if (!flushTimer) {
-        const waitMs = latestInterim ? 150 : 500;
+        const waitMs = getBestTranscript() ? 160 : 500;
         flushTimer = setTimeout(() => {
           flushTimer = null;
           forceResetAndDeliver();
@@ -1577,6 +1693,7 @@ class SpeechEngine {
     this._activeAbortStop = () => {
       delivered = true;
       ended = true;
+      stopRequested = true;
       clearTimers();
       this._setStudioRecordingFlag(false);
       this._clearRecognitionHandlers(rec);

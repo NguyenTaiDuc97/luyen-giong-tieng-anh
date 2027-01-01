@@ -1259,7 +1259,7 @@ export function createProStudioController({ lang, speechEngine, packs, allPhrase
       const rec = new SR();
       rec.lang = 'vi-VN';
       rec.interimResults = true;
-      rec.continuous = false;
+      rec.continuous = true;
       viRec = rec;
       isListeningVi = true;
       render();

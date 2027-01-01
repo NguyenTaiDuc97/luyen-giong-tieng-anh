@@ -258,7 +258,8 @@ export function createFluencyStudioController({
     try {
       speechEngine?.startListening?.({
         fastMode: false,
-        silenceMs: 4500,
+        manualOnly: true,
+        silenceMs: 0,
         onInterim: (txt) => {
           if (!state.recording) return;
           state.draft432 = txt || state.draft432;
@@ -292,7 +293,7 @@ export function createFluencyStudioController({
     try {
       const ok = speechEngine?.startListening?.({
         fastMode: true,
-        silenceMs: 2200,
+        silenceMs: 3200,
         onInterim: (txt) => {
           if (!state.retellListening) return;
           state.draftRetell = txt || state.draftRetell;

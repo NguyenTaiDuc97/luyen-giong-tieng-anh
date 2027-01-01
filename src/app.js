@@ -1753,7 +1753,18 @@ function renderPronunciationView() {
                     })
                     .join('')}
                 </div>
-                <span style="font-size:11px; font-weight:800; color:#94a3b8; white-space:nowrap;">🎯 ${passedPhrases}/${totalPhrases}</span>
+                <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                  <button
+                    type="button"
+                    class="chat-tool-chip ${speechEngine.getMicStopMode() === 'manual' ? 'active' : ''}"
+                    data-toggle-mic-mode="1"
+                    title="Chuyển chế độ dừng Mic: Tự dừng (không bao giờ tự tắt) hoặc Nghỉ 3 giây tự chấm"
+                    style="padding:3px 8px; font-size:10.5px;"
+                  >
+                    ${speechEngine.getMicStopMode() === 'manual' ? '✋ Mic: Tự dừng' : '⏱ Mic: 3s'}
+                  </button>
+                  <span style="font-size:11px; font-weight:800; color:#94a3b8; white-space:nowrap;">🎯 ${passedPhrases}/${totalPhrases}</span>
+                </div>
               </div>
             `
         }
@@ -1810,7 +1821,12 @@ function renderPronunciationView() {
             ? `
               <div class="chat-live-transcript" id="studio-live-transcript">
                 <strong>${ui.studioListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
-                <span id="studio-mic-status">${esc(ui.studioInterim || 'Đang lắng nghe giọng anh...')}</span>
+                <span id="studio-mic-status">${esc(
+                  ui.studioInterim ||
+                    (speechEngine.getMicStopMode() === 'manual'
+                      ? 'Đang thu (KHÔNG tự tắt · đọc xong chạm nút đỏ để chấm)...'
+                      : 'Đang lắng nghe giọng anh (nghỉ ~3s tự chấm · chạm nút đỏ chấm ngay)...')
+                )}</span>
               </div>
             `
             : ''
@@ -4032,6 +4048,14 @@ function renderConversationView() {
           <button type="button" class="chat-tool-chip active" id="chat-next-topic-btn" title="Đổi sang chủ đề mới chưa học">
             🔀 ${sc.mode === 'freetalk' ? 'Chủ đề mới' : 'Bài mới'}
           </button>
+          <button
+            type="button"
+            class="chat-tool-chip ${speechEngine.getMicStopMode() === 'manual' ? 'active' : ''}"
+            data-toggle-mic-mode="1"
+            title="Chuyển chế độ dừng Mic: Tự dừng (không bao giờ tự tắt) hoặc Nghỉ 3 giây tự gửi"
+          >
+            ${speechEngine.getMicStopMode() === 'manual' ? '✋ Mic: Tự dừng' : '⏱ Mic: 3s'}
+          </button>
           <button type="button" class="chat-tool-chip ${ui.chatShowVi ? 'active' : ''}" id="toggle-vi-chat-btn">
             ${ui.chatShowVi ? '🇻🇳 Dịch: BẬT' : '🇻🇳 Dịch: TẮT'}
           </button>
@@ -4118,7 +4142,12 @@ function renderConversationView() {
                   ? `
                     <div class="chat-live-transcript" id="chat-live-transcript">
                       <strong>${ui.chatListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
-                      <span id="chat-live-transcript-text">${esc(ui.chatInterim || 'Đang lắng nghe giọng anh...')}</span>
+                      <span id="chat-live-transcript-text">${esc(
+                        ui.chatInterim ||
+                          (speechEngine.getMicStopMode() === 'manual'
+                            ? 'Đang thu (KHÔNG tự tắt · nói xong chạm nút đỏ để gửi)...'
+                            : 'Đang lắng nghe giọng anh (nghỉ ~3s tự gửi · chạm nút đỏ gửi ngay)...')
+                      )}</span>
                     </div>
                   `
                   : ''
@@ -5057,7 +5086,7 @@ async function handleUserChatSubmit(rawText) {
   const lastCoach = [...ui.chatMessages].reverse().find((m) => m.role === 'coach');
   const evalScore = scoreOpenSpeech(text, lastCoach?.hints || []);
   const wordCount = text.split(/\s+/).filter(Boolean).length;
-  const isPassed = evalScore.overall >= 65 || wordCount >= 3;
+  const isPassed = wordCount >= 3 && evalScore.overall >= 65;
 
   if (isPassed && lastCoach?.text) {
     markChatPromptPassed('en', {
@@ -9191,6 +9220,18 @@ document.addEventListener('click', async (e) => {
   // Conversation scenario start & hints
   if (target.dataset.startScenario) {
     startScenario(target.dataset.startScenario);
+    return;
+  }
+
+  if (target.dataset.toggleMicMode) {
+    const nextMode = speechEngine.toggleMicStopMode();
+    showToast(
+      nextMode === 'manual' ? '✋ Đã bật Mic: Tự dừng (Không tự tắt)' : '⏱ Đã bật Mic: Thông minh (~3 giây)',
+      nextMode === 'manual'
+        ? 'Anh nói chậm hay ngắt nghỉ thoải mái — chỉ khi anh bấm nút Đỏ thì Mic mới dừng & chấm điểm!'
+        : 'Tự chờ ~3.8s nếu mới nói 1-2 từ và ~2.8s khi hết câu, hoặc bấm nút Đỏ gửi ngay.'
+    );
+    renderMain();
     return;
   }
 

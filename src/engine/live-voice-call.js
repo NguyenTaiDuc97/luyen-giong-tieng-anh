@@ -615,7 +615,8 @@ export function createLiveVoiceCallController({
       started = Boolean(
         speechEngine.startListening({
           fastMode: true,
-          silenceMs: 950,
+          quickCall: true,
+          silenceMs: 2200,
           onInterim: (txt) => {
             if (!state.open || token !== state.sessionToken) return;
             state.liveInterim = txt || '';

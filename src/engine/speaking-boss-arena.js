@@ -641,7 +641,7 @@ export function openBossArenaModal({
       render();
       speechEngine.startListening({
         fastMode: true,
-        silenceMs: 1150,
+        silenceMs: 2800,
         onInterim: (txt) => {
           battle.interimText = typeof txt === 'string' ? txt : txt?.transcript || '';
           const liveEl = el.querySelector('.adx-live-rec-box em');

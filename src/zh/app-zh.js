@@ -2104,6 +2104,14 @@ function renderActiveScenarioChat() {
           <button type="button" class="chat-tool-chip active" id="chat-next-topic-btn" title="Đổi sang chủ đề mới chưa học">
             🔀 ${sc.isFreeTalk ? 'Chủ đề mới' : 'Bài mới'}
           </button>
+          <button
+            type="button"
+            class="chat-tool-chip ${zhSpeechEngine.getMicStopMode() === 'manual' ? 'active' : ''}"
+            data-toggle-mic-mode="1"
+            title="Chuyển chế độ dừng Mic: Tự dừng (không bao giờ tự tắt) hoặc Nghỉ 3 giây tự gửi"
+          >
+            ${zhSpeechEngine.getMicStopMode() === 'manual' ? '✋ Mic: Tự dừng' : '⏱ Mic: 3s'}
+          </button>
           <button type="button" class="chat-tool-chip ${ui.chatShowVi ? 'active' : ''}" id="chat-toggle-vi-btn">
             ${ui.chatShowVi ? '🇻🇳 Dịch: BẬT' : '🇻🇳 Dịch: TẮT'}
           </button>
@@ -2153,7 +2161,12 @@ function renderActiveScenarioChat() {
             ? `
               <div class="chat-live-transcript" id="chat-live-transcript">
                 <strong>${ui.chatListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
-                <span id="chat-live-transcript-text" class="zh-hanzi">${esc(ui.chatInterim || 'Cô Linh đang lắng nghe Vi nói...')}</span>
+                <span id="chat-live-transcript-text" class="zh-hanzi">${esc(
+                  ui.chatInterim ||
+                    (zhSpeechEngine.getMicStopMode() === 'manual'
+                      ? 'Đang thu (KHÔNG tự tắt · nói xong chạm nút đỏ để gửi)...'
+                      : 'Cô Linh đang lắng nghe Vi nói (nghỉ ~3s tự gửi · chạm nút đỏ gửi ngay)...')
+                )}</span>
               </div>
             `
             : ''
@@ -2511,7 +2524,7 @@ function startDailyNativeMic() {
   const started = zhSpeechEngine.startListening({
     canvasEl: document.getElementById('native-waveform'),
     fastMode: true,
-    silenceMs: 900,
+    silenceMs: 2800,
     onInterim: (txt) => {
       ui.nativeInterim = txt;
       const inputEl = document.getElementById('native-text-input');
@@ -3386,7 +3399,18 @@ function renderPronunciationView() {
               })
               .join('')}
           </div>
-          <span style="font-size:11px; font-weight:800; color:#94a3b8; white-space:nowrap;">🎯 ${passedPhrases}/${totalPhrases}</span>
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <button
+              type="button"
+              class="chat-tool-chip ${zhSpeechEngine.getMicStopMode() === 'manual' ? 'active' : ''}"
+              data-toggle-mic-mode="1"
+              title="Chuyển chế độ dừng Mic: Tự dừng (không bao giờ tự tắt) hoặc Nghỉ 3 giây tự chấm"
+              style="padding:3px 8px; font-size:10.5px;"
+            >
+              ${zhSpeechEngine.getMicStopMode() === 'manual' ? '✋ Mic: Tự dừng' : '⏱ Mic: 3s'}
+            </button>
+            <span style="font-size:11px; font-weight:800; color:#94a3b8; white-space:nowrap;">🎯 ${passedPhrases}/${totalPhrases}</span>
+          </div>
         </div>
       </div>
 
@@ -3449,7 +3473,12 @@ function renderPronunciationView() {
             ? `
               <div class="chat-live-transcript" id="studio-live-transcript">
                 <strong>${ui.studioListening ? '🔴 Đang nói:' : '🎙 Vừa nói:'}</strong>
-                <span id="studio-mic-status" class="zh-hanzi">${esc(ui.studioInterim || 'Cô Linh đang lắng nghe Vi đọc...')}</span>
+                <span id="studio-mic-status" class="zh-hanzi">${esc(
+                  ui.studioInterim ||
+                    (zhSpeechEngine.getMicStopMode() === 'manual'
+                      ? 'Đang thu (KHÔNG tự tắt · đọc xong chạm nút đỏ để chấm)...'
+                      : 'Cô Linh đang lắng nghe Vi đọc (nghỉ ~3s tự chấm · chạm nút đỏ chấm ngay)...')
+                )}</span>
               </div>
             `
             : ''
@@ -4674,7 +4703,7 @@ function bindZhElsaHandlers() {
     // Khởi động Micro ĐỒNG BỘ trước khi renderMain() để iOS Safari không mất user gesture!
     const started = zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 2400,
+      silenceMs: 3500,
       onInterim: (txt) => {
         const merged = [baseText, txt].filter(Boolean).join(' ').trim();
         const box = document.getElementById('zh-sa-transcript-input');
@@ -4763,7 +4792,7 @@ function bindZhElsaHandlers() {
     ui.elsa.dictListening = true;
     const started = zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 1100,
+      silenceMs: 2800,
       onResult: (r) => {
         const res = scoreMandarinSpeech(entry.hanzi, r.alternatives, entry.pinyin || '');
         ui.elsa.dictScore = res;
@@ -4792,7 +4821,7 @@ function bindZhElsaHandlers() {
     ui.elsa.videoListening = true;
     const started = zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 1300,
+      silenceMs: 2800,
       onResult: (r) => {
         const res = scoreMandarinSpeech(clip.targetPhrase, r.alternatives, clip.pinyin || '');
         ui.elsa.videoScore = res;
@@ -4911,7 +4940,7 @@ function bindZhElsaHandlers() {
     ui.elsa.shadowListening = true;
     const started = zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 1400,
+      silenceMs: 2800,
       onResult: (r) => {
         const res = scoreMandarinSpeech(item.text, r.alternatives, item.pinyin || '');
         ui.elsa.shadowScore = res;
@@ -4939,7 +4968,7 @@ function bindZhElsaHandlers() {
     if (!ui.elsa.mtgRecording) return;
     zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 1800,
+      silenceMs: 2800,
       onInterim: (txt) => {
         ui.elsa.mtgInterim = txt;
         const log = document.querySelector('.elsa-meeting-log');
@@ -5062,7 +5091,7 @@ function bindZhElsaHandlers() {
     ui.elsa.grammarListening = true;
     const started = zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 1350,
+      silenceMs: 2800,
       onResult: (r) => {
         const res = scoreMandarinSpeech(item.correctSentence, r.alternatives, item.pinyin || '');
         ui.elsa.grammarScore = res;
@@ -5112,7 +5141,7 @@ function bindZhElsaHandlers() {
     ui.elsa.studySetListening = true;
     const started = zhSpeechEngine.startListening({
       fastMode: true,
-      silenceMs: 1300,
+      silenceMs: 2800,
       onResult: (r) => {
         const res = scoreMandarinSpeech(phrase.text, r.alternatives, phrase.pinyin || '');
         ui.elsa.studySetScore = res;
@@ -6100,6 +6129,18 @@ document.addEventListener('click', (e) => {
 
   if (target.dataset.startScenario) {
     startScenario(target.dataset.startScenario);
+    return;
+  }
+
+  if (target.dataset.toggleMicMode) {
+    const nextMode = zhSpeechEngine.toggleMicStopMode();
+    showToast(
+      nextMode === 'manual' ? '✋ Đã bật Mic: Tự dừng (Không tự tắt)' : '⏱ Đã bật Mic: Thông minh (~3 giây)',
+      nextMode === 'manual'
+        ? 'Vi nói chậm hay ngắt nghỉ thoải mái — chỉ khi chạm nút Đỏ thì Mic mới dừng & chấm điểm!'
+        : 'Tự chờ ~3.8s nếu mới nói 1-3 chữ và ~2.8s khi hết câu, hoặc chạm nút Đỏ gửi ngay.'
+    );
+    renderMain();
     return;
   }
 

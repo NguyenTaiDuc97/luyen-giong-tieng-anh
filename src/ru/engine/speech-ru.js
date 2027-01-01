@@ -411,7 +411,28 @@ class RussianSpeechEngine {
     });
   }
 
-  startListening({ fastMode = false, silenceMs = 1000, onInterim, onResult, onEnd, onError } = {}) {
+  getMicStopMode() {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('uspeak_mic_stop_mode_v1') : null;
+      return saved === 'manual' ? 'manual' : 'smart';
+    } catch {
+      return 'smart';
+    }
+  }
+
+  setMicStopMode(mode) {
+    const next = mode === 'manual' ? 'manual' : 'smart';
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('uspeak_mic_stop_mode_v1', next);
+    } catch {}
+    return next;
+  }
+
+  toggleMicStopMode() {
+    return this.setMicStopMode(this.getMicStopMode() === 'manual' ? 'smart' : 'manual');
+  }
+
+  startListening({ fastMode = false, silenceMs = 2800, manualOnly = false, onInterim, onResult, onEnd, onError } = {}) {
     const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SR) {
       if (onError) onError('not-supported');
@@ -422,22 +443,56 @@ class RussianSpeechEngine {
     this.stopListening({ abort: true });
 
     const sessionId = ++this._listenSessionId;
+    const isManualMode = Boolean(manualOnly) || silenceMs === 0 || this.getMicStopMode() === 'manual';
+    const baseSilenceMs = isManualMode ? 0 : Math.max(2800, Number(silenceMs) || 2800);
+    const shortGraceMs = isManualMode ? 0 : 3800;
+
     if (!this._sharedRec) {
       this._sharedRec = new SR();
     }
     const rec = this._sharedRec;
     rec.lang = 'ru-RU';
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;
 
+    const startedAt = Date.now();
+    let committedPrefix = '';
     let latestText = '';
+    let lastSpeechTs = 0;
+    let resumeCount = 0;
+    let stopRequested = false;
     let delivered = false;
     let silenceTimer = null;
     let flushTimer = null;
+    let resumeTimer = null;
 
     const clearTimers = () => {
       if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
       if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+    };
+
+    const joinRu = (a, b) => {
+      const l = String(a || '').trim();
+      const r = String(b || '').trim();
+      if (!l) return r;
+      if (!r) return l;
+      if (r.toLowerCase().startsWith(l.toLowerCase())) return r;
+      return `${l} ${r}`.replace(/\s+/g, ' ').trim();
+    };
+
+    const getBest = () => joinRu(committedPrefix, latestText);
+
+    const scheduleSilence = (txt) => {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (isManualMode || baseSilenceMs <= 0 || stopRequested || delivered) return;
+      const wc = String(txt || '').trim().split(/\s+/).filter(Boolean).length;
+      const waitMs = wc <= 2 ? Math.max(baseSilenceMs, shortGraceMs) : baseSilenceMs;
+      silenceTimer = setTimeout(() => {
+        if (!delivered && sessionId === this._listenSessionId && getBest()) {
+          this._activeFlushStop?.();
+        }
+      }, waitMs);
     };
 
     const deliver = async () => {
@@ -448,19 +503,22 @@ class RussianSpeechEngine {
       this.isListening = false;
       this.emit();
       const recordingUrl = fastMode ? null : await this._stopMicRecorder();
-      const payload = { transcript: latestText.trim(), recordingUrl };
+      const payload = { transcript: getBest().trim(), recordingUrl };
       if (onResult) onResult(payload);
       if (onEnd) onEnd(payload);
     };
 
     this._activeFlushStop = () => {
       if (delivered || sessionId !== this._listenSessionId) return;
+      stopRequested = true;
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; deliver(); return; }
       try { rec.stop(); } catch { deliver(); return; }
       if (!flushTimer) {
         flushTimer = setTimeout(() => {
           flushTimer = null;
           deliver();
-        }, latestText ? 180 : 500);
+        }, getBest() ? 180 : 500);
       }
     };
 
@@ -468,25 +526,52 @@ class RussianSpeechEngine {
       if (sessionId !== this._listenSessionId) return;
       let txt = '';
       for (let i = 0; i < ev.results.length; i++) {
-        txt += ev.results[i][0]?.transcript || '';
+        const seg = ev.results[i][0]?.transcript || '';
+        if (seg) txt += `${txt && !txt.endsWith(' ') && !seg.startsWith(' ') ? ' ' : ''}${seg}`;
       }
       latestText = txt.trim();
-      if (onInterim) onInterim(latestText);
-      if (latestText && silenceMs > 0) {
-        if (silenceTimer) clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => {
-          if (!delivered && sessionId === this._listenSessionId && latestText) {
-            this._activeFlushStop?.();
-          }
-        }, Math.max(650, silenceMs));
+      const combined = getBest();
+      if (combined) {
+        lastSpeechTs = Date.now();
+        if (onInterim) onInterim(combined);
+        scheduleSilence(combined);
       }
     };
-    rec.onerror = () => {
+    rec.onerror = (ev) => {
       if (sessionId !== this._listenSessionId) return;
+      if (ev?.error === 'no-speech' && !stopRequested && !delivered && (isManualMode || (getBest() && resumeCount < 3))) return;
       deliver();
     };
     rec.onend = () => {
-      if (sessionId !== this._listenSessionId) return;
+      if (sessionId !== this._listenSessionId || delivered) return;
+      if (latestText) {
+        committedPrefix = joinRu(committedPrefix, latestText);
+        latestText = '';
+      }
+      const now = Date.now();
+      const elapsed = now - startedAt;
+      const sinceLast = lastSpeechTs ? now - lastSpeechTs : elapsed;
+      const wc = committedPrefix.split(/\s+/).filter(Boolean).length;
+      const grace = isManualMode ? 120000 : wc <= 2 ? Math.max(baseSilenceMs, shortGraceMs) : baseSilenceMs;
+      const canResume =
+        !stopRequested &&
+        resumeCount < (isManualMode ? 10 : 4) &&
+        elapsed < 120000 &&
+        (isManualMode || (committedPrefix ? sinceLast < grace - 250 : elapsed < 6500));
+      if (canResume) {
+        resumeCount += 1;
+        resumeTimer = setTimeout(() => {
+          resumeTimer = null;
+          if (stopRequested || delivered || sessionId !== this._listenSessionId) return;
+          try {
+            rec.start();
+            if (committedPrefix) scheduleSilence(committedPrefix);
+          } catch {
+            deliver();
+          }
+        }, 80);
+        return;
+      }
       deliver();
     };
 

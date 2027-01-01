@@ -936,8 +936,34 @@ class ChineseSpeechEngine {
     rec.lang = 'zh-CN';
     rec.interimResults = true;
     rec.maxAlternatives = 3;
-    rec.continuous = false;
+    rec.continuous = true;
     return rec;
+  }
+
+  getMicStopMode() {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('uspeak_mic_stop_mode_v1') : null;
+      return saved === 'manual' ? 'manual' : 'smart';
+    } catch {
+      return 'smart';
+    }
+  }
+
+  setMicStopMode(mode) {
+    const next = mode === 'manual' ? 'manual' : 'smart';
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem('uspeak_mic_stop_mode_v1', next);
+    } catch {}
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+      try {
+        window.dispatchEvent(new CustomEvent('studio-mic-mode-change', { detail: { mode: next } }));
+      } catch {}
+    }
+    return next;
+  }
+
+  toggleMicStopMode() {
+    return this.setMicStopMode(this.getMicStopMode() === 'manual' ? 'smart' : 'manual');
   }
 
   _clearRecognitionHandlers(rec) {
@@ -973,7 +999,17 @@ class ChineseSpeechEngine {
     this.isListening = false;
   }
 
-  startListening({ onInterim, onResult, onError, onEnd, canvasEl, fastMode = false, silenceMs = 1050 } = {}) {
+  startListening({
+    onInterim,
+    onResult,
+    onError,
+    onEnd,
+    canvasEl,
+    fastMode = false,
+    silenceMs = 2800,
+    manualOnly = false,
+    quickCall = false,
+  } = {}) {
     if (!SpeechRecognitionAPI) {
       onError?.('Trình duyệt này chưa hỗ trợ nhận diện giọng nói tiếng Trung. Chị dùng Chrome hoặc Edge, hoặc gõ câu tiếng Trung bên dưới nhé!');
       return false;
@@ -985,34 +1021,65 @@ class ChineseSpeechEngine {
 
     const sessionId = ++this._listenSessionId;
     const startedAt = Date.now();
+    const isManualMode = Boolean(manualOnly) || silenceMs === 0 || this.getMicStopMode() === 'manual';
+    const baseSilenceMs = isManualMode
+      ? 0
+      : quickCall
+        ? Math.max(2200, Number(silenceMs) || 2200)
+        : Math.max(2800, Number(silenceMs) || 2800);
+    const shortGraceMs = isManualMode ? 0 : quickCall ? 3200 : 3800;
+
     this.recordedChunks = [];
     let recordingUrl = null;
     let rafId = null;
-    let gotFinal = false;
     let delivered = false;
     let ended = false;
     let stopRequested = false;
     let flushTimer = null;
     let silenceTimer = null;
+    let resumeTimer = null;
+    let committedPrefix = '';
+    let sessionFinal = '';
+    let sessionInterim = '';
+    let latestAlts = [];
     let latestInterim = '';
+    let lastSpeechTs = 0;
+    let resumeCount = 0;
 
-    // Tái sử dụng cùng 1 phiên SpeechRecognition khi phiên trước kết thúc sạch;
-    // nếu phiên trước bị treo/force-abort thì tạo instance mới để tránh InvalidStateError trên iOS Safari.
     if (!this._sharedRec || this._recWedged) {
       this._sharedRec = this._createRecognitionInstance();
       this._recWedged = false;
     }
     let rec = this._sharedRec;
+    try { rec.continuous = true; } catch {}
 
     const clearTimers = () => {
-      if (flushTimer) {
-        clearTimeout(flushTimer);
-        flushTimer = null;
-      }
-      if (silenceTimer) {
-        clearTimeout(silenceTimer);
-        silenceTimer = null;
-      }
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+    };
+
+    const joinZh = (a, b) => {
+      const left = String(a || '').trim();
+      const right = String(b || '').trim();
+      if (!left) return right;
+      if (!right) return left;
+      if (right.startsWith(left)) return right;
+      return `${left}${right}`;
+    };
+
+    const getBestTranscript = () => joinZh(committedPrefix, joinZh(sessionFinal, sessionInterim)) || latestInterim;
+
+    const scheduleAdaptiveSilence = (combinedText) => {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (isManualMode || baseSilenceMs <= 0 || stopRequested || delivered || ended) return;
+      const chars = String(combinedText || '').replace(/[\s，。！？、,.!?]/g, '').length;
+      const waitMs = chars <= 3 ? Math.max(baseSilenceMs, shortGraceMs) : baseSilenceMs;
+      silenceTimer = setTimeout(() => {
+        if (!delivered && !ended && sessionId === this._listenSessionId && getBestTranscript()) {
+          this._activeFlushStop?.();
+        }
+      }, waitMs);
     };
 
     const cleanupMedia = async () => {
@@ -1087,16 +1154,24 @@ class ChineseSpeechEngine {
 
     const deliverFinal = (alternatives, fallbackTranscript = '') => {
       if (delivered || sessionId !== this._listenSessionId) return;
-      const cleanAlts = Array.isArray(alternatives)
-        ? alternatives.filter((a) => String(a?.transcript || '').trim())
-        : [];
-      const primary = cleanAlts[0]?.transcript || String(fallbackTranscript || '').trim();
+      const primary = getBestTranscript() || String(fallbackTranscript || '').trim();
       if (!primary) return;
 
       delivered = true;
       clearTimers();
       const durationMs = Math.max(300, Date.now() - startedAt);
-      const finalAlts = cleanAlts.length ? cleanAlts : [{ transcript: primary, confidence: 0.82 }];
+      const cleanAlts = Array.isArray(alternatives)
+        ? alternatives.filter((a) => String(a?.transcript || '').trim())
+        : [];
+      const finalAlts = cleanAlts.length
+        ? [
+            { transcript: primary, confidence: cleanAlts[0]?.confidence || 0.86 },
+            ...cleanAlts.slice(1).map((a) => ({
+              transcript: joinZh(committedPrefix, a.transcript),
+              confidence: a.confidence || 0.82,
+            })),
+          ]
+        : [{ transcript: primary, confidence: 0.85 }];
       const charCount = primary.replace(/[\s，。！？、,.!?]/g, '').length;
       const cpm = Math.round((charCount / Math.max(1, durationMs / 1000)) * 60);
       playMicDoneChime();
@@ -1115,12 +1190,14 @@ class ChineseSpeechEngine {
       targetRec.onstart = () => {
         if (sessionId !== this._listenSessionId) return;
         this.isListening = true;
-        setStudioRecFlag(true);
-        playMicStartChime();
-        this.emit();
+        if (resumeCount === 0) {
+          setStudioRecFlag(true);
+          playMicStartChime();
+          this.emit();
+        }
       };
 
-      targetRec.onresult = async (event) => {
+      targetRec.onresult = (event) => {
         if (sessionId !== this._listenSessionId) return;
         let interim = '';
         let fullFinal = '';
@@ -1128,7 +1205,6 @@ class ChineseSpeechEngine {
         for (let i = 0; i < event.results.length; i++) {
           const res = event.results[i];
           if (res.isFinal) {
-            gotFinal = true;
             const seg = (res[0]?.transcript || '').trim();
             if (seg) fullFinal += seg;
             if (i >= event.resultIndex) {
@@ -1147,38 +1223,25 @@ class ChineseSpeechEngine {
           }
         }
 
-        const combined = `${fullFinal}${interim}`.trim();
+        sessionFinal = fullFinal.trim();
+        sessionInterim = interim.trim();
+        if (alternatives.length) latestAlts = alternatives;
+        const combined = getBestTranscript();
         if (combined) {
           latestInterim = combined;
+          lastSpeechTs = Date.now();
           onInterim?.(latestInterim);
-          if (silenceMs > 0) {
-            if (silenceTimer) clearTimeout(silenceTimer);
-            silenceTimer = setTimeout(() => {
-              if (!delivered && !ended && sessionId === this._listenSessionId && latestInterim) {
-                this._activeFlushStop?.();
-              }
-            }, Math.max(650, silenceMs));
-          }
-        }
-
-        if (gotFinal && (alternatives.length || fullFinal) && !delivered) {
-          clearTimers();
-          this.isListening = false;
-          this.emit();
-          if (hasActiveRecorder()) {
-            await cleanupMedia();
-            if (sessionId !== this._listenSessionId) return;
-          }
-          deliverFinal(alternatives, fullFinal || latestInterim);
-          try {
-            targetRec.stop();
-          } catch {}
-          emitEndOnce();
+          scheduleAdaptiveSilence(combined);
         }
       };
 
       targetRec.onerror = async (event) => {
         if (sessionId !== this._listenSessionId) return;
+        if (event.error === 'no-speech' && !stopRequested && !delivered) {
+          const elapsed = Date.now() - startedAt;
+          const canResume = isManualMode ? resumeCount < 10 && elapsed < 120000 : Boolean(getBestTranscript()) && resumeCount < 3;
+          if (canResume) return;
+        }
         clearTimers();
         this.isListening = false;
         this.emit();
@@ -1187,14 +1250,14 @@ class ChineseSpeechEngine {
           if (sessionId !== this._listenSessionId) return;
         }
         if (event.error === 'aborted') {
-          if (stopRequested && !delivered && latestInterim) {
-            deliverFinal([], latestInterim);
+          if (stopRequested && !delivered && getBestTranscript()) {
+            deliverFinal(latestAlts, getBestTranscript());
           }
           emitEndOnce();
           return;
         }
-        if (latestInterim && !delivered) {
-          deliverFinal([], latestInterim);
+        if (getBestTranscript() && !delivered) {
+          deliverFinal(latestAlts, getBestTranscript());
           emitEndOnce();
           return;
         }
@@ -1211,7 +1274,44 @@ class ChineseSpeechEngine {
       };
 
       targetRec.onend = async () => {
-        if (sessionId !== this._listenSessionId) return;
+        if (sessionId !== this._listenSessionId || ended) return;
+
+        const segText = joinZh(sessionFinal, sessionInterim);
+        if (segText) {
+          committedPrefix = joinZh(committedPrefix, segText);
+          latestInterim = committedPrefix;
+          sessionFinal = '';
+          sessionInterim = '';
+        }
+
+        const now = Date.now();
+        const elapsedTotal = now - startedAt;
+        const sinceLast = lastSpeechTs ? now - lastSpeechTs : elapsedTotal;
+        const chars = committedPrefix.replace(/[\s，。！？、,.!?]/g, '').length;
+        const graceLimit = isManualMode ? 120000 : chars <= 3 ? Math.max(baseSilenceMs, shortGraceMs) : baseSilenceMs;
+        const maxResumes = isManualMode ? 10 : 4;
+        const shouldResume =
+          !stopRequested &&
+          !delivered &&
+          resumeCount < maxResumes &&
+          elapsedTotal < 120000 &&
+          (isManualMode || (committedPrefix ? sinceLast < graceLimit - 250 : elapsedTotal < 6500));
+
+        if (shouldResume) {
+          resumeCount += 1;
+          resumeTimer = setTimeout(() => {
+            resumeTimer = null;
+            if (stopRequested || delivered || ended || sessionId !== this._listenSessionId) return;
+            try {
+              rec.start();
+              if (committedPrefix) scheduleAdaptiveSilence(committedPrefix);
+            } catch {
+              forceResetAndFinish();
+            }
+          }, 80);
+          return;
+        }
+
         clearTimers();
         if (this.isListening) {
           this.isListening = false;
@@ -1221,9 +1321,9 @@ class ChineseSpeechEngine {
           await cleanupMedia();
           if (sessionId !== this._listenSessionId) return;
         }
-        if (!delivered && latestInterim) {
-          deliverFinal([], latestInterim);
-        } else if (!delivered && !latestInterim) {
+        if (!delivered && getBestTranscript()) {
+          deliverFinal(latestAlts, getBestTranscript());
+        } else if (!delivered && !getBestTranscript()) {
           onError?.('Chưa bắt được tiếng Trung. Chị nói gần Micro hơn một chút (hoặc gõ chữ vào ô bên dưới) nhé!');
         }
         emitEndOnce();
@@ -1243,9 +1343,9 @@ class ChineseSpeechEngine {
         await cleanupMedia();
         if (sessionId !== this._listenSessionId) return;
       }
-      if (!delivered && latestInterim) {
-        deliverFinal([], latestInterim);
-      } else if (!delivered && !latestInterim) {
+      if (!delivered && getBestTranscript()) {
+        deliverFinal(latestAlts, getBestTranscript());
+      } else if (!delivered && !getBestTranscript()) {
         onError?.('Chưa bắt được tiếng Trung. Chị nói gần Micro hơn một chút (hoặc gõ chữ vào ô bên dưới) nhé!');
       }
       emitEndOnce();
@@ -1258,6 +1358,13 @@ class ChineseSpeechEngine {
         return;
       }
       stopRequested = true;
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+      if (resumeTimer) {
+        clearTimeout(resumeTimer);
+        resumeTimer = null;
+        forceResetAndFinish();
+        return;
+      }
       try {
         rec.stop();
       } catch {
@@ -1265,9 +1372,7 @@ class ChineseSpeechEngine {
         return;
       }
       if (!flushTimer) {
-        // Nếu trình duyệt/iOS Safari nuốt hoặc trì hoãn onend sau khi bấm dừng,
-        // tự chốt interim (350ms) hoặc hủy sạch & trả nút Micro (750ms) để không bao giờ kẹt "Đang gửi...".
-        const waitMs = latestInterim ? 150 : 500;
+        const waitMs = getBestTranscript() ? 160 : 500;
         flushTimer = setTimeout(() => {
           flushTimer = null;
           forceResetAndFinish();
@@ -1278,10 +1383,8 @@ class ChineseSpeechEngine {
     this._activeAbortStop = () => {
       delivered = true;
       ended = true;
-      if (flushTimer) {
-        clearTimeout(flushTimer);
-        flushTimer = null;
-      }
+      stopRequested = true;
+      clearTimers();
       this._clearRecognitionHandlers(rec);
       try {
         rec.abort();

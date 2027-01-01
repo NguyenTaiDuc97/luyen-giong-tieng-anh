@@ -673,7 +673,7 @@ export function openAddictiveFeedModal({
       render();
       speechEngine.startListening({
         fastMode: true,
-        silenceMs: 1150,
+        silenceMs: 2800,
         onInterim: (txt) => {
           sess.interimText = typeof txt === 'string' ? txt : txt?.transcript || '';
           const liveEl = el.querySelector('.adx-live-rec-box em');
@@ -1135,7 +1135,7 @@ export function openInteractiveDramaModal({
       render();
       speechEngine.startListening({
         fastMode: true,
-        silenceMs: 1200,
+        silenceMs: 2800,
         onInterim: (txt) => {
           st.interimText = typeof txt === 'string' ? txt : txt?.transcript || '';
           const liveEl = el.querySelector('.adx-live-rec-box em');
