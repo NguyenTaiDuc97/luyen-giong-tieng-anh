@@ -1,6 +1,6 @@
 // USpeak Daily — Lightweight Service Worker for Offline Caching & PWA Support
 
-const CACHE_NAME = 'uspeak-daily-v76';
+const CACHE_NAME = 'uspeak-daily-v77';
 const ASSETS = [
   './',
   './index.html',
@@ -117,7 +117,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = event.request.url || '';
-  const isCode = /\.(html|js|css)(\?|$)/i.test(url) || event.request.mode === 'navigate';
+  const isCode = /\.(html|js|css|json)(\?|$)/i.test(url) || event.request.mode === 'navigate';
   event.respondWith(
     fetch(event.request, isCode ? { cache: 'no-store' } : undefined)
       .then((res) => {

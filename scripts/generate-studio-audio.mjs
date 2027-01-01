@@ -211,7 +211,50 @@ function collectZhSentences() {
   return [...map.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
 }
 
-async function synthBatch(items, voice, rateStr, outDir, concurrency = 5) {
+function isAudioFileHealthy(filePath, lang, text) {
+  if (!fs.existsSync(filePath)) return false;
+  const sz = fs.statSync(filePath).size;
+  if (sz < 1000) return false;
+  const len = String(text || '').trim().length;
+  const bpc = sz / Math.max(1, len);
+  const is3600 = sz % 3600 === 0;
+  const minBpc = lang === 'zh' ? 780 : 285;
+  if (len >= 80 && bpc < minBpc) return false;
+  if (is3600 && len >= 160 && bpc < (lang === 'zh' ? 1100 : 370)) return false;
+  return true;
+}
+
+async function synthSingleValidated(cur, voice, rateStr, filePath, lang, maxRetries = 3) {
+  const tmpPath = `${filePath}.tmp`;
+  for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      await execFileAsync(
+        'edge-tts',
+        ['--voice', voice, `--rate=${rateStr}`, '--text', cur.text, '--write-media', tmpPath],
+        { timeout: 65000 }
+      );
+      if (isAudioFileHealthy(tmpPath, lang, cur.text)) {
+        fs.renameSync(tmpPath, filePath);
+        return true;
+      }
+      const badSz = fs.existsSync(tmpPath) ? fs.statSync(tmpPath).size : 0;
+      console.warn(`Retry ${attempt}/${maxRetries} truncated ${cur.hash} (${voice}): sz=${badSz} len=${cur.text.length}`);
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch (err) {
+      if (fs.existsSync(tmpPath)) {
+        try { fs.unlinkSync(tmpPath); } catch {}
+      }
+      console.warn(`Retry ${attempt}/${maxRetries} error ${cur.hash} (${voice}):`, err.message?.slice(0, 90));
+    }
+    if (attempt < maxRetries) {
+      await new Promise((r) => setTimeout(r, 1100 * attempt));
+    }
+  }
+  return false;
+}
+
+async function synthBatch(items, voice, rateStr, outDir, lang = 'en', concurrency = 4) {
   fs.mkdirSync(outDir, { recursive: true });
   const generated = [];
   let idx = 0;
@@ -220,27 +263,41 @@ async function synthBatch(items, voice, rateStr, outDir, concurrency = 5) {
     while (idx < items.length) {
       const cur = items[idx++];
       const filePath = path.join(outDir, `${cur.hash}.mp3`);
-      if (fs.existsSync(filePath) && fs.statSync(filePath).size > 800) {
+      if (isAudioFileHealthy(filePath, lang, cur.text)) {
         generated.push(cur.hash);
         continue;
       }
-      try {
-        await execFileAsync(
-          'edge-tts',
-          ['--voice', voice, `--rate=${rateStr}`, '--text', cur.text, '--write-media', filePath],
-          { timeout: 25000 }
-        );
-        if (fs.existsSync(filePath) && fs.statSync(filePath).size > 500) {
-          generated.push(cur.hash);
-        }
-      } catch (err) {
-        console.warn(`Skipped ${cur.hash} (${voice}):`, err.message?.slice(0, 80));
+      if (fs.existsSync(filePath)) {
+        try { fs.unlinkSync(filePath); } catch {}
       }
+      const ok = await synthSingleValidated(cur, voice, rateStr, filePath, lang, 3);
+      if (ok) generated.push(cur.hash);
     }
   }
 
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
   return [...new Set(generated)].sort();
+}
+
+async function repairCrossGenderTruncations(items, lang, maleVoice, femaleVoice, rateStr) {
+  const mDir = path.resolve('assets/audio', lang, 'male');
+  const fDir = path.resolve('assets/audio', lang, 'female');
+  for (const cur of items) {
+    const mp = path.join(mDir, `${cur.hash}.mp3`);
+    const fp = path.join(fDir, `${cur.hash}.mp3`);
+    if (!fs.existsSync(mp) || !fs.existsSync(fp)) continue;
+    const ms = fs.statSync(mp).size;
+    const fs_ = fs.statSync(fp).size;
+    if (ms < fs_ * 0.74 && fs_ > 20000) {
+      console.warn(`Repairing shorter male ${lang}/${cur.hash}.mp3 (${ms} vs ${fs_})`);
+      try { fs.unlinkSync(mp); } catch {}
+      await synthSingleValidated(cur, maleVoice, rateStr, mp, lang, 3);
+    } else if (fs_ < ms * 0.74 && ms > 20000) {
+      console.warn(`Repairing shorter female ${lang}/${cur.hash}.mp3 (${fs_} vs ${ms})`);
+      try { fs.unlinkSync(fp); } catch {}
+      await synthSingleValidated(cur, femaleVoice, rateStr, fp, lang, 3);
+    }
+  }
 }
 
 async function main() {
@@ -253,36 +310,43 @@ async function main() {
     'en-US-AndrewMultilingualNeural',
     '-4%',
     path.resolve('assets/audio/en/male'),
-    6
+    'en',
+    4
   );
   const enFemale = await synthBatch(
     enItems,
     'en-US-AvaMultilingualNeural',
     '-4%',
     path.resolve('assets/audio/en/female'),
-    6
+    'en',
+    4
   );
+  await repairCrossGenderTruncations(enItems, 'en', 'en-US-AndrewMultilingualNeural', 'en-US-AvaMultilingualNeural', '-4%');
+
   const zhFemale = await synthBatch(
     zhItems,
     'zh-CN-XiaoxiaoNeural',
     '-5%',
     path.resolve('assets/audio/zh/female'),
-    6
+    'zh',
+    4
   );
   const zhMale = await synthBatch(
     zhItems,
     'zh-CN-YunxiNeural',
     '-5%',
     path.resolve('assets/audio/zh/male'),
-    6
+    'zh',
+    4
   );
+  await repairCrossGenderTruncations(zhItems, 'zh', 'zh-CN-YunxiNeural', 'zh-CN-XiaoxiaoNeural', '-5%');
 
   // Russian Studio Neural Voices (Dmitry Male + Svetlana Female)
   const ruMap = new Map();
   const addRu = (t) => {
     const raw = String(t || '').replace(/[\u0301]/g, '').trim();
     const key = raw.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim().toLowerCase().replace(/\s+/g, ' ');
-    if (!key || key.length < 3 || key.length > 260) return;
+    if (!key || key.length < 3 || key.length > 320) return;
     if (!ruMap.has(key)) ruMap.set(key, raw);
   };
   addRu('Здравствуйте! Давайте практиковать красивый русский язык вместе.');
@@ -300,11 +364,12 @@ async function main() {
   for (const s of getAllAddictiveStudioSentences('ru')) addRu(s);
   for (const s of getAllBossArenaStudioSentences('ru')) addRu(s);
   const ruItems = [...ruMap.entries()].map(([norm, raw]) => ({ hash: fnv1aHex(norm), text: raw }));
-  const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 6);
-  const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 6);
+  const ruMale = await synthBatch(ruItems, 'ru-RU-DmitryNeural', '-4%', path.resolve('assets/audio/ru/male'), 'ru', 4);
+  const ruFemale = await synthBatch(ruItems, 'ru-RU-SvetlanaNeural', '-4%', path.resolve('assets/audio/ru/female'), 'ru', 4);
+  await repairCrossGenderTruncations(ruItems, 'ru', 'ru-RU-DmitryNeural', 'ru-RU-SvetlanaNeural', '-4%');
 
   const manifest = {
-    version: 3,
+    version: 4,
     generatedAt: new Date().toISOString(),
     voices: {
       enMale: 'en-US-AndrewMultilingualNeural',
@@ -322,6 +387,7 @@ async function main() {
   fs.mkdirSync(path.resolve('assets/audio'), { recursive: true });
   fs.writeFileSync(path.resolve('assets/audio/manifest.json'), JSON.stringify(manifest));
   console.log('Generated Studio Audio Pack manifest:', {
+    version: manifest.version,
     enMale: enMale.length,
     enFemale: enFemale.length,
     zhFemale: zhFemale.length,

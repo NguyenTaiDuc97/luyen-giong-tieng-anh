@@ -122,7 +122,7 @@ class RussianSpeechEngine {
   async _loadStudioPackManifestRu() {
     if (this._studioPackManifest !== undefined) return this._studioPackManifest;
     if (this._studioPackManifestPromise) return this._studioPackManifestPromise;
-    this._studioPackManifestPromise = fetch('./assets/audio/manifest.json')
+    this._studioPackManifestPromise = fetch('./assets/audio/manifest.json', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data?.ru) {
@@ -130,6 +130,7 @@ class RussianSpeechEngine {
           return null;
         }
         this._studioPackManifest = {
+          version: Number(data.version) || 4,
           male: new Set(data.ru.male || []),
           female: new Set(data.ru.female || []),
         };
@@ -196,7 +197,7 @@ class RussianSpeechEngine {
       ? (manifest.male.has(hash) ? 'male' : manifest.female.has(hash) ? 'female' : null)
       : (manifest.female.has(hash) ? 'female' : manifest.male.has(hash) ? 'male' : null);
     if (!gender) return null;
-    return `./assets/audio/ru/${gender}/${hash}.mp3`;
+    return `./assets/audio/ru/${gender}/${hash}.mp3?v=${manifest.version || 4}`;
   }
 
   async preloadAudio(texts = [], voiceGender = null) {
