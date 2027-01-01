@@ -13611,3 +13611,612 @@ body.ux-font-xl .shadow-sentence-text {
 .studio-v2-waveform.hidden {
   display: none;
 }
+
+/* ==================== NUMBERS & FIGURES MASTERY STUDIO (v80) ==================== */
+.ux-mood-chip.ux-mood-num {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(234, 88, 12, 0.22));
+  color: #fde68a;
+  font-weight: 800;
+}
+
+.numlab-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1260;
+  background: rgba(6, 10, 24, 0.96);
+  display: flex;
+  justify-content: center;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+}
+
+.numlab-shell {
+  width: 100%;
+  max-width: 560px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #0b1124 0%, #070b18 100%);
+  color: #f8fafc;
+  overflow: hidden;
+}
+
+.numlab-header {
+  flex: 0 0 auto;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(12, 18, 38, 0.95);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.numlab-head-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.numlab-head-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.numlab-head-copy strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fef3c7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.numlab-head-copy span {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.numlab-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.numlab-tab {
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(30, 41, 74, 0.55);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.numlab-tab.active {
+  border-color: rgba(251, 191, 36, 0.7);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(59, 130, 246, 0.25));
+  color: #fef3c7;
+}
+
+.numlab-cat-strip,
+.numlab-sub-dots,
+.numlab-flash-modes {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 8px 12px 0;
+}
+
+.numlab-cat-strip::-webkit-scrollbar,
+.numlab-sub-dots::-webkit-scrollbar,
+.numlab-flash-modes::-webkit-scrollbar {
+  display: none;
+}
+
+.numlab-flash-modes {
+  padding: 8px 0 2px;
+}
+
+.numlab-cat-chip {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(20, 30, 58, 0.78);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.numlab-cat-chip small {
+  opacity: 0.75;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+.numlab-cat-chip.active {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(14, 165, 233, 0.25);
+  color: #e0f2fe;
+}
+
+.numlab-dot {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.7);
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.numlab-dot.passed {
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.numlab-dot.active {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.24);
+  color: #fef3c7;
+}
+
+.numlab-stage {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.numlab-card,
+.numlab-guide-card {
+  background: linear-gradient(155deg, rgba(22, 32, 62, 0.94), rgba(13, 20, 42, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 16px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.numlab-guide-card.highlight {
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+.numlab-card-top,
+.numlab-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.numlab-cat-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  color: #93c5fd;
+}
+
+.numlab-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.numlab-blind-btn {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 74, 0.78);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.numlab-blind-btn.on {
+  border-color: rgba(251, 191, 36, 0.7);
+  background: rgba(245, 158, 11, 0.24);
+  color: #fef3c7;
+}
+
+.numlab-big-figure {
+  text-align: center;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: clamp(28px, 8.5vw, 40px);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  padding: 8px 6px 2px;
+  line-height: 1.2;
+}
+
+.numlab-big-figure.sentence {
+  font-family: inherit;
+  font-size: clamp(18px, 5vw, 22px);
+  line-height: 1.38;
+}
+
+.numlab-chunks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.numlab-chunk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.72);
+  min-width: 72px;
+}
+
+.numlab-chunk.chip-sky { border-color: rgba(56, 189, 248, 0.5); background: rgba(14, 165, 233, 0.14); }
+.numlab-chunk.chip-emerald { border-color: rgba(52, 211, 153, 0.5); background: rgba(16, 185, 129, 0.14); }
+.numlab-chunk.chip-amber { border-color: rgba(251, 191, 36, 0.5); background: rgba(245, 158, 11, 0.14); }
+.numlab-chunk.chip-violet { border-color: rgba(167, 139, 250, 0.55); background: rgba(139, 92, 246, 0.16); }
+.numlab-chunk.chip-rose { border-color: rgba(251, 113, 133, 0.55); background: rgba(244, 63, 94, 0.15); }
+.numlab-chunk.chip-muted { opacity: 0.65; }
+
+.numlab-chunk-digits {
+  font-family: var(--font-mono, monospace);
+  font-size: 16px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.numlab-chunk-spoken {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  margin-top: 2px;
+  text-align: center;
+}
+
+.numlab-spoken-box {
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px dashed rgba(96, 165, 250, 0.42);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: filter 0.2s ease;
+}
+
+.numlab-spoken-box.blurred {
+  filter: blur(7px);
+  user-select: none;
+}
+
+.numlab-spoken-en {
+  font-size: 16px;
+  font-weight: 800;
+  color: #7dd3fc;
+  line-height: 1.4;
+}
+
+.numlab-spoken-ipa {
+  font-size: 12px;
+  color: #fde047;
+  margin-top: 3px;
+  font-family: var(--font-mono, monospace);
+}
+
+.numlab-peek-note {
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: center;
+  margin-top: -4px;
+}
+
+.numlab-vi-line {
+  font-size: 13px;
+  font-weight: 700;
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.numlab-pass-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.numlab-tip-line {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+  background: rgba(30, 41, 74, 0.55);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.numlab-audio-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.numlab-audio-btn {
+  padding: 9px 6px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 74, 0.85);
+  color: #f1f5f9;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.numlab-audio-btn.primary {
+  border: none;
+  background: linear-gradient(135deg, #2563eb, #6366f1);
+  color: #ffffff;
+}
+
+.numlab-audio-btn.accent {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(245, 158, 11, 0.22);
+  color: #fef3c7;
+}
+
+.numlab-dock {
+  flex: 0 0 auto;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(10, 16, 34, 0.98);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.numlab-mic-btn {
+  width: 100%;
+  padding: 13px 16px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.32);
+}
+
+.numlab-mic-btn.listening {
+  background: linear-gradient(135deg, #dc2626, #991b1b);
+  animation: pulse 1.2s infinite;
+}
+
+.numlab-score-box {
+  border-radius: 14px;
+  padding: 11px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.numlab-score-box.pass {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(6, 78, 59, 0.26);
+}
+
+.numlab-score-box.retry {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(120, 53, 15, 0.22);
+}
+
+.numlab-score-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.numlab-score-ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid #34d399;
+  color: #6ee7b7;
+  flex-shrink: 0;
+}
+
+.numlab-score-box.retry .numlab-score-ring {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.numlab-score-heard {
+  font-size: 12px;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.numlab-word-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.numlab-w {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 7px;
+}
+.numlab-w.good { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.numlab-w.fair { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+.numlab-w.poor { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+.numlab-guide-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.numlab-teen-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.numlab-teen-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.numlab-pair-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.8);
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.numlab-pair-btn.teen { border-color: rgba(56, 189, 248, 0.45); }
+.numlab-pair-btn.ty { border-color: rgba(251, 191, 36, 0.45); }
+.numlab-pair-btn strong { font-size: 16px; font-family: var(--font-mono, monospace); }
+.numlab-pair-btn span { font-size: 12px; font-weight: 800; color: #bae6fd; }
+.numlab-pair-btn.ty span { color: #fde68a; }
+.numlab-vs { font-size: 11px; font-weight: 800; color: #64748b; }
+
+.numlab-demo-box {
+  background: rgba(15, 23, 42, 0.72);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.numlab-demo-raw {
+  font-family: var(--font-mono, monospace);
+  font-size: 20px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+.numlab-demo-raw small {
+  font-family: inherit;
+  font-size: 12px;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.numlab-speak-pill {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #2563eb, #6366f1);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.numlab-cheat-table,
+.numlab-ex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.numlab-cheat-row,
+.numlab-ex-row {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f1f5f9;
+  cursor: pointer;
+}
+
+.numlab-cheat-fig { font-family: var(--font-mono, monospace); font-size: 13px; color: #fde68a; min-width: 98px; }
+.numlab-cheat-en { flex: 1; font-size: 12.5px; font-weight: 700; color: #bae6fd; }
+.numlab-cheat-vi { font-size: 11.5px; color: #94a3b8; white-space: nowrap; }
+
+.numlab-ex-fig { font-family: var(--font-mono, monospace); font-size: 15px; color: #fde68a; }
+.numlab-ex-vi { font-size: 12px; color: #94a3b8; margin-left: 4px; }
+.numlab-ex-en { font-size: 13px; font-weight: 800; color: #7dd3fc; margin-top: 2px; }
+.numlab-ex-tip { font-size: 11.5px; color: #cbd5e1; margin-top: 2px; }
+.numlab-ex-play { font-size: 16px; flex-shrink: 0; }
+
+.numlab-decoder-form {
+  display: flex;
+  gap: 6px;
+}
+
+.numlab-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(10, 16, 34, 0.9);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: var(--font-mono, monospace);
+}
+
+.numlab-decoder-result {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}

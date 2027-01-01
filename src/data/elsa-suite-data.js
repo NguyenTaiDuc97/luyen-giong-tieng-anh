@@ -42,10 +42,18 @@ export const DAILY_MISSIONS = [
 // ==================== 2. AI TOOLS SUITE (6 ELSA TOOLS) ====================
 export const AI_TOOLS_SUITE = [
   {
+    id: 'numbers-lab',
+    title: 'Luyện Đọc Số & Số Liệu',
+    desc: 'Bí kíp cắt cụm 3 số (1K→1B), bẫy 13/30, % thập phân, giá USD & máy giải mã số bất kỳ.',
+    badge: 'MỚI',
+    accent: 'amber',
+    icon: '🔢',
+  },
+  {
     id: 'speech-analyzer',
     title: 'Phân tích giọng nói',
     desc: 'Ghi âm tự do và chấm điểm 5 trục Phát âm, Lưu loát, Ngữ điệu, Ngữ pháp, Từ vựng.',
-    badge: 'MỚI',
+    badge: 'PRO',
     accent: 'violet',
     icon: '🎙',
   },

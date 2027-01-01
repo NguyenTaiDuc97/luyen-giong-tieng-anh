@@ -102,6 +102,47 @@ export const CONVERSATION_SCENARIOS = [
     ],
   },
   {
+    id: 'numbers-kpi-briefing',
+    mode: 'roleplay',
+    badge: '🔢 Số liệu & KPI',
+    title: 'Báo cáo Số liệu Doanh số, Giá xe & Thông số EV',
+    subtitle: 'Luyện phản xạ đọc mượt nghìn/triệu/tỷ, phần trăm thập phân (24.5%), giá USD ($49,900) và thông số pin/sạc',
+    level: 'Thực chiến Số liệu',
+    duration: '4 phút',
+    turns: [
+      {
+        coach: 'Welcome Director! Before the board votes on our 2027 expansion, could you walk us through Q3 deliveries and revenue growth?',
+        vi: 'Chào Giám đốc! Trước khi hội đồng biểu quyết kế hoạch mở rộng năm 2027, anh điểm nhanh lượng giao xe Quý 3 và mức tăng doanh thu giúp em nhé?',
+        hints: [
+          { level: 'Cơ bản', text: 'In Q3, we delivered 12,800 cars and revenue grew 24.5%.' },
+          { level: 'Tự nhiên', text: 'Our Q3 deliveries hit 12,800 units, up 24.5% compared to last year.' },
+          { level: 'Chuẩn Mỹ', text: 'We delivered twelve thousand eight hundred vehicles in Q3, driving a twenty-four point five percent surge in quarterly revenue.' },
+        ],
+        upgradeTip: 'Cắt cụm 12,800 = "twelve thousand, eight hundred" và 24.5% = "twenty-four point five percent"!',
+      },
+      {
+        coach: 'Impressive numbers! Clients also ask about pricing and battery specs. What are the key figures for our flagship model?',
+        vi: 'Số liệu quá ấn tượng! Khách hàng cũng hay hỏi giá bán và thông số pin. Các con số chủ lực của mẫu xe đầu bảng là gì ạ?',
+        hints: [
+          { level: 'Cơ bản', text: 'It starts at $49,900 with an 87.7 kWh battery and 471 km range.' },
+          { level: 'Tự nhiên', text: 'Pricing starts at $49,900, featuring an 87.7 kWh battery that fast-charges from 10% to 70% in 24 minutes.' },
+          { level: 'Chuẩn Mỹ', text: 'It starts at forty-nine thousand nine hundred dollars, delivers four hundred seventy-one kilometers of range, and charges from ten to seventy percent in twenty-four minutes.' },
+        ],
+        upgradeTip: 'Mẹo đọc $49,900: đọc [49 thousand] + [900] + [dollars] ở cuối! Số 87.7 đọc rõ "eighty-seven point seven".',
+      },
+      {
+        coach: 'Those specs are super competitive! How much budget do we need to roll out the charging network by March 15th, 2027?',
+        vi: 'Thông số quá cạnh tranh! Chúng ta cần ngân sách bao nhiêu để triển khai mạng lưới trạm sạc trước ngày 15/3/2027 ạ?',
+        hints: [
+          { level: 'Cơ bản', text: 'We need $2.45 million to add 15,000 new charging ports.' },
+          { level: 'Tự nhiên', text: 'We are requesting $2.45 million to install 15,000 charging ports across 63 provinces before March 15th.' },
+          { level: 'Chuẩn Mỹ', text: 'A budget of two point four five million dollars will let us deploy fifteen thousand ports, lifting customer satisfaction above ninety-eight point five percent.' },
+        ],
+        upgradeTip: 'NHỚ KỸ: $2.45M đọc là "two point FOUR FIVE million dollars" — sau dấu chấm đọc từng số lẻ, không đọc forty-five!',
+      },
+    ],
+  },
+  {
     id: 'ev-showroom-vip',
     mode: 'roleplay',
     badge: '⚡ Showroom VIP',

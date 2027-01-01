@@ -41,6 +41,7 @@ import { getAllLiveCallStudioSentences } from '../src/data/live-call-topics.js';
 import { getAllNaturalFluencyStudioSentences } from '../src/data/natural-fluency-pack.js';
 import { getAllAddictiveStudioSentences } from '../src/data/addictive-stories-pack.js';
 import { getAllBossArenaStudioSentences } from '../src/data/boss-arena-pack.js';
+import { getAllNumbersMasteryStudioSentences } from '../src/data/numbers-mastery-pack.js';
 import {
   EN_DAILY_FREETALK_OPENERS,
   ZH_DAILY_FREETALK_OPENERS,
@@ -109,6 +110,7 @@ function collectEnSentences() {
   for (const s of getAllNaturalFluencyStudioSentences('en')) add(s);
   for (const s of getAllAddictiveStudioSentences('en')) add(s);
   for (const s of getAllBossArenaStudioSentences('en')) add(s);
+  for (const s of getAllNumbersMasteryStudioSentences()) add(s);
   for (const item of EN_DAILY_FREETALK_OPENERS || []) {
     add(item.coach);
     for (const h of item.hints || []) add(h.text);

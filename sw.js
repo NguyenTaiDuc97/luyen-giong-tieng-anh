@@ -1,6 +1,6 @@
 // USpeak Daily — Lightweight Service Worker for Offline Caching & PWA Support
 
-const CACHE_NAME = 'uspeak-daily-v79';
+const CACHE_NAME = 'uspeak-daily-v80';
 const ASSETS = [
   './',
   './index.html',
@@ -9,8 +9,10 @@ const ASSETS = [
   './manifest.json',
   './manifest-zh.json',
   './styles/tokens.css',
-  './styles/app.css?v=75',
+  './styles/app.css?v=80',
   './styles/zh-theme.css',
+  './src/data/numbers-mastery-pack.js',
+  './src/engine/numbers-mastery-studio.js',
   './assets/icon.svg',
   './assets/icon-zh.svg',
   './assets/coach-emma.jpg',

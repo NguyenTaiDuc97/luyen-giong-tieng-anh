@@ -1,5 +1,6 @@
 // USpeak Daily — ELSA-inspired Pronunciation & Phoneme Scoring Engine
 // Chấm điểm phát âm từng từ, phát hiện lỗi phát âm đặc thù của người Việt & gợi ý chỉnh khẩu hình Mỹ
+import { normalizeNumbersInText } from '../data/numbers-mastery-pack.js';
 
 const CONTRACTION_EXPANSIONS = {
   "i'm": 'i am',
@@ -32,7 +33,7 @@ const CONTRACTION_EXPANSIONS = {
 };
 
 function normalizeText(str) {
-  let clean = String(str || '')
+  let clean = normalizeNumbersInText(String(str || ''))
     .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/[^a-z0-9'\s-]/g, ' ')
@@ -146,42 +147,50 @@ function alignWords(targetRawWords, spokenTokens) {
   for (let i = 0; i < targetRawWords.length; i++) {
     const display = targetRawWords[i];
     const normTokens = normalizeText(display);
-    const normWord = normTokens[0] || display.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const subTokens = normTokens.length
+      ? normTokens
+      : [display.toLowerCase().replace(/[^a-z0-9]/g, '')].filter(Boolean);
 
-    if (!normWord) {
+    if (!subTokens.length) {
       results.push({ display, score: 100, status: 'good', matched: '' });
       continue;
     }
 
-    // Look ahead window of 4 tokens to handle skipped/extra words cleanly
-    let bestScore = 0;
-    let bestIdx = -1;
-    let bestSpoken = '';
+    let totalSubScore = 0;
+    const matchedParts = [];
 
-    const searchStart = Math.max(0, cursor - 1);
-    const searchEnd = Math.min(spokenTokens.length, cursor + 5);
+    for (const normWord of subTokens) {
+      let bestScore = 0;
+      let bestIdx = -1;
+      let bestSpoken = '';
 
-    for (let j = searchStart; j < searchEnd; j++) {
-      const sim = wordSimilarity(normWord, spokenTokens[j]);
-      // Prefer closer matches when tie
-      const penalty = Math.max(0, j - cursor) * 4;
-      if (sim - penalty > bestScore - (bestIdx >= 0 ? Math.max(0, bestIdx - cursor) * 4 : 0)) {
-        bestScore = sim;
-        bestIdx = j;
-        bestSpoken = spokenTokens[j];
+      const searchStart = Math.max(0, cursor - 1);
+      const searchEnd = Math.min(spokenTokens.length, cursor + 6);
+
+      for (let j = searchStart; j < searchEnd; j++) {
+        const sim = wordSimilarity(normWord, spokenTokens[j]);
+        const penalty = Math.max(0, j - cursor) * 4;
+        if (sim - penalty > bestScore - (bestIdx >= 0 ? Math.max(0, bestIdx - cursor) * 4 : 0)) {
+          bestScore = sim;
+          bestIdx = j;
+          bestSpoken = spokenTokens[j];
+        }
       }
+
+      if (bestIdx >= 0 && bestScore >= 45) {
+        cursor = bestIdx + 1;
+      }
+      totalSubScore += bestScore;
+      if (bestSpoken) matchedParts.push(bestSpoken);
     }
 
-    if (bestIdx >= 0 && bestScore >= 45) {
-      cursor = bestIdx + 1;
-    }
-
-    const status = bestScore >= 85 ? 'good' : bestScore >= 60 ? 'fair' : 'poor';
+    const avgScore = Math.round(totalSubScore / subTokens.length);
+    const status = avgScore >= 85 ? 'good' : avgScore >= 60 ? 'fair' : 'poor';
     results.push({
       display,
-      normalized: normWord,
-      matched: bestSpoken,
-      score: bestScore,
+      normalized: subTokens.join(' '),
+      matched: matchedParts.join(' '),
+      score: avgScore,
       status,
       tip: status !== 'good' ? getArticulationTip(display.replace(/[^a-zA-Z'-]/g, '')) : null,
     });

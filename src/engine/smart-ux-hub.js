@@ -93,6 +93,7 @@ export function renderSmartUxBarHtml(lang = 'en') {
         >${scaleLbl}</button>
       </div>
       <div class="ux-mood-strip" role="group" aria-label="Chọn nhanh chế độ học">
+        ${lang === 'en' ? `<button type="button" class="ux-mood-chip ux-mood-num" data-open-numbers-lab="en">🔢 Đọc số</button>` : ''}
         <button type="button" class="ux-mood-chip ux-mood-boss" data-open-boss-arena="${lang}">⚔️ Đấu Boss</button>
         <button type="button" class="ux-mood-chip ux-mood-hot" data-open-addictive-feed="${lang}">⚡ Lướt 60s</button>
         <button type="button" class="ux-mood-chip ux-mood-drama" data-open-drama-studio="${lang}">🎭 Nhập vai 1-1</button>

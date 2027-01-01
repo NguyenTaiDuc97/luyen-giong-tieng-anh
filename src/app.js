@@ -120,6 +120,7 @@ import {
   pickNextUnpassedScenario,
 } from './engine/daily-chat-evolution.js';
 import { getTodaySpeakingDrill } from './data/daily-content-drops.js';
+import { openNumbersMasteryModal } from './engine/numbers-mastery-studio.js';
 
 function getActiveEnPhonemeDrills() {
   return [getTodaySpeakingDrill('en'), ...PHONEME_DRILLS];
@@ -306,7 +307,20 @@ if (typeof document !== 'undefined') {
       onOpenBoss: () => launchBossArenaEn(),
     });
 
+  const launchNumbersLabEn = (initialTab = 'drill') =>
+    openNumbersMasteryModal({
+      speechEngine,
+      initialTab,
+      onReward: rewardArcadeEn,
+      onToast: (msg) => { try { showToast?.(msg); } catch {} },
+    });
+
   document.addEventListener('click', (e) => {
+    const numLabBtn = e.target?.closest?.('[data-open-numbers-lab]');
+    if (numLabBtn) {
+      launchNumbersLabEn(numLabBtn.dataset.openNumbersTab || 'drill');
+      return;
+    }
     const bossBtn = e.target?.closest?.('[data-open-boss-arena]');
     if (bossBtn) {
       launchBossArenaEn();
@@ -8622,6 +8636,25 @@ document.addEventListener('click', async (e) => {
     speechEngine.stopSpeaking();
     speechEngine.stopListening();
     stopElsaActiveListening();
+    if (toolId === 'numbers-lab') {
+      openNumbersMasteryModal({
+        speechEngine,
+        initialTab: 'drill',
+        onReward: ({ xp = 20, gems = 1, label = 'Luyện Đọc Số' }) => {
+          try {
+            storage.recordActivity({ xp, minutes: 1, spokenTurns: 1, score: 92, label });
+            if (gems > 0) {
+              const st = storage.getState();
+              st.stats.gems = (st.stats.gems || 0) + gems;
+              storage.saveState?.();
+            }
+            renderMain?.();
+          } catch {}
+        },
+        onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      });
+      return;
+    }
     if (toolId === 'voice-coach') {
       switchTab('pronunciation');
       return;

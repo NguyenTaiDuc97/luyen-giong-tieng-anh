@@ -365,6 +365,86 @@ export const PHONEME_DRILLS = [
       },
     ],
   },
+  {
+    id: 'numbers-teen-ty',
+    symbol: '13 / 30',
+    title: 'Đọc Số 13–90 & Bẫy -teen / -ty',
+    subtitle: 'Nhấn mạnh -TEEN (13–19) vs nhấn âm đầu -DY (30–90) kiểu Mỹ',
+    tip: 'Bí kíp vàng: Số 13–19 luôn nhấn mạnh & kéo dài đuôi "-TEEN" (fif-TEEN, eigh-TEEN). Số tròn chục 30–90 nhấn mạnh âm đầu, chữ T đọc nhẹ như "đ" (THIR-dy, FOR-dy, EIGH-dy).',
+    color: 'coral',
+    phrases: [
+      {
+        text: 'We scheduled 15 test drives for 50 VIP guests at 9:05 AM.',
+        ipa: '/wiː ˈskedʒ.uːld ˌfɪfˈtiːn test draɪvz fɚ ˈfɪf.ti ˌviː.aɪˈpiː ɡests æt naɪn oʊ faɪv ˌeɪˈem/',
+        vi: 'Chúng tôi đã xếp 15 lượt lái thử cho 50 khách VIP lúc 9 giờ 05 sáng.',
+        focus: ['15', '50', '9:05'],
+      },
+      {
+        text: 'Our showroom sold 18 vehicles on Friday and 80 units over the weekend.',
+        ipa: '/aʊr ˈʃoʊ.ruːm soʊld ˌeɪˈtiːn ˈviː.ə.kəlz ɑːn ˈfraɪ.deɪ ænd ˈeɪ.t̬i ˈjuː.nɪts ˈoʊ.vɚ ðə ˈwiːk.end/',
+        vi: 'Showroom chúng ta bán được 18 xe hôm thứ Sáu và 80 xe vào cuối tuần.',
+        focus: ['18', '80', 'vehicles', 'units'],
+      },
+      {
+        text: 'Fast charging takes just 14 to 40 minutes depending on the station.',
+        ipa: '/fæst ˈtʃɑːr.dʒɪŋ teɪks dʒʌst ˌfɔːrˈtiːn tə ˈfɔːr.t̬i ˈmɪn.ɪts dɪˈpen.dɪŋ ɑːn ðə ˈsteɪ.ʃən/',
+        vi: 'Sạc nhanh chỉ mất từ 14 đến 40 phút tùy loại trạm sạc.',
+        focus: ['14', '40', 'minutes'],
+      },
+      {
+        text: 'We expanded from 19 dealers in 2024 to 90 nationwide partners in 2027.',
+        ipa: '/wiː ɪkˈspæn.dɪd frʌm ˌnaɪnˈtiːn ˈdiː.lɚz ɪn ˈtwen.t̬i ˈtwen.t̬i fɔːr tə ˈnaɪn.t̬i ˈneɪ.ʃən.waɪd ˈpɑːrt.nɚz ɪn ˈtwen.t̬i ˈtwen.t̬i ˈsev.ən/',
+        vi: 'Chúng ta đã mở rộng từ 19 đại lý năm 2024 lên 90 đối tác toàn quốc năm 2027.',
+        focus: ['19', '2024', '90', '2027'],
+      },
+      {
+        text: 'Call me at 0912-345-678 before 3:30 PM on March 15th.',
+        ipa: '/kɔːl miː æt oʊ naɪn wʌn tuː θriː fɔːr faɪv sɪks ˈsev.ən eɪt bɪˈfɔːr θriː ˈθɝː.t̬i ˌpiːˈem ɑːn mɑːrtʃ ˌfɪfˈtiːnθ/',
+        vi: 'Gọi tôi số 0912-345-678 trước 3 giờ 30 chiều ngày 15 tháng 3 nhé.',
+        focus: ['0912-345-678', '3:30', '15th'],
+      },
+    ],
+  },
+  {
+    id: 'numbers-big-kpi',
+    symbol: '1K · $M · %',
+    title: 'Đọc Số Lớn, Tiền Tệ & Báo Cáo KPI',
+    subtitle: 'Cắt cụm 3 số theo dấu phẩy (thousand / million / billion) & số thập phân',
+    tip: 'Cứ mỗi dấu phẩy (,) là 1 bậc lớn: thousand → million → billion. Sau dấu chấm thập phân (.) luôn đọc "point" rồi đọc TỪNG CHỮ SỐ LẺ (VD: 3.75% = three point seven five percent)!',
+    color: 'emerald',
+    phrases: [
+      {
+        text: 'Our Q3 deliveries jumped 24.5% to 12,800 electric vehicles.',
+        ipa: '/aʊr kjuː θriː dɪˈlɪv.ɚ.iz dʒʌmpt ˈtwen.t̬i fɔːr pɔɪnt faɪv pɚˈsent tə twelv ˈθaʊ.zənd eɪt ˈhʌn.drəd ɪˈlek.trɪk ˈviː.ə.kəlz/',
+        vi: 'Lượng giao xe Quý 3 tăng vọt 24,5% lên 12.800 xe điện.',
+        focus: ['24.5%', '12,800', 'deliveries'],
+      },
+      {
+        text: 'The flagship model starts at $49,900 with an 87.7 kWh battery.',
+        ipa: '/ðə ˈflæɡ.ʃɪp ˈmɑː.dəl stɑːrts æt ˈfɔːr.t̬i naɪn ˈθaʊ.zənd naɪn ˈhʌn.drəd ˈdɑː.lɚz wɪð æn ˈeɪ.t̬i ˈsev.ən pɔɪnt ˈsev.ən ˈkɪl.ə.wɑːt aʊr ˈbæt̬.ɚ.i/',
+        vi: 'Mẫu xe đầu bảng có giá khởi điểm 49.900 đô với bộ pin 87,7 kWh.',
+        focus: ['$49,900', '87.7', 'battery'],
+      },
+      {
+        text: 'Our regional budget increased by $2.45 million to expand 150,000 charging ports.',
+        ipa: '/aʊr ˈriː.dʒə.nəl ˈbʌdʒ.ɪt ɪnˈkriːst baɪ tuː pɔɪnt fɔːr faɪv ˈmɪl.jən ˈdɑː.lɚz tuː ɪkˈspænd wʌn ˈhʌn.drəd ˈfɪf.ti ˈθaʊ.zənd ˈtʃɑːr.dʒɪŋ pɔːrts/',
+        vi: 'Ngân sách khu vực tăng thêm 2,45 triệu đô để mở rộng 150.000 cổng sạc.',
+        focus: ['$2.45', 'million', '150,000'],
+      },
+      {
+        text: 'Customer satisfaction hit 98.6% while operating costs dropped 3.75%.',
+        ipa: '/ˈkʌs.tə.mɚ ˌsæt̬.ɪsˈfæk.ʃən hɪt ˈnaɪn.t̬i eɪt pɔɪnt sɪks pɚˈsent waɪl ˈɑː.pə.reɪ.t̬ɪŋ kɔːsts drɑːpt θriː pɔɪnt ˈsev.ən faɪv pɚˈsent/',
+        vi: 'Mức hài lòng khách hàng đạt 98,6% trong khi chi phí vận hành giảm 3,75%.',
+        focus: ['98.6%', '3.75%', 'costs'],
+      },
+      {
+        text: 'We target $1.25 billion in revenue and 200,000 kilometer warranty coverage.',
+        ipa: '/wiː ˈtɑːr.ɡɪt wʌn pɔɪnt tuː faɪv ˈbɪl.jən ˈdɑː.lɚz ɪn ˈrev.ə.nuː ænd tuː ˈhʌn.drəd ˈθaʊ.zənd kɪˈlɑː.mɪ.t̬ɚ ˈwɔːr.ən.t̬i ˈkʌv.ɚ.ɪdʒ/',
+        vi: 'Chúng ta đặt mục tiêu doanh thu 1,25 tỷ đô và bảo hành 200.000 km.',
+        focus: ['$1.25', 'billion', '200,000'],
+      },
+    ],
+  },
 ];
 
 export const ROADMAP_WEEKS = [
