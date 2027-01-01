@@ -4,8 +4,8 @@
 import { getVnDayNumber, getVnShortDateLabel } from '../engine/daily-rotation.js';
 
 export const DAILY_CONTENT_STATE = {
-  contentDropDay: 4,
-  lastContentEvolutionVN: '2026-12-31T14:39:10.904+07:00',
+  contentDropDay: 5,
+  lastContentEvolutionVN: '2027-01-01T14:51:01.481+07:00',
   totalDailySpeakingPacksEn: 6,
   totalDailySpeakingPacksZh: 4,
 };
