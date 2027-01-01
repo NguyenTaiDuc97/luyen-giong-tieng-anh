@@ -7447,11 +7447,15 @@ function bindViewSpecificHandlers() {
   });
   document.getElementById('back-scenarios-finish-btn')?.addEventListener('click', () => {
     speechEngine.stopSpeaking();
+    speechEngine.stopListening();
+    ui.chatListening = false;
+    const pool = CONVERSATION_SCENARIOS.filter((s) => s.mode !== 'freetalk' && s.id !== ui.activeScenarioId);
     const nextSc =
-      getNextUnpassedScenario('en', CONVERSATION_SCENARIOS.filter((s) => s.mode !== 'freetalk')) ||
+      getNextUnpassedScenario('en', pool, { afterId: ui.activeScenarioId })?.scenario ||
       pickNextUnpassedScenario(CONVERSATION_SCENARIOS, [], ui.activeScenarioId);
-    if (nextSc && nextSc.id !== ui.activeScenarioId) {
+    if (nextSc?.id && nextSc.id !== ui.activeScenarioId) {
       startScenario(nextSc.id);
+      showToast('🚀 Đã chuyển tình huống mới!', nextSc.title);
       return;
     }
     ui.activeScenarioId = null;
@@ -7472,10 +7476,11 @@ function bindViewSpecificHandlers() {
       });
       showToast('🔀 Đã đổi chủ đề mới!', 'Tự động bỏ qua các câu anh đã đạt trước đó.');
     } else {
+      const pool = CONVERSATION_SCENARIOS.filter((s) => s.mode !== 'freetalk' && s.id !== sc.id);
       const nextSc =
-        getNextUnpassedScenario('en', CONVERSATION_SCENARIOS.filter((s) => s.mode !== 'freetalk' && s.id !== sc.id)) ||
+        getNextUnpassedScenario('en', pool, { afterId: sc.id })?.scenario ||
         pickNextUnpassedScenario(CONVERSATION_SCENARIOS, [], sc.id);
-      if (nextSc) {
+      if (nextSc?.id) {
         startScenario(nextSc.id);
         showToast('🔀 Đã chuyển tình huống mới!', nextSc.title);
       }

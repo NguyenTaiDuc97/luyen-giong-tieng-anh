@@ -5484,10 +5484,11 @@ function bindViewHandlers() {
       });
       showToast('🔀 Đã đổi chủ đề mới!', 'Tự động bỏ qua các câu Vi đã đạt trước đó.');
     } else {
+      const pool = scenarios.filter((s) => !s.isFreeTalk && s.id !== sc.id);
       const nextSc =
-        getNextUnpassedScenario('zh', scenarios.filter((s) => !s.isFreeTalk && s.id !== sc.id)) ||
+        getNextUnpassedScenario('zh', pool, { afterId: sc.id })?.scenario ||
         pickNextUnpassedScenario(scenarios, [], sc.id);
-      if (nextSc) {
+      if (nextSc?.id) {
         startScenario(nextSc.id);
         showToast('🔀 Đã chuyển tình huống mới!', nextSc.title);
       }
