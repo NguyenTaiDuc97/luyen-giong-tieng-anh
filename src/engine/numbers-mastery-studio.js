@@ -394,9 +394,18 @@ export function openNumbersMasteryModal({
               id="numlab-decoder-input"
               class="numlab-input"
               value="${esc(state.decoderInput)}"
-              placeholder="VD: 49900, $2.45M, 18.75%, 2027, 9:05 AM, 0912345678..."
+              placeholder="VD: 49900, $2.45M, 18.75%, -4.5%, 2027, 9:05 AM..."
             />
             <button type="button" class="numlab-audio-btn primary" id="numlab-decode-btn" style="flex:0 0 auto; padding:10px 14px;">Giải mã</button>
+          </div>
+
+          <div class="numlab-quick-chips" aria-label="Ví dụ nhanh">
+            ${['$49,900', '125,450,800', '3.75%', '-4.5%', '$2.45M', '2027', '9:05 AM', '0912-345-678', '87.7 kWh']
+              .map(
+                (ex) =>
+                  `<button type="button" class="numlab-quick-chip" data-dec-quick="${esc(ex)}">${esc(ex)}</button>`
+              )
+              .join('')}
           </div>
 
           <div class="numlab-flash-modes">
@@ -628,6 +637,20 @@ export function openNumbersMasteryModal({
         e.preventDefault();
         runDecode(true);
       }
+    });
+
+    overlay.querySelectorAll('[data-dec-quick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.decQuick || '';
+        if (!val) return;
+        state.decoderInput = val;
+        state.decoderResult = decodeAnyNumberToEnglish(val);
+        state.decoderScore = null;
+        render();
+        if (state.decoderResult?.spokenText) {
+          speechEngine?.speak?.(state.decoderResult.spokenText, { rate: 0.92 });
+        }
+      });
     });
 
     overlay.querySelectorAll('[data-flash-mode]').forEach((btn) => {

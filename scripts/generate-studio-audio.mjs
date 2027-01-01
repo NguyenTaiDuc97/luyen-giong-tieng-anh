@@ -135,10 +135,12 @@ function collectEnSentences() {
     if (cls.warmup?.sampleReply) add(cls.warmup.sampleReply);
     for (const item of (cls.keyPhrases || []).slice(0, 3)) add(item.en || item.phrase);
   }
-  for (const sc of (CONVERSATION_SCENARIOS || []).slice(0, 12)) {
-    if (sc.opener?.en) add(sc.opener.en);
+  for (const sc of CONVERSATION_SCENARIOS || []) {
+    if (sc.opening?.coach) add(sc.opening.coach);
+    for (const h of sc.opening?.hints || []) add(h.text);
     for (const turn of sc.turns || []) {
       if (turn?.coach) add(turn.coach);
+      for (const h of turn?.hints || []) add(h.text);
     }
   }
 

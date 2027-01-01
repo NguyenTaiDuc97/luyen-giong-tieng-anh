@@ -14220,3 +14220,111 @@ body.ux-font-xl .shadow-sentence-text {
   flex-direction: column;
   gap: 9px;
 }
+
+/* ==================== v81 VISUAL CRAFTSMANSHIP & MICRO-DETAIL POLISH ==================== */
+.numlab-overlay {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.numlab-quick-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+.numlab-quick-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.numlab-quick-chip {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fde68a;
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.numlab-input:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+/* Crisp tabular digits across scores, clocks, counters & numbers studio */
+.numlab-big-figure,
+.numlab-chunk-digits,
+.numlab-cheat-fig,
+.numlab-ex-fig,
+.numlab-score-ring,
+.score-ring,
+.elsa-stat-pill,
+.elsa-meeting-clock {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native iOS/Android tactile tap polish (zero gray tap flash, crisp press response) */
+button,
+.chat-tool-chip,
+.studio-v2-audio-btn,
+.numlab-audio-btn,
+.numlab-pair-btn,
+.numlab-cheat-row,
+.numlab-ex-row,
+.numlab-quick-chip,
+.numlab-cat-chip,
+.numlab-tab,
+.ux-mood-chip,
+.elsa-ai-tool-card,
+.chat-mic-pill-btn,
+.numlab-mic-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chat-tool-chip,
+.studio-v2-audio-btn,
+.numlab-audio-btn,
+.numlab-pair-btn,
+.numlab-cheat-row,
+.numlab-ex-row,
+.numlab-quick-chip,
+.ux-mood-chip,
+.elsa-ai-tool-card,
+.chat-mic-pill-btn,
+.numlab-mic-btn {
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.chat-tool-chip:active,
+.studio-v2-audio-btn:active,
+.numlab-audio-btn:active,
+.numlab-pair-btn:active,
+.numlab-cheat-row:active,
+.numlab-ex-row:active,
+.numlab-quick-chip:active,
+.ux-mood-chip:active,
+.elsa-ai-tool-card:active,
+.chat-mic-pill-btn:active,
+.numlab-mic-btn:active {
+  transform: scale(0.97);
+}
+
+/* Elevated subtle top-edge sheen on primary dark cards */
+.numlab-card,
+.numlab-guide-card,
+.studio-v2-card {
+  box-shadow: 0 10px 28px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.numlab-dock {
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+

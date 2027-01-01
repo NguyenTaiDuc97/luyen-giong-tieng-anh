@@ -224,10 +224,10 @@ export function renderTodayHubView({ state, weeklyDays, radarMetrics, activeTool
         </button>
       </div>
 
-      <!-- AI Tools Suite (6 ELSA Tools — IMG_5059) -->
+      <!-- AI Tools Suite -->
       <div class="elsa-block-header">
         <h2 class="elsa-section-heading">Công cụ AI</h2>
-        <span class="elsa-sub-hint">6 tính năng luyện nói thông minh</span>
+        <span class="elsa-sub-hint">${AI_TOOLS_SUITE.length} tính năng luyện nói thông minh</span>
       </div>
       <div class="elsa-ai-tools-list">
         ${AI_TOOLS_SUITE.map((tool) => `

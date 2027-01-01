@@ -150,14 +150,16 @@ export function decodeAnyNumberToEnglish(rawInput) {
   const raw = String(rawInput || '').trim();
   if (!raw) return null;
 
-  // 1. Time format (e.g., 9:05 AM, 14:30, 7:15)
+  // 1. Time format (e.g., 9:05 AM, 14:30, 7:15, 0:05)
   const timeMatch = raw.match(/^(\d{1,2}):(\d{2})(?:\s*(am|pm|a\.m\.|p\.m\.))?$/i);
   if (timeMatch) {
     const h = Number(timeMatch[1]);
     const m = Number(timeMatch[2]);
-    const mer = timeMatch[3] ? timeMatch[3].replace(/\./g, '').toUpperCase() : '';
+    let mer = timeMatch[3] ? timeMatch[3].replace(/\./g, '').toUpperCase() : '';
     if (h <= 23 && m <= 59) {
-      const hWord = underThousandToWords(h === 0 ? 12 : h);
+      if (h === 0 && !mer) mer = 'AM';
+      const displayHour = h === 0 ? 12 : h;
+      const hWord = underThousandToWords(displayHour);
       let mWord = '';
       if (m === 0) mWord = mer ? '' : "o'clock";
       else if (m < 10) mWord = `oh ${ONES[m]}`;
@@ -183,7 +185,7 @@ export function decodeAnyNumberToEnglish(rawInput) {
 
   // 2. Phone number (leading 0 + 8-11 digits with optional spaces/dashes/dots)
   const strippedPhone = raw.replace(/[\s.-]/g, '');
-  if (/^0\d{7,10}$/.test(strippedPhone) && !/[%$kmb]/i.test(raw)) {
+  if (/^0\d{7,10}$/.test(strippedPhone) && !/[%$kmb+-]/i.test(raw)) {
     const g1 = strippedPhone.slice(0, 4);
     const g2 = strippedPhone.slice(4, 7);
     const g3 = strippedPhone.slice(7);
@@ -243,36 +245,42 @@ export function decodeAnyNumberToEnglish(rawInput) {
     }
   }
 
-  // 5. General Numeric Parser: optional currency ($/€), number with commas/decimal, optional K/M/B suffix, %, unit (kWh, km, hp, VND, units...)
-  const genMatch = raw.match(/^([\$€£])?\s*([\d,]+(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?\s*(%)?\s*(kwh|km|hp|vnd|usd|dollars?|minutes?|min|hours?|units?|ports?)?$/i);
+  // 5. General Numeric Parser: optional +/- sign, currency ($/€/£), number with commas/decimal, optional K/M/B suffix, %, unit
+  const genMatch = raw.match(/^([+-])?\s*([\$€£])?\s*([\d,]+(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?\s*(%)?\s*(kwh|km|hp|vnd|usd|dollars?|minutes?|min|hours?|units?|ports?)?$/i);
   if (genMatch) {
-    const [, sym = '', numPart, suffixRaw = '', pct = '', unitRaw = ''] = genMatch;
+    const [, sign = '', sym = '', numPart, suffixRaw = '', pct = '', unitRaw = ''] = genMatch;
     const cleanNum = numPart.replace(/,/g, '');
+    const numericVal = Number(cleanNum);
+    const isSingular = !suffixRaw && !cleanNum.includes('.') && numericVal === 1;
     const suffixMap = { k: 'thousand', m: 'million', b: 'billion', thousand: 'thousand', million: 'million', billion: 'billion' };
     const suffixWord = suffixMap[suffixRaw.toLowerCase()] || '';
     const unitMap = {
-      kwh: 'kilowatt-hours',
-      km: 'kilometers',
+      kwh: isSingular ? 'kilowatt-hour' : 'kilowatt-hours',
+      km: isSingular ? 'kilometer' : 'kilometers',
       hp: 'horsepower',
       vnd: 'dong',
-      usd: 'US dollars',
-      dollar: 'dollars',
-      dollars: 'dollars',
-      min: 'minutes',
+      usd: isSingular ? 'US dollar' : 'US dollars',
+      dollar: 'dollar',
+      dollars: isSingular ? 'dollar' : 'dollars',
+      min: isSingular ? 'minute' : 'minutes',
       minute: 'minute',
-      minutes: 'minutes',
+      minutes: isSingular ? 'minute' : 'minutes',
       hour: 'hour',
-      hours: 'hours',
+      hours: isSingular ? 'hour' : 'hours',
       unit: 'unit',
-      units: 'units',
+      units: isSingular ? 'unit' : 'units',
       port: 'port',
-      ports: 'ports',
+      ports: isSingular ? 'port' : 'ports',
     };
     const unitWord = unitMap[unitRaw.toLowerCase()] || '';
-    const currencyWord = sym === '$' ? 'dollars' : sym === '€' ? 'euros' : sym === '£' ? 'pounds' : '';
+    const currencyWord =
+      sym === '$' ? (isSingular ? 'dollar' : 'dollars')
+        : sym === '€' ? (isSingular ? 'euro' : 'euros')
+          : sym === '£' ? (isSingular ? 'pound' : 'pounds')
+            : '';
 
-    // Special check: 4-digit Year (1900–2099) without commas, decimal, currency, suffix, % or unit
-    if (!sym && !suffixWord && !pct && !unitWord && !numPart.includes(',') && !cleanNum.includes('.') && /^\d{4}$/.test(cleanNum)) {
+    // Special check: 4-digit Year (1900–2099) without sign, commas, decimal, currency, suffix, % or unit
+    if (!sign && !sym && !suffixWord && !pct && !unitWord && !numPart.includes(',') && !cleanNum.includes('.') && /^\d{4}$/.test(cleanNum)) {
       const yr = Number(cleanNum);
       if (yr >= 1900 && yr <= 2099) {
         const yRes = decodeYearNumber(yr);
@@ -289,8 +297,17 @@ export function decodeAnyNumberToEnglish(rawInput) {
 
     const [intPart, decPart] = cleanNum.split('.');
     const intChunks = buildThreeDigitChunks(intPart);
-    const chunks = [...intChunks];
-    const spokenParts = [integerToWords(intPart)];
+    const chunks = [];
+    const spokenParts = [];
+
+    if (sign === '+' || sign === '-') {
+      const signWord = sign === '+' ? 'plus' : 'minus';
+      chunks.push({ digits: sign, scale: 'dấu', spoken: signWord, viHint: sign === '+' ? 'tăng / dương' : 'giảm / âm', color: sign === '+' ? 'emerald' : 'rose' });
+      spokenParts.push(signWord);
+    }
+
+    chunks.push(...intChunks);
+    spokenParts.push(integerToWords(intPart));
 
     if (decPart !== undefined) {
       const decWords = decimalDigitsToWords(decPart);
@@ -315,7 +332,7 @@ export function decodeAnyNumberToEnglish(rawInput) {
     }
 
     const formattedInt = Number(intPart).toLocaleString('en-US');
-    const prettyDisplay = `${sym}${formattedInt}${decPart !== undefined ? `.${decPart}` : ''}${suffixRaw ? ` ${suffixRaw.toUpperCase()}` : ''}${pct}${unitRaw ? ` ${unitRaw}` : ''}`.trim();
+    const prettyDisplay = `${sign}${sym}${formattedInt}${decPart !== undefined ? `.${decPart}` : ''}${suffixRaw ? ` ${suffixRaw.toUpperCase()}` : ''}${pct}${unitRaw ? ` ${unitRaw}` : ''}`.trim();
     const catLabel = pct
       ? '📊 Phần trăm (%)'
       : currencyWord
@@ -327,7 +344,11 @@ export function decodeAnyNumberToEnglish(rawInput) {
             : '🔢 Số đếm cơ bản';
 
     let tip = 'Đọc từng cụm 3 chữ số từ trái sang phải, gặp dấu phẩy (,) thì gắn bậc: thousand → million → billion!';
-    if (decPart !== undefined) {
+    if (sign === '-') {
+      tip = 'Dấu trừ (-) trước số liệu hoặc phần trăm đọc là "minus" (hoặc trong báo cáo nói "down by...")!';
+    } else if (sign === '+') {
+      tip = 'Dấu cộng (+) trước tăng trưởng KPI đọc là "plus" (hoặc "up by...")!';
+    } else if (decPart !== undefined) {
       tip = 'QUY TẮC VÀNG: Sau dấu chấm thập phân (.) luôn đọc "point" rồi đọc TỪNG CHỮ SỐ LẺ (VD: .75 đọc là "point seven five", KHÔNG đọc "seventy-five")!';
     } else if (Number(intPart) >= 13 && Number(intPart) <= 19) {
       tip = 'Nhấn MẠNH và kéo dài âm cuối "-TEEN" (VD: fif-TEEN, eigh-TEEN) để không bị nhầm thành 50, 80!';
@@ -350,21 +371,26 @@ export function decodeAnyNumberToEnglish(rawInput) {
 
 /**
  * Normalizes numbers inside English text into spoken words so SpeechRecognition
- * returning "49,900" or "18.5%" matches target "forty-nine thousand nine hundred" or "18.5%" fairly!
+ * returning "49,900", "18.5%", or "87.7 kWh" matches spoken words fairly!
  */
 export function normalizeNumbersInText(text) {
   let out = String(text || '');
-  // $2.4M / $1.8B / $49,900
-  out = out.replace(/\$\s*([\d,]+(?:\.\d+)?)\s*(k|m|b|million|billion|thousand)?\b/gi, (_, num, suf) => {
-    const dec = decodeAnyNumberToEnglish(`$${num}${suf || ''}`);
+  // $2.4M / $1.8B / $49,900 / -$1.2M
+  out = out.replace(/([+-])?\$\s*([\d,]+(?:\.\d+)?)\s*(k|m|b|million|billion|thousand)?\b/gi, (_, sign, num, suf) => {
+    const dec = decodeAnyNumberToEnglish(`${sign || ''}$${num}${suf || ''}`);
     return dec ? ` ${dec.spokenText} ` : ` ${num} dollars `;
   });
-  // Percentages: 18.5%, 24%
-  out = out.replace(/\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*%/g, (_, num) => {
-    const dec = decodeAnyNumberToEnglish(`${num}%`);
+  // Percentages: +18.5%, -3.75%, 24%
+  out = out.replace(/([+-])?\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*%/g, (_, sign, num) => {
+    const dec = decodeAnyNumberToEnglish(`${sign || ''}${num}%`);
     return dec ? ` ${dec.spokenText} ` : ` ${num} percent `;
   });
-  // Times: 9:05, 10:30
+  // Common EV units attached to numbers: 87.7 kWh, 471 km, 402 hp
+  out = out.replace(/\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(kwh|km|hp)\b/gi, (_, num, unit) => {
+    const dec = decodeAnyNumberToEnglish(`${num} ${unit}`);
+    return dec ? ` ${dec.spokenText} ` : ` ${num} ${unit} `;
+  });
+  // Times: 9:05, 10:30 AM
   out = out.replace(/\b(\d{1,2}:\d{2})(?:\s*(am|pm))?\b/gi, (m) => {
     const dec = decodeAnyNumberToEnglish(m);
     return dec ? ` ${dec.spokenText} ` : m;

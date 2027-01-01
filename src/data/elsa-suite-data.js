@@ -124,6 +124,7 @@ export const CHAPTER_ROADMAP = [
     subtitle: 'Họp giao ban, giải thích pin LFP, trạm sạc và chốt đơn',
     lessons: [
       { id: 'ch2-l1', type: 'Phát âm', typeKey: 'pronunciation', icon: '🔊', title: 'Âm /θ/ /ð/ & Flap T giọng Mỹ', desc: 'Đọc mượt battery, water, thirty, thousand', route: { tab: 'pronunciation', drillIdx: 0 } },
+      { id: 'ch2-l1b', type: 'Số liệu', typeKey: 'pronunciation', icon: '🔢', title: 'Đọc Số 13–90, Tiền USD & Báo Cáo KPI', desc: 'Cắt cụm 3 số (1K→1B), bẫy -teen/-ty, % thập phân & thông số EV', route: { tool: 'numbers-lab' } },
       { id: 'ch2-l2', type: 'Ngữ pháp', typeKey: 'grammar', icon: '📐', title: 'Câu đề nghị lịch sự cấp Quản lý', desc: 'Would you mind / Could we align on...', route: { tool: 'grammar-tutor', idx: 3 } },
       { id: 'ch2-l3', type: 'Hội thoại', typeKey: 'roleplay', icon: '💬', title: 'Họp cập nhật doanh số Q4 với đối tác', desc: 'Thực chiến trình bày KPI & biên lợi nhuận', route: { tab: 'conversation', mode: 'classroom', classIdx: 1 } },
       { id: 'ch2-l4', type: 'Video ngắn', typeKey: 'video', icon: '🎬', title: 'Xử lý phàn nàn thời gian giao xe', desc: 'Giữ bình tĩnh & chốt phương án chuyên nghiệp', route: { tool: 'short-videos', idx: 2 } },

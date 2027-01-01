@@ -591,7 +591,12 @@ export function createLiveVoiceCallController({
           state.reactionSec = 0;
           if (reactionTimerId) { clearInterval(reactionTimerId); reactionTimerId = null; }
           const stEl = overlayEl?.querySelector('#lvc-status-label');
-          if (stEl) stEl.textContent = '🔥 Đang nghe phản xạ... (ngưng 1s tự gửi)';
+          if (stEl) {
+            stEl.textContent =
+              speechEngine?.getMicStopMode?.() === 'manual'
+                ? '🔥 Đang nghe... (chạm nút Đỏ để gửi)'
+                : '🔥 Đang nghe phản xạ... (nghỉ ~2.2s tự gửi)';
+          }
           return;
         }
         state.reactionSec = Math.max(0, state.reactionSec - 1);
@@ -1078,7 +1083,9 @@ export function createLiveVoiceCallController({
       : isListening
         ? state.challengeMode && state.reactionSec > 0
           ? `⚡ Hỏi xoáy · Bật miệng trong ${state.reactionSec}s!`
-          : 'Đang nghe... (ngưng 1s tự gửi)'
+          : speechEngine?.getMicStopMode?.() === 'manual'
+            ? 'Đang nghe... (chạm nút Đỏ để gửi)'
+            : 'Đang nghe... (nghỉ ~2.2s tự gửi · chạm gửi ngay)'
         : isThinking
           ? 'AI đang phản xạ...'
           : state.challengeMode

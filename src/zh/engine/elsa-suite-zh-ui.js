@@ -229,10 +229,10 @@ export function renderTodayHubZhView({ state, weeklyDays, hskLevel, missionTarge
         </button>
       </div>
 
-      <!-- 6 Công cụ AI Tiếng Trung -->
+      <!-- Công cụ AI Tiếng Trung -->
       <div class="elsa-block-header">
         <h2 class="elsa-section-heading">Công cụ AI Tiếng Trung</h2>
-        <span class="elsa-sub-hint">6 tính năng luyện nói & sửa lỗi</span>
+        <span class="elsa-sub-hint">${ZH_AI_TOOLS_SUITE.length} tính năng luyện nói & sửa lỗi</span>
       </div>
       <div class="elsa-ai-tools-list">
         ${ZH_AI_TOOLS_SUITE.map((tool) => `

@@ -5895,6 +5895,25 @@ function openElsaRoute(route) {
   speechEngine.stopListening();
   stopElsaActiveListening();
   if (route.tool) {
+    if (route.tool === 'numbers-lab') {
+      openNumbersMasteryModal({
+        speechEngine,
+        initialTab: route.initialTab || 'drill',
+        onReward: ({ xp = 20, gems = 1, label = 'Luyện Đọc Số' }) => {
+          try {
+            storage.recordActivity({ xp, minutes: 1, spokenTurns: 1, score: 92, label });
+            if (gems > 0) {
+              const st = storage.getState();
+              st.stats.gems = (st.stats.gems || 0) + gems;
+              storage.saveState?.();
+            }
+            renderMain?.();
+          } catch {}
+        },
+        onToast: (msg) => { try { showToast?.(msg); } catch {} },
+      });
+      return;
+    }
     if (route.tool === 'grammar-tutor' && typeof route.idx === 'number') {
       ui.elsa.grammarIdx = route.idx;
       ui.elsa.grammarScore = null;
